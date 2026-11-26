@@ -14,7 +14,7 @@ mais seulement explicitement ici : le code suit ce document, pas l'inverse.
 | Modèle de scène          | Hybride : entités + composants visibles, stockage ECS contigu      |
 | Fenêtre / entrées        | SDL3                                                               |
 | Bureaux Linux            | SDL3 avec libdecor et les extensions X11, entrée `.desktop`        |
-| Android                  | Export arm64 par Gradle, textures ASTC, C++ d'abord (C# ensuite)    |
+| Android                  | Export arm64 par Gradle, textures ASTC, C++ et C# (Mono)            |
 | Graphique                | Vulkan 1.3 minimum, API C + volk + VMA, sans RHI pour l'instant    |
 | Shaders                  | Slang → SPIR-V                                                     |
 | Architecture de rendu    | Forward+ clustered avec prépasse, PBR métal-rugosité (GGX)         |
@@ -6246,6 +6246,27 @@ navigateur. Ce qui tranche les *Questions ouvertes* :
   encore expérimental sur Android.
 - **Android d'abord, le navigateur ensuite**, avec son propre plan : il y faudra le runtime WebAssembly de .NET à côté du
   nôtre, ou NativeAOT-LLVM, expérimental. Godot 4 n'exporte pas encore le C# vers le web.
+
+**Le C# sur Android, décidé le 2026-11-26** avec l'utilisateur :
+
+- **Les packs Mono de .NET 10** (`Microsoft.NETCore.App.Runtime.Mono.android-arm64`, `-arm` et `-x64`, 10.0.15 avec le
+  SDK actuel), que l'export obtient par `dotnet publish` du même projet hôte que sur ordinateur, avec l'identifiant
+  `android-*` : le C# des jeux et `Devex.Managed` restent en `net10.0`, compilés une fois, et Mono les JIT sur le
+  téléphone. L'AOT de Mono pourra venir ensuite, pour démarrer plus vite.
+- **Les assemblies extraites au premier lancement** : rangées dans l'APK, puis copiées une fois dans le stockage interne
+  de l'application, et de nouveau quand l'APK change. Mono les lit comme des fichiers, ainsi que sur ordinateur. Écarté :
+  les lire dans l'APK par un hook de chargement de Mono, comme .NET pour Android, sans copie, mais avec plus de code et
+  plus fragile d'une version de .NET à l'autre.
+- **Seule la bibliothèque de .NET est élaguée** (ILLink, `TrimMode=partial`) : le moteur et le jeu restent entiers,
+  réflexion comprise. Environ 5 à 8 Mo par architecture au lieu de 20 (1,2 Mo en fait pour le sandbox, et 2 Mo de
+  Mono). Écarté : tout garder, plus sûr pour un type de .NET lu par réflexion, mais bien plus lourd.
+- **Les vues C# lisent où sont les champs au démarrage** : une vue d'un composant C++ gardait les positions de ses champs
+  telles que les rangeait la build où elle avait été générée, celle de MSVC sur ordinateur, quand libc++ range autrement
+  (`std::string` de 24 octets au lieu de 32, pointeurs de 4 octets en 32 bits). Chaque vue lit désormais ces positions
+  dans la réflexion du moteur qui tourne, au premier usage de son type, et la vérification ne compare plus que la forme
+  du composant, noms et types de ses champs. Une seule `Devex.Managed.dll` sert ainsi à Windows, Linux, Android, et plus
+  tard au navigateur. Écarté : une `Devex.Managed.dll` par architecture, aux positions calculées par un programme
+  compilé avec le NDK, sans coût à l'exécution mais avec bien plus de build, et à refaire pour le web.
 
 ## Outils de level design — plan décidé le 2026-11-04
 

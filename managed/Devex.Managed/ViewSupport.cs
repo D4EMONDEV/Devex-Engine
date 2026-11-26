@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 
 namespace Devex.Internal;
 
@@ -8,6 +9,13 @@ public static unsafe class ViewSupport
 {
     /// <summary>The index of the component type in the running engine, checked against the view's layout.</summary>
     public static nuint IndexOf<T>() where T : IComponentView<T>, allows ref struct => ViewIndex<T>.Get();
+
+    /// <summary>Where the fields of the component type are in the running engine, in the order of its reflection.</summary>
+    public static int* OffsetsOf<T>() where T : IComponentView<T>, allows ref struct
+    {
+        ViewIndex<T>.Get();
+        return ViewIndex<T>.Offsets;
+    }
 
     public static string ReadString(void* address) => Utf8.ToString(Bootstrap.Native.ReadString(address)) ?? string.Empty;
 
@@ -41,12 +49,16 @@ public static unsafe class ViewSupport
     }
 }
 
-// The index of a view's type, found by name and checked against the view's layout whenever the
-// registry of the engine changes, as when the game's C++ code reloads.
+// The index of a view's type, found by name and checked against the view's fields whenever the
+// registry of the engine changes, as when the game's C++ code reloads, with where those fields are:
+// a compiler and a processor lay them out their own way, so views read them from the running engine.
 internal static unsafe class ViewIndex<T> where T : IComponentView<T>, allows ref struct
 {
     private static ulong _generation = ulong.MaxValue;
     private static nuint _index;
+
+    // Kept for the run: a view read before a reload may still point at them.
+    public static int* Offsets;
 
     public static nuint Get()
     {
@@ -69,6 +81,10 @@ internal static unsafe class ViewIndex<T> where T : IComponentView<T>, allows re
             throw new InvalidOperationException(
                 $"{T.TypeName} changed in C++ since the C# code was built: it is being built again");
         }
+        int count = Bootstrap.Native.ComponentFieldOffsets((nuint)index, null, 0);
+        int* offsets = (int*)NativeMemory.Alloc((nuint)Math.Max(count, 1), sizeof(int));
+        Bootstrap.Native.ComponentFieldOffsets((nuint)index, offsets, count);
+        Offsets = offsets;
         _index = (nuint)index;
         _generation = generation;
         return _index;

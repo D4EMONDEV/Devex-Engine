@@ -749,7 +749,7 @@ coupe en plus les actions du joueur.
 4. Ouvrir **Project > Export Game…**. Sa liste de gauche propose Windows, Linux, Android et Web, chacune avec ses réglages dans l'onglet **Options**. Les problèmes qui empêchent d'exporter s'écrivent en rouge en bas, et **Export All** exporte pour chaque plateforme qui a ce qu'il lui faut, l'une après l'autre. Depuis Windows, un jeu pour Linux sort en `.tar.gz`, à extraire sous Linux ; depuis Linux, un jeu pour Windows sort en dossier. Le premier export d'un jeu en C# télécharge .NET pour ce système. Le code C++ ne se compile que sur le système où il tourne : le module d'un nouveau projet, qui n'enregistre rien, est laissé de côté, et un jeu dont le C++ fait quelque chose s'exporte depuis l'éditeur de ce système. **Terminal** ouvre, pour un jeu Windows, un terminal avec le jeu pour voir son journal, qui reste dans un fichier de toute façon. Android demande le moteur
    construit pour Android à côté de l'éditeur (voir le README) : nom de paquet, version, orientation,
    téléphones ou émulateur, APK ou AAB, clé de publication, et installation sur l'appareil branché. Le
-   C# n'y tourne pas encore. **Web** produit une page et son lecteur, avec un ZIP prêt pour itch.io, et
+   C# y tourne avec Mono, que le premier export télécharge pour chaque architecture. **Web** produit une page et son lecteur, avec un ZIP prêt pour itch.io, et
    **Run in Browser** l'essaie dans le navigateur ; le projet doit être en Compatibility, et le C# n'y
    tourne pas encore non plus : voir [publier sur le web](web.md).
 5. Dans **Export Path**, choisir un dossier de sortie dédié, par exemple `export/windows` (`export/linux` sous Linux, le dossier proposé).

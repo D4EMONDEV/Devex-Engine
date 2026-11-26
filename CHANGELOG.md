@@ -3,6 +3,13 @@
 Ce qui change d'une version publiée à l'autre. Ce que promet chaque version aux projets existants est dans
 [docs/compatibilite.md](docs/compatibilite.md). Les décisions et leurs raisons sont dans [docs/decisions.md](docs/decisions.md).
 
+## À venir
+
+**Nouveautés**
+
+- **Le C# sur Android** : un jeu en C# tourne sur les téléphones et sur l'émulateur, avec Mono, le runtime que .NET donne pour Android, comme le fait Godot. L'export télécharge Mono de NuGet une fois par architecture, élague la bibliothèque de .NET à ce que le jeu utilise, et l'APK ne prend qu'environ 3 Mo de plus par architecture. Composants, systèmes, coroutines et vues des composants C++ s'y comportent comme sur ordinateur ; seul l'éditeur recharge le code.
+- **Les vues C# des composants C++ lisent où sont leurs champs** dans le moteur qui tourne, au lieu de les garder de la build où elles ont été générées : la même `Devex.Managed.dll` sert à chaque système et à chaque processeur, 32 bits compris. Les vues d'un projet se régénèrent d'elles-mêmes à son ouverture.
+
 ## 0.12.0 — 2026-11-19
 
 Devex dessine aussi avec OpenGL : OpenGL 3.3 sur un ordinateur sans Vulkan 1.3, OpenGL ES 3.0 sur un téléphone qui n'a que

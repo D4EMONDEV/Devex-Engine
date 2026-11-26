@@ -4199,6 +4199,35 @@ public:
   en attache une d'un pixel d'abord. Sans elle, les couleurs du terrain sortaient sombres (la couleur linéaire écrite telle
   quelle). Mesurer sur l'émulateur : `adb shell setprop debug.devex.renderer opengl`, puis `ReadPixels` dans le log.
 
+## Le C# sur Android (Mono)
+
+- `startDotnet` de `ManagedGame.cpp` démarre Mono sous `__ANDROID__` : `dlopen("libmonosgen-2.0.so")`, puis
+  `monovm_initialize` avec les `configProperties` du `Devex.Host.runtimeconfig.json` publié (les interrupteurs dont
+  l'élagage dépend), `TRUSTED_PLATFORM_ASSEMBLIES` (chaque `.dll` du dossier), `APP_PATHS`, `APP_CONTEXT_BASE_DIRECTORY`,
+  `NATIVE_DLL_SEARCH_DIRECTORIES` (le dossier de Mono, par `dladdr`) et `RUNTIME_IDENTIFIER`. Ensuite
+  `mono_set_signal_chaining` et `mono_set_crash_chaining` (avant `mono_jit_init_version`, pour laisser à ART et au
+  moteur les signaux qui ne sont pas à Mono), le journal de Mono dans le nôtre, et `Devex.Bootstrap.Initialize` par
+  `mono_method_get_unmanaged_callers_only_ftnptr`. Les signatures sont celles des en-têtes du pack
+  (`runtimes/android-*/native/include/mono-2.0`), déclarées à la main : le moteur ne dépend pas du pack pour se construire.
+- L'export (`AndroidExport.cpp`) compile le C# une fois avec le `Devex.Managed.dll` de l'éditeur (`plan.managedEngine`),
+  les vues des composants C++ venant du module du jeu compilé pour l'éditeur (`buildManagedForExport`, partagé avec
+  l'export pour ordinateur). Puis `publishMono` publie le projet hôte pour `android-arm64`, `android-arm` ou `android-x64`
+  (`UseMonoRuntime`, `PublishTrimmed`, `TrimMode=partial`, le moteur et le jeu en `TrimmerRootAssembly`), et `placeMono`
+  range les bibliothèques de `isMonoLibrary` dans `jniLibs/<ABI>`, les assemblies et la configuration dans
+  `assets/managed/<ABI>`, et `Game.Scripts.dll` dans `assets/devex`. Restent dehors : le débogueur, le rechargement à
+  chaud, le traçage, et la cryptographie d'Android, qui demande ses classes Java et son `JNI_OnLoad`.
+- `DevexActivity` copie `assets/managed/<ABI>` dans `files/devex/managed`, avec les fichiers du moteur et au même moment
+  (une fois par version installée) : l'ABI est la première de `Build.SUPPORTED_ABIS` que l'APK contient, celle que
+  l'installateur a choisie pour les bibliothèques.
+- Mono n'a pas d'hôte : `AssemblyDependencyResolver` lève `PlatformNotSupportedException`, et le contexte du jeu n'est pas
+  déchargeable (`GameRuntime.CanUnload`), chargé là où il est, sans copie.
+- Les vues générées (`ComponentViews.cpp`) lisent `_offsets[i]`, rempli par `componentFieldOffsets` de la table native
+  (`ViewIndex<T>.Offsets`, à chaque génération du registre) ; `componentLayoutHash` ne prend plus ni positions ni taille.
+  `bootstrapVersion` 39.
+- Essayer : `devex-editor-console --export <projet> --platform android --abi x86_64 --configuration Debug --output <dossier>`,
+  puis `adb install` sur l'émulateur ; le journal dit « C# runtime started with Mono ». Sans Release à côté de l'éditeur,
+  `--configuration Debug` est nécessaire.
+
 ## C++ des jeux pour le web (étape 5 du web)
 
 - Le kit est dans `platforms/web/kit` (`bin/kit` du build web) : `cmake/DevexConfig.cmake` (de

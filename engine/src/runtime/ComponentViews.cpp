@@ -110,22 +110,22 @@ void appendField(std::string& out, const TypeInfo& type, const FieldInfo& field,
     if (field.kind == ValueKind::String)
     {
         std::format_to(std::back_inserter(out),
-                       "    public string {0}\n    {{\n        get => ViewSupport.ReadString(_component + {1});\n"
-                       "        set => ViewSupport.WriteString(_component + {1}, value);\n    }}\n",
-                       name, field.offset);
+                       "    public string {0}\n    {{\n        get => ViewSupport.ReadString(_component + _offsets[{1}]);\n"
+                       "        set => ViewSupport.WriteString(_component + _offsets[{1}], value);\n    }}\n",
+                       name, index);
         return;
     }
     if (field.kind == ValueKind::Entity)
     {
         std::format_to(std::back_inserter(out),
-                       "    public Entity {0}\n    {{\n        get => ViewSupport.ReadEntity(_component + {1});\n"
-                       "        set => ViewSupport.WriteEntity(_component + {1}, value);\n    }}\n",
-                       name, field.offset);
+                       "    public Entity {0}\n    {{\n        get => ViewSupport.ReadEntity(_component + _offsets[{1}]);\n"
+                       "        set => ViewSupport.WriteEntity(_component + _offsets[{1}], value);\n    }}\n",
+                       name, index);
         return;
     }
     const std::string csharpType = valueType(type, field);
-    std::format_to(std::back_inserter(out), "    public ref {0} {1} => ref *({0}*)(_component + {2});\n", csharpType, name,
-                   field.offset);
+    std::format_to(std::back_inserter(out), "    public ref {0} {1} => ref *({0}*)(_component + _offsets[{2}]);\n", csharpType,
+                   name, index);
 }
 
 void appendView(std::string& out, const TypeInfo& type)
@@ -141,11 +141,13 @@ void appendView(std::string& out, const TypeInfo& type)
                    "/// <summary>The {0} component of an entity, read and written in place: "
                    "<c>entity.Get&lt;{0}&gt;()</c>.</summary>\n"
                    "public readonly unsafe ref struct {0} : IComponentView<{0}>\n{{\n"
-                   "    private readonly byte* _component;\n\n"
-                   "    private {0}(void* component) => _component = (byte*)component;\n\n"
+                   "    private readonly byte* _component;\n"
+                   "    private readonly int* _offsets;\n\n"
+                   "    private {0}(void* component, int* offsets)\n    {{\n"
+                   "        _component = (byte*)component;\n        _offsets = offsets;\n    }}\n\n"
                    "    public static string TypeName => \"{0}\";\n\n"
                    "    public static ulong LayoutHash => 0x{1:016x}UL;\n\n"
-                   "    public static {0} At(void* component) => new(component);\n",
+                   "    public static {0} At(void* component) => new(component, ViewSupport.OffsetsOf<{0}>());\n",
                    type.name, componentLayoutHash(type));
     for (std::size_t index = 0; index < type.fields.size(); ++index)
     {
@@ -159,11 +161,13 @@ void appendView(std::string& out, const TypeInfo& type)
 
 std::uint64_t componentLayoutHash(const TypeInfo& type)
 {
-    std::string description = std::format("{}|{}", type.name, type.size);
+    // Neither where the fields are nor the size: a compiler and a processor lay them out their own way, and views read
+    // the offsets of the running engine.
+    std::string description(type.name);
     for (const FieldInfo& field : type.fields)
     {
-        std::format_to(std::back_inserter(description), "|{}:{}:{}:{}:{}", field.name, reflection::toString(field.kind),
-                       field.offset, field.list != nullptr, field.enumSize);
+        std::format_to(std::back_inserter(description), "|{}:{}:{}:{}", field.name, reflection::toString(field.kind),
+                       field.list != nullptr, field.enumSize);
         for (const std::string_view value : field.enumNames)
         {
             std::format_to(std::back_inserter(description), ",{}", value);

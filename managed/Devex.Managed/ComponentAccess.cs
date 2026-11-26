@@ -14,7 +14,8 @@ public unsafe interface IComponentView<TSelf> where TSelf : IComponentView<TSelf
     /// <summary>The name of the component type in the engine.</summary>
     static abstract string TypeName { get; }
 
-    /// <summary>What the view was generated for, checked against the running engine before any access.</summary>
+    /// <summary>The fields the view was generated for, their names and kinds, checked against the running engine before
+    /// any access. Where they are in memory is read from the engine.</summary>
     static abstract ulong LayoutHash { get; }
 
     /// <summary>The view of the component at this address.</summary>

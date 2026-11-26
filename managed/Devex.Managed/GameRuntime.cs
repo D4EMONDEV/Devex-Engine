@@ -15,9 +15,13 @@ namespace Devex;
 /// </summary>
 internal static unsafe partial class GameRuntime
 {
-    private sealed class GameLoadContext(string path) : AssemblyLoadContext(isCollectible: true)
+    // Mono, which runs C# on Android, keeps the game's assembly for the whole run, as an exported game does anyway:
+    // only the editor reloads it, after each build.
+    private static bool CanUnload => !OperatingSystem.IsAndroid() && !OperatingSystem.IsBrowser();
+
+    private sealed class GameLoadContext(string path) : AssemblyLoadContext(isCollectible: CanUnload)
     {
-        private readonly AssemblyDependencyResolver _resolver = new(path);
+        private readonly AssemblyDependencyResolver? _resolver = ResolverOf(path);
 
         protected override Assembly? Load(AssemblyName name)
         {
@@ -26,8 +30,19 @@ internal static unsafe partial class GameRuntime
             {
                 return typeof(Component).Assembly;
             }
-            string? path = _resolver.ResolveAssemblyToPath(name);
+            string? path = _resolver?.ResolveAssemblyToPath(name);
             return path != null ? LoadFromAssemblyPath(path) : null;
+        }
+
+        // What the game's assembly depends on, as its .deps.json says. Mono has no host to read it: there, everything
+        // was published beside the runtime, which the default context finds.
+        private static AssemblyDependencyResolver? ResolverOf(string path)
+        {
+            if (!CanUnload)
+            {
+                return null;
+            }
+            return new AssemblyDependencyResolver(path);
         }
     }
 
@@ -97,10 +112,11 @@ internal static unsafe partial class GameRuntime
         Unload();
         _context = new GameLoadContext(assemblyPath);
         // Loaded from a copy, so that the editor can build the game again while it runs, with its
-        // symbols next to it for debuggers and for the lines of exceptions.
-        string copy = CopyForLoading(assemblyPath);
+        // symbols next to it for debuggers and for the lines of exceptions. Code that stays for the
+        // run is loaded from where it is.
+        string copy = CanUnload ? CopyForLoading(assemblyPath) : assemblyPath;
         Assembly assembly = _context.LoadFromAssemblyPath(copy);
-        _loadedCopy = Path.GetDirectoryName(copy);
+        _loadedCopy = CanUnload ? Path.GetDirectoryName(copy) : null;
         foreach (Type type in assembly.GetTypes())
         {
             AddEditorCommands(type);
@@ -153,11 +169,14 @@ internal static unsafe partial class GameRuntime
         Failures.Clear();
         if (_context != null)
         {
-            _context.Unload();
+            if (_context.IsCollectible)
+            {
+                _context.Unload();
+                // The collectible context goes away once nothing refers to its types.
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
             _context = null;
-            // The collectible context goes away once nothing refers to its types.
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
         }
         DeleteCopy(_loadedCopy);
         _loadedCopy = null;

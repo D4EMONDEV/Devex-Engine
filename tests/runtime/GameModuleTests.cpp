@@ -1,5 +1,6 @@
 #include <devex/core/Uuid.hpp>
 #include <devex/platform/Platform.hpp>
+#include <devex/runtime/ComponentViews.hpp>
 #include <devex/runtime/Game.hpp>
 #include <devex/runtime/GameModule.hpp>
 #include <devex/scene/ComponentRegistry.hpp>
@@ -12,6 +13,7 @@
 
 #include <filesystem>
 #include <format>
+#include <string>
 #include <stdexcept>
 #include <vector>
 
@@ -285,4 +287,32 @@ TEST_CASE("Incompatible game modules are refused and released before registratio
         }
         CHECK(removed == 1);
     }
+}
+
+TEST_CASE("C# views of C++ components read where the fields are from the running engine", "[runtime][managed]")
+{
+    using devex::reflection::TypeInfo;
+    using devex::reflection::ValueKind;
+    // The same component as two compilers lay it out: a std::string of 32 bytes with MSVC, of 24 with libc++.
+    TypeInfo msvc{.name = "Gauge", .size = 40};
+    msvc.fields.push_back({.name = "label", .kind = ValueKind::String, .offset = 0});
+    msvc.fields.push_back({.name = "level", .kind = ValueKind::Float, .offset = 32});
+    TypeInfo libcxx = msvc;
+    libcxx.size = 32;
+    libcxx.fields[1].offset = 24;
+    CHECK(devex::runtime::componentLayoutHash(msvc) == devex::runtime::componentLayoutHash(libcxx));
+
+    // Its fields, by their names and kinds, are what a view relies on.
+    TypeInfo renamed = msvc;
+    renamed.fields[1].name = "amount";
+    CHECK(devex::runtime::componentLayoutHash(renamed) != devex::runtime::componentLayoutHash(msvc));
+
+    const TypeInfo* const built[]{&msvc};
+    const TypeInfo* const phone[]{&libcxx};
+    const std::string views = devex::runtime::generateComponentViews(built, "Game", "a test");
+    CHECK(views == devex::runtime::generateComponentViews(phone, "Game", "a test"));
+    CHECK(views.contains("ViewSupport.ReadString(_component + _offsets[0])"));
+    CHECK(views.contains("ref *(float*)(_component + _offsets[1])"));
+    CHECK(views.contains("new(component, ViewSupport.OffsetsOf<Gauge>())"));
+    CHECK_FALSE(views.contains("_component + 32"));
 }

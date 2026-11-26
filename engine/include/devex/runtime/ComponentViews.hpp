@@ -20,8 +20,8 @@
 // access, so that a view generated for another layout never touches the memory.
 namespace devex::runtime {
 
-// A hash of what a view relies on: the name and size of the type, and the name, kind, offset, list
-// and enumeration values of each field.
+// A hash of what a view relies on: the name of the type, and the name, kind, list and enumeration
+// values of each field. Not their offsets, which views read from the running engine.
 [[nodiscard]] DEVEX_API std::uint64_t componentLayoutHash(const reflection::TypeInfo& type);
 
 // The C# source of the views of the types, in the namespace (the global one when empty). Types with

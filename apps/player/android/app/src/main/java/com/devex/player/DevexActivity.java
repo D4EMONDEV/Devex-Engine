@@ -2,6 +2,7 @@ package com.devex.player;
 
 import android.content.pm.PackageInfo;
 import android.content.res.AssetManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 
@@ -17,7 +18,9 @@ import java.nio.charset.StandardCharsets;
 
 // The activity of a Devex game: SDL's, with the libraries of the engine, and the files of the engine
 // (shaders, resources) extracted from assets/devex into devex/ of the internal storage, where the
-// engine looks for them. The package of the game stays in the APK, read where it is stored.
+// engine looks for them. A game in C# has its assemblies in assets/managed/<ABI>, those of the ABI
+// Android installed extracted into devex/managed, where Mono reads them. The package of the game
+// stays in the APK, read where it is stored.
 public class DevexActivity extends SDLActivity {
     private static final String TAG = "Devex";
 
@@ -56,10 +59,31 @@ public class DevexActivity extends SDLActivity {
         deleteTree(target);
         try {
             copyTree(getAssets(), "devex", target);
+            final String abi = installedAbi(getAssets());
+            if (abi != null) {
+                copyTree(getAssets(), "managed/" + abi, new File(target, "managed"));
+            }
             writeText(stamp, version);
         } catch (IOException exception) {
             Log.e(TAG, "Cannot extract the files of the engine", exception);
         }
+    }
+
+    // The ABI whose libraries Android installed: the first the device runs that the APK holds, as the
+    // package manager chooses it. Null for a game without C#.
+    private static String installedAbi(AssetManager assets) throws IOException {
+        final String[] packaged = assets.list("managed");
+        if (packaged == null) {
+            return null;
+        }
+        for (String supported : Build.SUPPORTED_ABIS) {
+            for (String abi : packaged) {
+                if (abi.equals(supported)) {
+                    return abi;
+                }
+            }
+        }
+        return null;
     }
 
     private static void copyTree(AssetManager assets, String path, File target) throws IOException {

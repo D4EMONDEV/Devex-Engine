@@ -75,7 +75,7 @@ constexpr bool desktopIsWindows = false;
 
 inline constexpr const char* exportWindow = "Export Game";
 
-// Whether the project has C# code, which does not run on Android yet.
+// Whether the project has C# code, which runs with Mono on Android.
 [[nodiscard]] bool hasCSharp(const asset::Project& project)
 {
     std::error_code error;
@@ -506,9 +506,9 @@ void ExportUi::sync(ToolsState& state, EditorUiKit& kit)
         exportable = problem.empty();
         const bool csharp = hasCSharp(project);
         scene().get<scene::UiText>(androidNote).text =
-            csharp ? "This project has C# code, which does not run on Android yet: its components will do nothing, and only its C++ code runs."
+            csharp ? "The C# code runs with Mono, which the first export downloads for each architecture."
                    : (phone.arm64 ? "Textures are converted to ASTC for phones, which takes a while the first time." : "Textures stay in BC, which the emulator reads.");
-        scene().get<UiRect>(androidNote).style = csharp ? "warning" : "dim";
+        scene().get<UiRect>(androidNote).style = "dim";
         buildText.text = !problem.empty() ? problem : "The first export downloads Gradle and what it needs, which takes some minutes.";
         scene().get<UiRect>(buildNote).style = !problem.empty() ? "error" : "dim";
     }

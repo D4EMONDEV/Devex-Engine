@@ -1002,6 +1002,39 @@ core::Result<void> copyGameLicenses(const std::filesystem::path& bin, const std:
     return {};
 }
 
+namespace detail {
+
+core::Result<std::filesystem::path> buildManagedForExport(const asset::Project& project, const std::filesystem::path& binDirectory,
+                                                          const std::optional<std::filesystem::path>& gameLibrary,
+                                                          const std::filesystem::path& buildDirectory)
+{
+    // The views of the C++ components, made from the module built for this engine build.
+    const std::filesystem::path generated = buildDirectory / "generated";
+    std::error_code error;
+    std::filesystem::remove_all(generated, error);
+    std::filesystem::create_directories(generated, error);
+    if (gameLibrary)
+    {
+        std::filesystem::path bindgen = binDirectory / "devex-bindgen";
+        bindgen += executableSuffix;
+        if (core::Result<void> views = platform::runAndLog({core::toUtf8(bindgen), "--game", core::toUtf8(*gameLibrary),
+                                                            core::toUtf8(generated / "GameComponents.g.cs")},
+                                                           project.root, "cannot generate the C# views of the C++ components");
+            !views)
+        {
+            return std::unexpected(views.error());
+        }
+    }
+    ManagedCodeBuilder builder(project, binDirectory / "managed", ManagedCodeBuilder::Target{.buildDirectory = buildDirectory, .generatedDirectory = generated});
+    if (core::Result<void> built = builder.buildAndWait(); !built)
+    {
+        return std::unexpected(built.error());
+    }
+    return builder.builtAssembly();
+}
+
+} // namespace detail
+
 core::Result<ExportPlan> planExport(const asset::AssetDatabase& database, const EngineBuild& engine)
 {
     if (database.pendingImports() > 0)
@@ -1196,34 +1229,13 @@ core::Result<ExportResult> exportGame(const ExportPlan& plan, const std::functio
     if (!plan.packageOnly && plan.managed)
     {
         report("Building the C# code", 0.2f);
-        // Built apart from the editor's, against the engine build of the export, with views of the C++
-        // components made from the module built for it: layouts differ between builds.
-        const std::filesystem::path managedBuild = project.cacheDirectory() / "export" / "csharp";
-        const std::filesystem::path generated = managedBuild / "generated";
-        std::error_code error;
-        std::filesystem::remove_all(generated, error);
-        std::filesystem::create_directories(generated, error);
-        if (library)
-        {
-            std::filesystem::path bindgen = plan.engine.binDirectory() / "devex-bindgen";
-            bindgen += executableSuffix;
-            if (core::Result<void> generatedViews =
-                    platform::runAndLog({core::toUtf8(bindgen), "--game", core::toUtf8(*library),
-                                core::toUtf8(generated / "GameComponents.g.cs")},
-                               project.root, "cannot generate the C# views of the C++ components");
-                !generatedViews)
-            {
-                return std::unexpected(generatedViews.error());
-            }
-        }
-        detail::ManagedCodeBuilder builder(project, plan.engine.binDirectory() / "managed",
-                                           detail::ManagedCodeBuilder::Target{.buildDirectory = managedBuild,
-                                                                              .generatedDirectory = generated});
-        if (core::Result<void> built = builder.buildAndWait(); !built)
+        core::Result<std::filesystem::path> built =
+            detail::buildManagedForExport(project, plan.engine.binDirectory(), library, project.cacheDirectory() / "export" / "csharp");
+        if (!built)
         {
             return std::unexpected(built.error());
         }
-        scripts = builder.builtAssembly();
+        scripts = std::move(*built);
     }
     if (core::Result<void> running = checkCancelled(cancel); !running)
     {

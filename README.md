@@ -365,8 +365,8 @@ l'éditeur, **Project > Export Game...** les propose sur la plateforme Android, 
 Gradle fait l'APK ou l'AAB, le code C++ du jeu se compile avec le NDK, et `--install` lance le jeu
 sur l'appareil branché ou l'émulateur. La première fois, Gradle télécharge ce qu'il lui faut. L'éditeur trouve seul le
 SDK, le NDK et Java pour exporter, ou les prend où **Editor Settings > Export** les désigne. Le C#
-ne tourne pas encore sur Android : la fenêtre le signale (voir *Android* dans
-[docs/decisions.md](docs/decisions.md)).
+y tourne avec Mono, que le premier export télécharge de NuGet pour chaque architecture (voir *Le C# sur
+Android* dans [docs/decisions.md](docs/decisions.md)).
 
 ```powershell
 $env:ANDROID_NDK_HOME = "$env:LOCALAPPDATA/Android/Sdk/ndk/<version>"

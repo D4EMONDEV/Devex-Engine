@@ -134,6 +134,10 @@ struct DEVEX_API ExportPlan
     // For Android: the builds of the chosen architectures, and the key of a release.
     std::vector<AndroidBuild> androidBuilds;
     asset::AndroidSigning signing;
+    // For an Android game in C#: the engine build of this system, whose Devex.Managed.dll its C# builds against, with
+    // the views of its C++ components made from the game's module built for it. An Android build has neither, and
+    // views read where the fields are in the running engine.
+    EngineBuild managedEngine;
     // Whether a package for Android has its BC textures in ASTC.
     bool androidConvertsTextures = true;
     // For the web: the folder of the web player that comes with the editor, and the ZIP made beside the game.

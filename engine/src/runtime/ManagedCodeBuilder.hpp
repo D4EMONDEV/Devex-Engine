@@ -117,4 +117,11 @@ private:
     std::string m_lastLine;
 };
 
+// Builds the C# of a game for an export, apart from the editor's build, into buildDirectory: against the Devex.Managed.dll
+// of the engine build in binDirectory, with the views of the C++ components of gameLibrary, the game's module built for
+// that engine, which its devex-bindgen reads. Returns the assembly.
+[[nodiscard]] core::Result<std::filesystem::path> buildManagedForExport(const asset::Project& project, const std::filesystem::path& binDirectory,
+                                                                        const std::optional<std::filesystem::path>& gameLibrary,
+                                                                        const std::filesystem::path& buildDirectory);
+
 } // namespace devex::runtime::detail

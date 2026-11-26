@@ -29,6 +29,11 @@
 #include <devex/scene/UiComponents.hpp>
 #include <devex/serialization/Text.hpp>
 
+#if defined(__ANDROID__)
+#include <dlfcn.h>
+#include <nlohmann/json.hpp>
+#endif
+
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -384,6 +389,7 @@ struct NativeApi
     void (*setMouseMode)(int mode);
     int (*touchCount)();
     int (*touchAt)(int index, std::uint64_t* id, float* values, int* state);
+    int (*componentFieldOffsets)(std::size_t typeIndex, std::int32_t* offsets, int capacity);
 };
 
 // The functions the engine calls, in the order of Devex.Managed's ManagedApi.
@@ -399,7 +405,7 @@ struct ManagedApi
 };
 
 // Devex.Managed's Bootstrap.Version: both sides change it with the function tables.
-constexpr int bootstrapVersion = 38;
+constexpr int bootstrapVersion = 39;
 
 struct BootstrapArguments
 {
@@ -530,6 +536,23 @@ std::int64_t apiComponentIndex(const char* name)
 std::uint64_t apiRegistryGeneration()
 {
     return scene::componentRegistry().generation();
+}
+
+// Where the fields of a component type are in this build, in the order of its reflection, which views read: a layout
+// differs between compilers and processors. Returns how many fields the type has, or -1 for an unknown type.
+int apiComponentFieldOffsets(std::size_t typeIndex, std::int32_t* offsets, int capacity)
+{
+    const scene::ComponentType* const type = scene::componentRegistry().findByIndex(typeIndex);
+    if (type == nullptr || type->type == nullptr)
+    {
+        return -1;
+    }
+    const std::span<const reflection::FieldInfo> fields = type->type->fields;
+    for (std::size_t index = 0; index < fields.size() && index < static_cast<std::size_t>(std::max(capacity, 0)); ++index)
+    {
+        offsets[index] = fields[index].offset == reflection::FieldInfo::unknownOffset ? -1 : static_cast<std::int32_t>(fields[index].offset);
+    }
+    return static_cast<int>(fields.size());
 }
 
 std::uint64_t apiComponentLayoutHash(std::size_t typeIndex)
@@ -3353,6 +3376,7 @@ int apiRaycastSolid(const math::Vec3* origin, const math::Vec3* direction, float
         .setMouseMode = &apiSetMouseMode,
         .touchCount = &apiTouchCount,
         .touchAt = &apiTouchAt,
+        .componentFieldOffsets = &apiComponentFieldOffsets,
     };
 }
 
@@ -3374,6 +3398,7 @@ public:
 
 namespace {
 
+#if !defined(__ANDROID__)
 #ifdef _WIN32
 using HostChar = wchar_t;
 [[nodiscard]] std::wstring hostString(const std::filesystem::path& path)
@@ -3605,6 +3630,195 @@ constexpr int loadAssemblyDelegate = 5;
     entryPoint = found;
     return entryPoint;
 }
+#else
+// Mono's hosting API, as libmonosgen-2.0.so of the Android packs of .NET exports it (mono/jit/jit.h and
+// mono/metadata/*.h of the packs).
+using MonoBool = std::int32_t;
+union MonoError
+{
+    std::uint32_t init;
+    struct
+    {
+        std::uint16_t code;
+        std::uint16_t privateFlags;
+        void* hidden[12];
+    } fields;
+};
+using MonovmInitialize = int (*)(int count, const char** keys, const char** values);
+using MonoSetChaining = void (*)(MonoBool enabled);
+using MonoLogCallback = void (*)(const char* domain, const char* level, const char* message, MonoBool fatal, void* user);
+using MonoSetLogHandler = void (*)(MonoLogCallback callback, void* user);
+using MonoJitInitVersion = void* (*)(const char* domainName, const char* runtimeVersion);
+using MonoDomainAssemblyOpen = void* (*)(void* domain, const char* path);
+using MonoAssemblyGetImage = void* (*)(void* assembly);
+using MonoClassFromName = void* (*)(void* image, const char* nameSpace, const char* name);
+using MonoClassGetMethodFromName = void* (*)(void* klass, const char* name, int parameterCount);
+using MonoUnmanagedCallersOnlyPointer = void* (*)(void* method, MonoError* error);
+
+#if defined(__aarch64__)
+constexpr const char* monoRuntimeIdentifier = "android-arm64";
+#elif defined(__arm__)
+constexpr const char* monoRuntimeIdentifier = "android-arm";
+#else
+constexpr const char* monoRuntimeIdentifier = "android-x64";
+#endif
+
+void forwardMonoLog(const char* domain, const char* level, const char* message, MonoBool fatal, void* user)
+{
+    static_cast<void>(domain);
+    static_cast<void>(user);
+    const std::string_view severity = level != nullptr ? level : "";
+    if (fatal != 0 || severity == "error" || severity == "critical")
+    {
+        DEVEX_LOG_ERROR("Mono: {}", message != nullptr ? message : "");
+    }
+    else if (severity == "warning")
+    {
+        DEVEX_LOG_WARNING("Mono: {}", message != nullptr ? message : "");
+    }
+    else
+    {
+        DEVEX_LOG_DEBUG("Mono: {}", message != nullptr ? message : "");
+    }
+}
+
+// The properties .NET starts with: the switches of the published runtime configuration, which the trimming of its
+// library relied on, then where the assemblies and the native libraries are.
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> monoProperties(const std::filesystem::path& managedDirectory,
+                                                                              const std::filesystem::path& nativeDirectory)
+{
+    std::vector<std::pair<std::string, std::string>> properties;
+    std::error_code error;
+    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(managedDirectory, error))
+    {
+        if (!core::toUtf8(entry.path().filename()).ends_with(".runtimeconfig.json"))
+        {
+            continue;
+        }
+        const core::Result<std::string> text = core::readTextFile(entry.path());
+        const nlohmann::json configuration = text ? nlohmann::json::parse(*text, nullptr, false) : nlohmann::json();
+        if (configuration.is_object() && configuration.contains("runtimeOptions") &&
+            configuration["runtimeOptions"].contains("configProperties"))
+        {
+            for (const auto& [key, value] : configuration["runtimeOptions"]["configProperties"].items())
+            {
+                properties.emplace_back(key, value.is_string() ? value.get<std::string>() : value.dump());
+            }
+        }
+        break;
+    }
+    std::string assemblies;
+    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(managedDirectory, error))
+    {
+        if (entry.path().extension() == ".dll")
+        {
+            assemblies += (assemblies.empty() ? "" : ":") + core::toUtf8(entry.path());
+        }
+    }
+    properties.emplace_back("TRUSTED_PLATFORM_ASSEMBLIES", std::move(assemblies));
+    properties.emplace_back("APP_PATHS", core::toUtf8(managedDirectory));
+    properties.emplace_back("APP_CONTEXT_BASE_DIRECTORY", core::toUtf8(managedDirectory) + "/");
+    properties.emplace_back("NATIVE_DLL_SEARCH_DIRECTORIES", core::toUtf8(nativeDirectory) + ":");
+    properties.emplace_back("RUNTIME_IDENTIFIER", monoRuntimeIdentifier);
+    return properties;
+}
+
+// Mono, which .NET ships for Android in place of CoreCLR, and which starts once per process and stays. The activity
+// extracted the assemblies into the managed folder; libmonosgen-2.0.so and the native libraries of .NET are beside
+// the engine's. Returns the entry point of Devex.Managed, as hostfxr does on a computer.
+[[nodiscard]] core::Result<void*> startDotnet(const std::filesystem::path& managedDirectory)
+{
+    static void* entryPoint = nullptr;
+    if (entryPoint != nullptr)
+    {
+        return entryPoint;
+    }
+    const std::filesystem::path runtimeAssembly = managedDirectory / "Devex.Managed.dll";
+    std::error_code error;
+    if (!std::filesystem::exists(runtimeAssembly, error))
+    {
+        return core::makeError(core::ErrorCode::NotFound, "'{}' is missing: C# is unavailable", core::toUtf8(runtimeAssembly));
+    }
+    void* const mono = dlopen("libmonosgen-2.0.so", RTLD_NOW | RTLD_GLOBAL);
+    if (mono == nullptr)
+    {
+        const char* const reason = dlerror();
+        return core::makeError(core::ErrorCode::NotFound, "Mono is missing: {}", reason != nullptr ? reason : "");
+    }
+    const auto initialize = reinterpret_cast<MonovmInitialize>(dlsym(mono, "monovm_initialize"));
+    const auto setSignalChaining = reinterpret_cast<MonoSetChaining>(dlsym(mono, "mono_set_signal_chaining"));
+    const auto setCrashChaining = reinterpret_cast<MonoSetChaining>(dlsym(mono, "mono_set_crash_chaining"));
+    const auto setLogHandler = reinterpret_cast<MonoSetLogHandler>(dlsym(mono, "mono_trace_set_log_handler"));
+    const auto jitInit = reinterpret_cast<MonoJitInitVersion>(dlsym(mono, "mono_jit_init_version"));
+    const auto openAssembly = reinterpret_cast<MonoDomainAssemblyOpen>(dlsym(mono, "mono_domain_assembly_open"));
+    const auto imageOf = reinterpret_cast<MonoAssemblyGetImage>(dlsym(mono, "mono_assembly_get_image"));
+    const auto classFromName = reinterpret_cast<MonoClassFromName>(dlsym(mono, "mono_class_from_name"));
+    const auto methodFromName = reinterpret_cast<MonoClassGetMethodFromName>(dlsym(mono, "mono_class_get_method_from_name"));
+    const auto unmanagedPointer =
+        reinterpret_cast<MonoUnmanagedCallersOnlyPointer>(dlsym(mono, "mono_method_get_unmanaged_callers_only_ftnptr"));
+    if (initialize == nullptr || jitInit == nullptr || openAssembly == nullptr || imageOf == nullptr || classFromName == nullptr ||
+        methodFromName == nullptr || unmanagedPointer == nullptr)
+    {
+        return core::makeError(core::ErrorCode::Unsupported, "libmonosgen-2.0.so lacks the functions of its hosting API");
+    }
+
+    // The folder Android installed the native libraries into, that of Mono.
+    Dl_info where{};
+    const std::filesystem::path nativeDirectory =
+        dladdr(reinterpret_cast<void*>(initialize), &where) != 0 && where.dli_fname != nullptr
+            ? std::filesystem::path(where.dli_fname).parent_path()
+            : std::filesystem::path();
+    const std::vector<std::pair<std::string, std::string>> properties = monoProperties(managedDirectory, nativeDirectory);
+    std::vector<const char*> keys;
+    std::vector<const char*> values;
+    for (const auto& [key, value] : properties)
+    {
+        keys.push_back(key.c_str());
+        values.push_back(value.c_str());
+    }
+    if (const int status = initialize(static_cast<int>(keys.size()), keys.data(), values.data()); status != 0)
+    {
+        return core::makeError(core::ErrorCode::Platform, "cannot start Mono (status {})", status);
+    }
+    // The signals Mono does not handle, and the crashes of native code, go on to the handlers Android and the engine
+    // installed before it.
+    if (setSignalChaining != nullptr)
+    {
+        setSignalChaining(1);
+    }
+    if (setCrashChaining != nullptr)
+    {
+        setCrashChaining(1);
+    }
+    if (setLogHandler != nullptr)
+    {
+        setLogHandler(&forwardMonoLog, nullptr);
+    }
+    void* const domain = jitInit("devex", "mobile");
+    if (domain == nullptr)
+    {
+        return core::makeError(core::ErrorCode::Platform, "Mono cannot start its runtime");
+    }
+    const std::string assemblyPath = core::toUtf8(runtimeAssembly);
+    void* const assembly = openAssembly(domain, assemblyPath.c_str());
+    void* const image = assembly != nullptr ? imageOf(assembly) : nullptr;
+    void* const bootstrap = image != nullptr ? classFromName(image, "Devex", "Bootstrap") : nullptr;
+    void* const method = bootstrap != nullptr ? methodFromName(bootstrap, "Initialize", 2) : nullptr;
+    if (method == nullptr)
+    {
+        return core::makeError(core::ErrorCode::Platform, "Mono cannot load Devex.Bootstrap.Initialize from '{}'", assemblyPath);
+    }
+    MonoError failure{};
+    void* const found = unmanagedPointer(method, &failure);
+    if (found == nullptr || failure.fields.code != 0)
+    {
+        return core::makeError(core::ErrorCode::Platform, "cannot start the C# runtime (Mono error {})", failure.fields.code);
+    }
+    DEVEX_LOG_INFO("C# runtime started with Mono ({}) from {}", monoRuntimeIdentifier, core::toUtf8(managedDirectory));
+    entryPoint = found;
+    return entryPoint;
+}
+#endif
 
 } // namespace
 

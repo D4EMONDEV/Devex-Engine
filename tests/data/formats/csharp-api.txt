@@ -987,6 +987,7 @@ Devex.InstanceShaderParameters: Void SetInstanceShaderParameter(Devex.Entity, Sy
 Devex.InstanceShaderParameters: Void SetInstanceShaderParameter(Devex.Entity, System.String, Int32)
 Devex.InstanceShaderParameters: Void SetInstanceShaderParameter(Devex.Entity, System.String, Single)
 Devex.Internal.ViewSupport: Devex.Entity ReadEntity(Void*)
+Devex.Internal.ViewSupport: Int32* OffsetsOf[T]()
 Devex.Internal.ViewSupport: System.String ReadString(Void*)
 Devex.Internal.ViewSupport: UIntPtr IndexOf[T]()
 Devex.Internal.ViewSupport: Void WriteEntity(Void*, Devex.Entity)
