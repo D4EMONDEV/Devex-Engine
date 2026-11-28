@@ -57,7 +57,8 @@ internal static unsafe class ViewIndex<T> where T : IComponentView<T>, allows re
     private static ulong _generation = ulong.MaxValue;
     private static nuint _index;
 
-    // Kept for the run: a view read before a reload may still point at them.
+    // Replaced when the registry changes, which happens between the calls into C#: a view, a ref struct, never outlives
+    // the call that got it.
     public static int* Offsets;
 
     public static nuint Get()
@@ -84,6 +85,7 @@ internal static unsafe class ViewIndex<T> where T : IComponentView<T>, allows re
         int count = Bootstrap.Native.ComponentFieldOffsets((nuint)index, null, 0);
         int* offsets = (int*)NativeMemory.Alloc((nuint)Math.Max(count, 1), sizeof(int));
         Bootstrap.Native.ComponentFieldOffsets((nuint)index, offsets, count);
+        NativeMemory.Free(Offsets);
         Offsets = offsets;
         _index = (nuint)index;
         _generation = generation;

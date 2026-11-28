@@ -54,12 +54,38 @@ jobs:
           install_runtime: false
           cache: true
 
-      # The last action still on Node.js 20, which GitHub runs on Node.js 24 regardless: it has no
-      # newer version yet.
+      # The environment of the x64 tools of Visual Studio for the steps that follow, as its Developer Command Prompt
+      # sets it: the variables it changes, and the folders it puts before the others on the path. What the action
+      # ilammy/msvc-dev-cmd did, which stayed on Node.js 20.
       - name: Set up the compiler
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) {
+            throw "No Visual Studio with the x64 C++ tools"
+          }
+          $before = @{}
+          Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          $known = @($env:Path -split ';' | Where-Object { $_ })
+          $lines = cmd /c "`"$vs\Common7\Tools\VsDevCmd.bat`" -arch=amd64 -host_arch=amd64 -no_logo && set"
+          if ($LASTEXITCODE -ne 0) {
+            throw "VsDevCmd.bat failed"
+          }
+          foreach ($line in $lines) {
+            if ($line -notmatch '^([^=]+)=(.*)$' -or $before[$Matches[1]] -eq $Matches[2]) {
+              continue
+            }
+            if ($Matches[1] -eq 'Path') {
+              # Each line of GITHUB_PATH goes before the path: the last written comes first.
+              $added = @($Matches[2] -split ';' | Where-Object { $_ -and $known -notcontains $_ })
+              [array]::Reverse($added)
+              $added | Add-Content $env:GITHUB_PATH
+            } else {
+              "$($Matches[1])=$($Matches[2])" | Add-Content $env:GITHUB_ENV
+            }
+          }
+          (& $vswhere -latest -products * -property displayName) + " at $vs"
 
       # The generator of the presets: neither the image nor its Visual Studio put it on the path.
       - name: Set up Ninja

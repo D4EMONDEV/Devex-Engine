@@ -4742,7 +4742,8 @@ jeu (le `SystemContext`, un monde, un composant) l'est aussi au C#, dans le mêm
   GCC 14, Ninja et les en-têtes contre lesquels vcpkg construit SDL3 (X11, Wayland, son), le même
   SDK .NET et le même SDK Vulkan. Un push plus récent sur la même branche annule l'exécution en
   cours. Les actions sont dans leurs versions Node.js 24 (`checkout` v7, `cache` v6, `setup-dotnet`
-  v6, `upload-artifact` v7), sauf `ilammy/msvc-dev-cmd`, qui n'en a pas encore ; le README montre
+  v6, `upload-artifact` v7) ; `ilammy/msvc-dev-cmd`, restée sur Node.js 20 et plus maintenue, est remplacée depuis le
+  2026-11-28 par une étape à nous, qui lance `VsDevCmd.bat` de Visual Studio et garde ce qu'il change. Le README montre
   l'état de `main` par un badge.
 - **Linux** (jalon 57) : GCC 14 et libstdc++ 14, pour C++23 (`std::expected`, `std::format`,
   ranges). Les modules du moteur, des bibliothèques objet réunies dans `libdevex-engine.so`, sont
@@ -6721,8 +6722,7 @@ publier. L'ordre retenu, à la manière de Godot :
   (greffon à soi ou barre intégrée) ; minidumps (Breakpad, Crashpad) ; noms des fonctions et des
   lignes sans binutils ; association des `.dvxproj` à l'éditeur (type MIME).
 - **CI, la suite** : macOS ; Clang à côté de GCC sous Linux ; les tests `[gpu]` de Windows sur un
-  rendu logiciel (WARP n'a pas Vulkan : SwiftShader) ou une machine avec GPU ; remplacer
-  `ilammy/msvc-dev-cmd`, la dernière action sur Node.js 20, s'il ne passe pas à Node.js 24 ; cache de
+  rendu logiciel (WARP n'a pas Vulkan : SwiftShader) ou une machine avec GPU ; cache de
   compilation (sccache) ; éditeur et lecteur publiés en artefacts à chaque version.
 - **Profileur** : export vers Perfetto (format de trace de Chrome), compteurs dans la chronologie
   (draw calls, mémoire, images par seconde), mémoire réellement allouée (VMA, tas du processus,
