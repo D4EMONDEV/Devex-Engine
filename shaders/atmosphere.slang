@@ -39,18 +39,22 @@ struct Medium
     float3 extinction;
 };
 
+// How dense the molecules, the aerosols and the ozone are at a height, against the ground for the first two.
+float3 densitiesAt(float height, float rayleighHeight, float mieHeight)
+{
+    // The ozone, in a layer thickest at 25 km and gone at 10 and 40.
+    return float3(exp(-height / max(rayleighHeight, 1e-3)), exp(-height / max(mieHeight, 1e-3)),
+                  saturate(1.0 - abs(height - 25.0) / 15.0));
+}
+
 Medium mediumAt(Atmosphere* air, float3 position)
 {
-    const float height = max(length(position) - air.bottomRadius, 0.0);
-    const float rayleighDensity = exp(-height / max(air.rayleighHeight, 1e-3));
-    const float mieDensity = exp(-height / max(air.mieHeight, 1e-3));
-    // The ozone, in a layer thickest at 25 km and gone at 10 and 40.
-    const float ozoneDensity = saturate(1.0 - abs(height - 25.0) / 15.0);
+    const float3 density = densitiesAt(max(length(position) - air.bottomRadius, 0.0), air.rayleighHeight, air.mieHeight);
     Medium medium;
-    medium.rayleigh = air.rayleighScattering * rayleighDensity;
-    medium.mie = air.mieScattering * mieDensity;
+    medium.rayleigh = air.rayleighScattering * density.x;
+    medium.mie = air.mieScattering * density.y;
     medium.scattering = medium.rayleigh + medium.mie;
-    medium.extinction = medium.rayleigh + (air.mieScattering + air.mieAbsorption) * mieDensity + air.ozoneAbsorption * ozoneDensity;
+    medium.extinction = medium.rayleigh + (air.mieScattering + air.mieAbsorption) * density.y + air.ozoneAbsorption * density.z;
     return medium;
 }
 
@@ -165,10 +169,16 @@ void transmittanceTable(uint3 id : SV_DispatchThreadID)
     const float3 direction = float3(sqrt(max(1.0 - cosZenith * cosZenith, 0.0)), cosZenith, 0.0);
     const float span = max(raySphereNearest(origin, direction, air.topRadius), 0.0);
     const uint samples = 40;
+    // The air read once, before the loop: the compiler of NVIDIA's driver 621.40 for the RTX 50 never finished this shader
+    // when the loop read it through its pointer at each step.
+    const Atmosphere values = *air;
     float3 depth = float3(0.0);
     for (uint index = 0; index < samples; ++index)
     {
-        depth += mediumAt(air, origin + direction * (float(index) + 0.5) / float(samples) * span).extinction;
+        const float3 position = origin + direction * (float(index) + 0.5) / float(samples) * span;
+        const float3 density = densitiesAt(max(length(position) - values.bottomRadius, 0.0), values.rayleighHeight, values.mieHeight);
+        depth += values.rayleighScattering * density.x + (values.mieScattering + values.mieAbsorption) * density.y +
+                 values.ozoneAbsorption * density.z;
     }
     tableTarget[id.xy] = float4(exp(-depth * span / float(samples)), 1.0);
 }

@@ -4064,6 +4064,16 @@ public:
 - Un type exporté (`DEVEX_API`) fait ses membres implicites à sa définition : il ne peut pas tenir un `std::vector` d'un
   type encore incomplet (`TextCall` n'est donc plus exporté). En Release, C4723 (« division potentielle par 0 ») tombe
   aussi sur une division gardée : lire la valeur une fois avant de la tester et de diviser.
+- RTX 5070 Ti (Blackwell), pilote 621.40 : son compilateur de shaders (`nvgpucomp64.dll`) ne finissait jamais
+  `transmittanceTable` d'`atmosphere.slang`, dont la boucle relisait l'atmosphère par son pointeur (`Atmosphere*`) à
+  chaque pas ; `Renderer::create` restait dans `createComputePipeline`, sans un mot. Lue une fois avant la boucle
+  (`const Atmosphere values = *air`), elle compile. Pour trouver un tel blocage : `lldb --batch -p <pid> -o "thread
+  backtrace 1 -c 80"` (LLVM installé), puis le nom de l'entrée dans le cadre d'`AtmosphereRenderer`.
+- Jolt 5.6.0, compilé par MSVC 14.52 en `/fp:fast` (son réglage hors `CROSS_PLATFORM_DETERMINISTIC`), fait des produits
+  de quaternions faux : en Release seulement, `devex.physics` voit des pendules qui s'envolent et des caisses posées à
+  0,73 au lieu de 0,5. Le port overlay `cmake/vcpkg-ports/joltphysics` passe en 5.7.0, qui le corrige. Le signe à
+  chercher dans la CI : une étape *Configure* bien plus longue que d'habitude, quand vcpkg recompile ses ports avec un
+  nouveau compilateur.
 
 ## Les threads sur le web
 

@@ -10,6 +10,11 @@ Ce qui change d'une version publiée à l'autre. Ce que promet chaque version au
 - **Le C# sur Android** : un jeu en C# tourne sur les téléphones et sur l'émulateur, avec Mono, le runtime que .NET donne pour Android, comme le fait Godot. L'export télécharge Mono de NuGet une fois par architecture, élague la bibliothèque de .NET à ce que le jeu utilise, et l'APK ne prend qu'environ 3 Mo de plus par architecture. Composants, systèmes, coroutines et vues des composants C++ s'y comportent comme sur ordinateur ; seul l'éditeur recharge le code.
 - **Les vues C# des composants C++ lisent où sont leurs champs** dans le moteur qui tourne, au lieu de les garder de la build où elles ont été générées : la même `Devex.Managed.dll` sert à chaque système et à chaque processeur, 32 bits compris. Les vues d'un projet se régénèrent d'elles-mêmes à son ouverture.
 
+**Corrections**
+
+- **Les cartes NVIDIA RTX 50** : l'éditeur et les jeux restaient figés au démarrage, le temps infini que le compilateur de shaders du pilote mettait à compiler la table de transmission du ciel. Le shader lit désormais l'atmosphère une fois avant sa boucle, et compile en un instant.
+- **La physique compilée par Visual Studio 2026** : Jolt passe en 5.7.0. Compilée par le dernier MSVC (14.52), la 5.6.0 calculait faux certaines rotations en Release : les articulations et les formes décalées ou convexes ne se comportaient plus comme elles le doivent.
+
 ## 0.12.0 — 2026-11-19
 
 Devex dessine aussi avec OpenGL : OpenGL 3.3 sur un ordinateur sans Vulkan 1.3, OpenGL ES 3.0 sur un téléphone qui n'a que

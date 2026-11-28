@@ -1859,7 +1859,7 @@ les assets s'écrivent au fil de leur lecture.
 
 ### Physique
 
-- **Moteur** : Jolt Physics 5.6 (MIT, le moteur physique de Godot 4), en DLL par vcpkg (`joltphysics`),
+- **Moteur** : Jolt Physics 5.7 (MIT, le moteur physique de Godot 4), en DLL par vcpkg (`joltphysics`),
   derrière le module `Physics` : son API publique (`devex/physics/PhysicsWorld.hpp`) ne montre aucun
   type de Jolt, que les jeux n'ont pas besoin d'inclure. Jolt est initialisé tant qu'un monde existe
   (allocateur, fabrique, types), et `VerifyJoltVersionID` refuse une DLL compilée avec d'autres
@@ -5051,7 +5051,7 @@ demanderait un rendu WebGPU, donc un autre renderer : hors de ce plan.
 | efsw                  | surveillance des fichiers | 6 ✅ |
 | mikktspace            | tangentes            | 7 ✅     |
 | meshoptimizer         | niveaux de détail des maillages | 90 ✅ |
-| joltphysics           | physique             | 11 ✅    |
+| joltphysics (port overlay) | physique        | 11 ✅, 5.7.0 au 2026-11-28 |
 | box2d                 | physique 2D          | 37 ✅    |
 | recastnavigation      | navigation           | 39 ✅    |
 | zstd                  | paquets de jeux      | 13 ✅    |
@@ -5078,7 +5078,13 @@ CMake trouve vcpkg via la variable `VCPKG_ROOT`, sinon via l'exécutable `vcpkg`
 `PATH` (voir `cmake/DevexVcpkg.cmake`). La version des ports est figée par
 `builtin-baseline` dans `vcpkg.json`, sauf celle de `sdl3`, que son port overlay
 (`cmake/vcpkg-ports/sdl3`, voir *Bureaux Linux*) copie de la baseline : il se met à jour avec elle,
-en reprenant le port de la nouvelle baseline et ses changements.
+en reprenant le port de la nouvelle baseline et ses changements. Et sauf `joltphysics`, que son port
+overlay (`cmake/vcpkg-ports/joltphysics`) met en 5.7.0, décidé le 2026-11-28 avec l'utilisateur :
+MSVC 14.52, celui de Visual Studio 2026 et des machines Windows de GitHub depuis fin novembre, compile
+Jolt 5.6.0 en `/fp:fast` en produits de quaternions faux, et la physique déraille en Release seulement
+(les pendules s'envolent, les caisses se posent trop haut). Jolt 5.7.0 corrige ce bug du compilateur ;
+le port est celui de la baseline à cette version, à retirer quand la baseline l'aura. Écarté : garder
+la 5.6.0 en `CROSS_PLATFORM_DETERMINISTIC` (`/fp:precise`), plus lent et sans les autres corrections.
 
 ## Jalons
 
