@@ -182,7 +182,10 @@ public float localShadow(Surface surface, Light light, float3 toSurface)
         {
             // Every tap stays inside the tile, so that a shadow never leaks into its neighbour.
             const float2 tileUv = clamp(uv + float2(float(x), float(y)) * atlasTexel / max(shadow.tile.z, 1e-6), 0.001, 0.999);
-            lit += atlasMap.SampleCmpLevelZero(shadow.tile.xy + tileUv * shadow.tile.zw, reference);
+            // With zero gradients rather than at level 0: SPIRV-Cross writes the latter textureLod, which ANGLE turns
+            // into SampleCmp for Direct3D 11, whose compiler (FXC) crashes on it in these loops, and with it every lit
+            // shader of WebGL2 in Chrome or Firefox under Windows. textureGrad becomes SampleCmpLevelZero.
+            lit += atlasMap.SampleCmpGrad(shadow.tile.xy + tileUv * shadow.tile.zw, reference, float2(0.0), float2(0.0));
         }
     }
     return lit / 9.0;

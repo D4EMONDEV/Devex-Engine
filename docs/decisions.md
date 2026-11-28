@@ -6240,6 +6240,11 @@ sans peine. Le navigateur prend donc WebGPU là où il donne son GPU (Chrome, Ed
 sinon (Firefox sur Android, vieux Safari), au lieu de refuser le jeu. WebGPU ne sort que d'Android, où OpenGL ES le
 remplace. Alléger les shaders de WebGL2 vient ensuite.
 
+Mesuré le 2026-11-28 : ce n'était pas leur poids. Le compilateur de Direct3D (FXC), par lequel passe WebGL2 sous Windows,
+plantait sur la façon dont ANGLE traduisait les lectures des ombres des lumières ; écrites autrement, tous les shaders
+compilent, le plus long en 4 s (les sprites), les autres en moins d'une seconde. WebGPU reste le premier choix du
+navigateur, plus complet et plus rapide ; WebGL2 dessine désormais aussi sous Windows.
+
 **Le C# sur toutes les plateformes, décidé le 2026-11-19** avec l'utilisateur, OpenGL fini. Le C# ne tourne que sur
 ordinateur, où le moteur héberge le .NET de Microsoft (CoreCLR) par `hostfxr`, qui n'existe ni sur Android ni dans le
 navigateur. Ce qui tranche les *Questions ouvertes* :

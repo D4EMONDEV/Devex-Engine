@@ -4064,6 +4064,19 @@ public:
 - Un type exporté (`DEVEX_API`) fait ses membres implicites à sa définition : il ne peut pas tenir un `std::vector` d'un
   type encore incomplet (`TextCall` n'est donc plus exporté). En Release, C4723 (« division potentielle par 0 ») tombe
   aussi sur une division gardée : lire la valeur une fois avant de la tester et de diviser.
+- WebGL2 sous Windows passe par ANGLE sur Direct3D 11, qui fait compiler du HLSL par FXC (`d3dcompiler_47.dll`). ANGLE
+  traduisait `textureLod(sampler2DShadow, …, 0.0)` (ce que SPIRV-Cross écrit pour `SampleCmpLevelZero`) en `SampleCmp`, à
+  dérivées implicites, et FXC plantait (violation d'accès) sur les boucles d'ombres de `gl_scene.slang` : tous les shaders
+  éclairés. `SampleCmpGrad` à gradients nuls donne `textureGrad`, puis `SampleCmpLevelZero`. Pour mesurer hors navigateur :
+  un petit programme qui charge `libEGL.dll` et `libGLESv2.dll` d'une application Electron (VS Code), en
+  `EGL_PLATFORM_ANGLE_TYPE_D3D11_ANGLE` et `EGL_CONTEXT_WEBGL_COMPATIBILITY_ANGLE`, compile chaque programme, et
+  `glGetTranslatedShaderSourceANGLE` donne le HLSL ; un plantage n'emporte que lui. Le plus lent, les sprites, prend 4 s.
+- Le lecteur web vérifie `navigator.gpu` avant de demander un adaptateur (`devexBrowserHasWebGpu`) : emdawnwebgpu le lit
+  sans le tester. Pour essayer WebGL2 dans un navigateur qui a WebGPU, une copie de la page qui le masque
+  (`Object.defineProperty(navigator, 'gpu', {value: undefined})`) avant le script du lecteur.
+- Emscripten ne donne pas l'adresse de `glGetBufferSubData` : `GlApi.cpp` la remplace par `devexGetBufferSubData`
+  (`EM_JS`, `GLctx.getBufferSubData`). Chrome signale encore qu'il jette sa copie d'avance du tampon de luminance (un
+  avertissement de performance seulement).
 - RTX 5070 Ti (Blackwell), pilote 621.40 : son compilateur de shaders (`nvgpucomp64.dll`) ne finissait jamais
   `transmittanceTable` d'`atmosphere.slang`, dont la boucle relisait l'atmosphère par son pointeur (`Atmosphere*`) à
   chaque pas ; `Renderer::create` restait dans `createComputePipeline`, sans un mot. Lue une fois avant la boucle

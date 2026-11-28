@@ -13,6 +13,10 @@
 #include <devex/render/Photometry.hpp>
 #include <devex/render/PostProcess.hpp>
 
+#if defined(__EMSCRIPTEN__)
+#include <emscripten.h>
+#endif
+
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -291,11 +295,23 @@ BrowserDevice& browserDevice()
 
 } // namespace devex::render::webgpu
 
+#if defined(__EMSCRIPTEN__)
+// Whether the page has WebGPU: a browser without it has no navigator.gpu, which emdawnwebgpu reads without asking.
+EM_JS(int, devexBrowserHasWebGpu, (), {
+    return typeof navigator !== 'undefined' && navigator.gpu ? 1 : 0;
+});
+#endif
+
 namespace devex::render {
 
 #if defined(__EMSCRIPTEN__)
 void requestBrowserDevice(std::function<void(core::Result<void>)> ready)
 {
+    if (devexBrowserHasWebGpu() == 0)
+    {
+        ready(core::makeError(core::ErrorCode::Unsupported, "this browser has no WebGPU"));
+        return;
+    }
     using webgpu::BrowserDevice;
     using webgpu::browserDevice;
     using webgpu::deviceDescriptor;

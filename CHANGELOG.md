@@ -12,6 +12,9 @@ Ce qui change d'une version publiée à l'autre. Ce que promet chaque version au
 
 **Corrections**
 
+- **WebGL2 sous Windows** : dans Chrome, Edge ou Firefox sans WebGPU, le compilateur de shaders de Direct3D, par lequel ces navigateurs passent, plantait sur chaque shader éclairé, et le GPU de la page tombait. Les ombres des lumières sont lues autrement, et tous les shaders compilent, en moins d'une seconde pour la plupart.
+- **Un navigateur sans WebGPU** démarre le jeu en WebGL2, comme prévu : le lecteur demandait quand même son adaptateur à WebGPU, et s'arrêtait là, sur Firefox pour Android comme sur un vieux Safari.
+- **L'exposition automatique en WebGL2** suit de nouveau la lumière de la scène : la luminance mesurée n'était jamais relue.
 - **Les cartes NVIDIA RTX 50** : l'éditeur et les jeux restaient figés au démarrage, le temps infini que le compilateur de shaders du pilote mettait à compiler la table de transmission du ciel. Le shader lit désormais l'atmosphère une fois avant sa boucle, et compile en un instant.
 - **La physique compilée par Visual Studio 2026** : Jolt passe en 5.7.0. Compilée par le dernier MSVC (14.52), la 5.6.0 calculait faux certaines rotations en Release : les articulations et les formes décalées ou convexes ne se comportaient plus comme elles le doivent.
 
