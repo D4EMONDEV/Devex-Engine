@@ -424,7 +424,8 @@ target_include_directories(devex_runtime_tests PRIVATE "${PROJECT_SOURCE_DIR}/en
 # What games can call of the C# API only grows.
 if(DEVEX_DOTNET)
     set(DEVEX_API_PROBE_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/managed-api")
-    set(DEVEX_API_PROBE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/managed/ApiProbe/Program.cs" "${CMAKE_CURRENT_SOURCE_DIR}/managed/ApiProbe/ApiProbe.csproj")
+    set(DEVEX_API_PROBE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/managed/ApiProbe/Program.cs" "${CMAKE_CURRENT_SOURCE_DIR}/managed/ApiProbe/Reference.cs"
+        "${CMAKE_CURRENT_SOURCE_DIR}/managed/ApiProbe/ApiProbe.csproj")
     add_custom_command(
         OUTPUT "${DEVEX_API_PROBE_DIRECTORY}/ApiProbe.dll"
         COMMAND "${DEVEX_DOTNET}" build "${CMAKE_CURRENT_SOURCE_DIR}/managed/ApiProbe/ApiProbe.csproj"
@@ -444,6 +445,22 @@ if(DEVEX_DOTNET)
                 "${CMAKE_CURRENT_SOURCE_DIR}/data/formats/csharp-api.txt"
     )
     set_tests_properties(devex.formats.csharp_api PROPERTIES LABELS format TIMEOUT 60)
+    # The reference of the C# API follows the code: DEVEX_UPDATE_DOCS=1 writes it again.
+    add_test(NAME devex.documentation.csharp_reference
+        COMMAND "${DEVEX_DOTNET}" "${DEVEX_API_PROBE_DIRECTORY}/ApiProbe.dll" --reference
+                "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/managed/Devex.Managed.dll"
+                "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/managed/Devex.Managed.xml"
+                "${PROJECT_SOURCE_DIR}/docs/reference/csharp.md"
+    )
+    set_tests_properties(devex.documentation.csharp_reference PROPERTIES LABELS documentation TIMEOUT 60)
+endif()
+
+# The reference of the components follows their reflection: DEVEX_UPDATE_DOCS=1 writes it again.
+if(TARGET devex_bindgen)
+    add_test(NAME devex.documentation.components_reference
+        COMMAND devex_bindgen --components-reference "${PROJECT_SOURCE_DIR}/docs/reference/components.md"
+    )
+    set_tests_properties(devex.documentation.components_reference PROPERTIES LABELS documentation TIMEOUT 60)
 endif()
 
 if(NOT EMSCRIPTEN)

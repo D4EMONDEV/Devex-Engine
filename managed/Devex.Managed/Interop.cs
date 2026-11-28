@@ -310,7 +310,8 @@ internal unsafe struct BootstrapArguments
     public ManagedApi* Managed;
 }
 
-/// <summary>What the engine calls into: filling the function tables, then the game itself.</summary>
+/// <summary>What the engine calls into: filling the function tables, then the game itself. Not meant for game code.</summary>
+[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe class Bootstrap
 {
     internal const int Version = 39;

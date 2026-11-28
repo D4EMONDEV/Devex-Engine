@@ -1,11 +1,16 @@
 // What games can call of Devex.Managed only grows: a member that leaves breaks the games written against it. This
 // compares it with the list in tests/data/formats, and DEVEX_UPDATE_FORMATS=1 records it after a change that is meant.
+// With --reference, it writes the reference of that API instead (Reference.cs).
 using System.Reflection;
 using System.Runtime.CompilerServices;
 
+if (args.Length == 4 && args[0] == "--reference")
+{
+    return Reference.Check(args[1], args[2], args[3]);
+}
 if (args.Length != 2)
 {
-    Console.Error.WriteLine("usage: ApiProbe <Devex.Managed.dll> <api list>");
+    Console.Error.WriteLine("usage: ApiProbe <Devex.Managed.dll> <api list> | --reference <Devex.Managed.dll> <Devex.Managed.xml> <csharp.md>");
     return 2;
 }
 

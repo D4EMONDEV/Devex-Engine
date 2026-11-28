@@ -3,9 +3,14 @@
 // devex-bindgen --game <module> <output.cs>: writes the views of the components of a game module
 // built for this engine build, as exports do: layouts differ between builds, such as Debug and Release.
 // The file is only written when it changes, to keep the C# build up to date.
+// devex-bindgen --components-reference <components.md>: checks that the reference of the components of the engine is
+// that of this build, and writes it when DEVEX_UPDATE_DOCS is set.
+
+#include "ComponentReference.hpp"
 
 #include <devex/core/File.hpp>
 #include <devex/core/Path.hpp>
+#include <devex/platform/Process.hpp>
 #include <devex/runtime/ComponentViews.hpp>
 #include <devex/runtime/GameModule.hpp>
 #include <devex/scene/ComponentRegistry.hpp>
@@ -16,12 +21,48 @@
 #include <string_view>
 #include <vector>
 
+namespace {
+
+int checkComponentReference(const std::filesystem::path& file)
+{
+    const std::string text = devex::bindgen::generateComponentReference() + "\n";
+    devex::core::Result<std::string> existing = devex::core::readTextFile(file);
+    // Git may check the file out with the line ends of Windows.
+    if (existing)
+    {
+        std::erase(*existing, '\r');
+    }
+    if (existing && *existing == text)
+    {
+        return 0;
+    }
+    if (devex::platform::environmentVariable("DEVEX_UPDATE_DOCS").empty())
+    {
+        std::fprintf(stderr, "devex-bindgen: %s is not the reference of the components of this build: DEVEX_UPDATE_DOCS=1 writes it again\n",
+                     devex::core::toUtf8(file).c_str());
+        return 1;
+    }
+    if (const devex::core::Result<void> written = devex::core::writeTextFile(file, text); !written)
+    {
+        std::fprintf(stderr, "devex-bindgen: %s\n", written.error().message.c_str());
+        return 1;
+    }
+    std::printf("Wrote %s\n", devex::core::toUtf8(file).c_str());
+    return 0;
+}
+
+} // namespace
+
 int main(int argc, char** argv)
 {
+    if (argc == 3 && std::string_view(argv[1]) == "--components-reference")
+    {
+        return checkComponentReference(devex::core::pathFromUtf8(argv[2]));
+    }
     const bool game = argc == 4 && std::string_view(argv[1]) == "--game";
     if (argc != 2 && !game)
     {
-        std::fputs("usage: devex-bindgen [--game <module>] <output.cs>\n", stderr);
+        std::fputs("usage: devex-bindgen [--game <module>] <output.cs> | --components-reference <components.md>\n", stderr);
         return 2;
     }
     std::vector<const devex::reflection::TypeInfo*> types;

@@ -4222,6 +4222,17 @@ public:
   en attache une d'un pixel d'abord. Sans elle, les couleurs du terrain sortaient sombres (la couleur linéaire écrite telle
   quelle). Mesurer sur l'émulateur : `adb shell setprop debug.devex.renderer opengl`, puis `ReadPixels` dans le log.
 
+## Les références générées (docs/reference)
+
+- `devex.documentation.csharp_reference` lance `ApiProbe --reference <Devex.Managed.dll> <Devex.Managed.xml>
+  docs/reference/csharp.md` (`tests/managed/ApiProbe/Reference.cs`) ; `devex.documentation.components_reference` lance
+  `devex-bindgen --components-reference docs/reference/components.md` (`tools/bindgen/ComponentReference.cpp`, qui lit
+  le catalogue d'**Add Component** par `engine/src`). Les deux comparent sans les `` que git ajoute sous Windows, et
+  écrivent le fichier avec `DEVEX_UPDATE_DOCS=1`.
+- Un membre sans `<summary>` a une description vide : écrire le commentaire XML dans `Devex.Managed`, puis réécrire la
+  référence. Les identifiants XML (`M:Type.Méthode(System.Int32)`, ``` ``1 ``` pour un paramètre de méthode générique, `@`
+  pour un `ref`) sont recalculés depuis la réflexion par `XmlName` et `MemberId`.
+
 ## Le C# sur Android (Mono)
 
 - `startDotnet` de `ManagedGame.cpp` démarre Mono sous `__ANDROID__` : `dlopen("libmonosgen-2.0.so")`, puis

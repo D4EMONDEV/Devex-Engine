@@ -6279,6 +6279,20 @@ navigateur. Ce qui tranche les *Questions ouvertes* :
   tard au navigateur. Écarté : une `Devex.Managed.dll` par architecture, aux positions calculées par un programme
   compilé avec le NDK, sans coût à l'exécution mais avec bien plus de build, et à refaire pour le web.
 
+## Les références de la documentation — décidé le 2026-11-28
+
+Décidé avec l'utilisateur, pour la 1.0 : deux références générées depuis le code, que des tests comparent au code à
+chaque build, comme `csharp-api.txt` ; `DEVEX_UPDATE_DOCS=1` les réécrit après un changement voulu.
+
+- **L'API C#** (`docs/reference/csharp.md`) : `tests/managed/ApiProbe --reference` lit `Devex.Managed.dll` et le fichier
+  XML de ses commentaires ; chaque type public avec ses membres, leur signature en C# et leur résumé. Ce que
+  `[EditorBrowsable(Never)]` cache (`Devex.Internal`, `Bootstrap`) n'y est pas, ni la plomberie des vues.
+- **Les composants** (`docs/reference/components.md`) : `devex-bindgen --components-reference`, rangés comme la fenêtre
+  **Add Component**, avec son nom et sa description, et leurs champs comme l'inspecteur les montre, leur genre et leur
+  valeur par défaut, lue d'un composant créé par défaut.
+- **En anglais**, comme l'éditeur, les commentaires et les descriptions dont elles viennent ; les guides restent en
+  français. Écarté : un guide « Écrire un jeu en C# » écrit à la main, pour plus tard.
+
 ## Le moteur Android dans les releases — décidé le 2026-11-28
 
 Décidé avec l'utilisateur : une release livre le moteur construit pour Android, comme elle livre le lecteur web, et

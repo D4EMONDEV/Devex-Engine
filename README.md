@@ -50,6 +50,10 @@ complétion, les diagnostics en direct, les définitions, les références et le
 Pour mettre un jeu dans un navigateur, sur itch.io ou ailleurs : [publier sur le web](docs/web.md). Pour un
 téléphone ou le Play Store : [publier sur Android](docs/android.md).
 
+Deux références, en anglais comme l'éditeur et l'API, générées depuis le code et vérifiées par les tests : l'[API
+C#](docs/reference/csharp.md), type par type, et les [composants](docs/reference/components.md), avec leurs champs et
+leurs valeurs par défaut.
+
 ## État actuel
 
 - `Devex::Core` : `Result`/`Error`, journal `DEVEX_LOG_*`, assertions, `SlotMap`, `Uuid`,
