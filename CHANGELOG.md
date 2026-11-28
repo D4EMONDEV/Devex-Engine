@@ -3,7 +3,25 @@
 Ce qui change d'une version publiée à l'autre. Ce que promet chaque version aux projets existants est dans
 [docs/compatibilite.md](docs/compatibilite.md). Les décisions et leurs raisons sont dans [docs/decisions.md](docs/decisions.md).
 
-## À venir
+## 0.13.0 — 2026-11-28
+
+Le C# des jeux tourne sur Android, avec Mono, et le moteur Android vient avec l'éditeur : exporter un jeu en C# vers un
+téléphone ne demande plus que les outils d'Android. WebGL2 dessine enfin sous Windows et dans les navigateurs sans WebGPU,
+et la documentation gagne un guide pour Android et deux références, l'API C# et les composants. C'est toujours un aperçu.
+
+**Télécharger**
+
+- Windows : `devex-0.13.0-windows-x64-setup.exe`, sans droits administrateur, ou le `.zip` à extraire. L'installateur n'est pas
+  signé : si Windows affiche « Windows a protégé votre ordinateur », cliquer sur *Informations complémentaires*, puis *Exécuter quand même*.
+- Linux : `devex-0.13.0-linux-x64.tar.gz`, à extraire, puis lancer `bin/devex-editor`. Ubuntu 24.04 ou plus récent.
+- Le lecteur web vient avec l'éditeur, dans `platforms/web`, et le moteur Android des trois architectures, dans
+  `platforms/android`.
+
+**Mettre à jour**
+
+- L'installateur remplace la version déjà installée, au même endroit. Ni les projets ni les réglages n'y sont : ils restent.
+- Les vues C# des composants C++ d'un projet se régénèrent, et son C# est recompilé, à son ouverture.
+- Un jeu Android en C# exporté avec une version précédente n'avait pas son C# : l'exporter à nouveau l'y met.
 
 **Nouveautés**
 
