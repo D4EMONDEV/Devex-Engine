@@ -3,6 +3,34 @@
 Ce qui change d'une version publiée à l'autre. Ce que promet chaque version aux projets existants est dans
 [docs/compatibilite.md](docs/compatibilite.md). Les décisions et leurs raisons sont dans [docs/decisions.md](docs/decisions.md).
 
+## 0.13.1 — 2026-11-28
+
+Exporter vers Android un jeu qui a du C# et du C++ marche depuis l'éditeur : la 0.13.0 s'y arrêtait sur une erreur de CMake.
+C'est toujours un aperçu.
+
+**Télécharger**
+
+- Windows : `devex-0.13.1-windows-x64-setup.exe`, sans droits administrateur, ou le `.zip` à extraire. L'installateur n'est pas
+  signé : si Windows affiche « Windows a protégé votre ordinateur », cliquer sur *Informations complémentaires*, puis *Exécuter quand même*.
+- Linux : `devex-0.13.1-linux-x64.tar.gz`, à extraire, puis lancer `bin/devex-editor`. Ubuntu 24.04 ou plus récent.
+- Le lecteur web vient avec l'éditeur, dans `platforms/web`, et le moteur Android des trois architectures, dans
+  `platforms/android`.
+
+**Mettre à jour**
+
+- L'installateur remplace la version déjà installée, au même endroit. Ni les projets ni les réglages n'y sont : ils restent.
+- Un projet dont l'export Android a échoué avec la 0.13.0 garde, dans `.devex/code/DevexProject.cmake`, un mauvais chemin
+  vers le moteur, jusqu'à la prochaine compilation de son C++ par l'éditeur.
+
+**Corrections**
+
+- **L'export Android d'un jeu en C# et en C++ depuis l'éditeur** : le C# a besoin du moteur de l'éditeur, pour .NET et pour
+  compiler le C++ dont viennent les vues des composants. L'éditeur ne le lui donnait pas, et CMake ne trouvait pas le paquet
+  Devex. La ligne de commande, qui le donnait, marchait.
+- **L'éditeur ne recompile plus le C# pendant un export Android ou web** : la compilation du C++ pour ces plateformes partait
+  du dossier `code` du projet, où `vcvars64.bat` crée puis efface un fichier. L'éditeur y voyait un changement et recompilait
+  le C# une fois par architecture, rechargeant ses composants en plein export.
+
 ## 0.13.0 — 2026-11-28
 
 Le C# des jeux tourne sur Android, avec Mono, et le moteur Android vient avec l'éditeur : exporter un jeu en C# vers un
