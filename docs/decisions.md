@@ -6279,6 +6279,21 @@ navigateur. Ce qui tranche les *Questions ouvertes* :
   tard au navigateur. Écarté : une `Devex.Managed.dll` par architecture, aux positions calculées par un programme
   compilé avec le NDK, sans coût à l'exécution mais avec bien plus de build, et à refaire pour le web.
 
+## Le moteur Android dans les releases — décidé le 2026-11-28
+
+Décidé avec l'utilisateur : une release livre le moteur construit pour Android, comme elle livre le lecteur web, et
+comme Godot ses modèles d'export. Exporter un jeu vers Android ne demandait jusque-là que le SDK, le NDK et Java côté
+outils, mais aussi le moteur Android construit à côté de l'éditeur, depuis les sources.
+
+- **Les trois architectures** : téléphones (`arm64-v8a`), téléphones en Android 32 bits (`armeabi-v7a`) et émulateur
+  d'Android Studio (`x86_64`), dans `platforms/android/<ABI>` de l'éditeur installé, sous Windows comme sous Linux.
+  Chacune est un `cmake --install --strip` d'un build Android : le projet Gradle du lecteur (`android/`, avec le lecteur
+  et le runtime C++ du NDK), la bibliothèque du moteur (`lib/`, que l'export met à côté et à laquelle le C++ des jeux se
+  lie), les en-têtes et le paquet CMake des modules de jeu, et les licences. Sans symboles de débogage.
+- **La CI d'un tag** les construit et les emballe ; celle de chaque push ne construit qu'arm64, comme avant.
+- Écarté : arm64 et l'émulateur seulement, un peu plus léger, mais le 32 bits serait resté à construire soi-même ; et
+  rien dans les releases, avec un guide pour construire le moteur Android.
+
 ## Outils de level design — plan décidé le 2026-11-04
 
 Décidé avec l'utilisateur avant tout code. Le moteur n'avait que des splines pour interpoler les animations.

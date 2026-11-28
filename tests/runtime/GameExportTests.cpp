@@ -494,6 +494,31 @@ TEST_CASE("The export for Android keeps its settings with the project and its ke
     std::filesystem::remove_all(root, ignored);
 }
 
+TEST_CASE("An installed editor exports for Android with the engines it comes with", "[runtime][export][android]")
+{
+    // As a release lays them out: platforms/android/<ABI>, the engine library in lib/ rather than beside the player.
+    const std::filesystem::path root = std::filesystem::temp_directory_path() / ("devex-android-installed-" + devex::core::Uuid::generate().toString());
+    const std::filesystem::path installed = root / "Devex";
+    for (const std::string_view abi : {"arm64-v8a", "armeabi-v7a", "x86_64"})
+    {
+        const std::filesystem::path engine = installed / "platforms" / "android" / abi;
+        REQUIRE(devex::core::writeTextFile(engine / "android" / "app" / "src" / "main" / "jniLibs" / abi / "libc++_shared.so", "runtime"));
+        REQUIRE(devex::core::writeTextFile(engine / "lib" / "libdevex-engine.so", "library"));
+    }
+    REQUIRE(devex::core::writeTextFile(installed / "bin" / "devex-editor", "editor"));
+
+    const std::vector<devex::runtime::AndroidBuild> builds = devex::runtime::findAndroidBuilds(installed / "bin");
+    REQUIRE(builds.size() == 3);
+    CHECK(builds[0].abi == "arm64-v8a");
+    CHECK(builds[0].engine.directory == installed / "platforms" / "android" / "arm64-v8a");
+    CHECK(builds[0].engine.cmakeDirectory() == installed / "platforms" / "android" / "arm64-v8a" / "cmake");
+    CHECK(builds[1].abi == "armeabi-v7a");
+    CHECK(builds[2].abi == "x86_64");
+
+    std::error_code ignored;
+    std::filesystem::remove_all(root, ignored);
+}
+
 TEST_CASE("The Android builds of the engine are found next to the editor, and tell Gradle about the game", "[runtime][export][android]")
 {
     const std::filesystem::path root = std::filesystem::temp_directory_path() / ("devex-android-builds-" + devex::core::Uuid::generate().toString());

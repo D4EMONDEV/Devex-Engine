@@ -47,7 +47,8 @@ captures de l'éditeur, scènes de base, entrées, scripts C#, animations, colli
 Le [guide de Devex Script](docs/script-editor.md) explique la configuration LSP C#/C++, la
 complétion, les diagnostics en direct, les définitions, les références et le formatage.
 
-Pour mettre un jeu dans un navigateur, sur itch.io ou ailleurs : [publier sur le web](docs/web.md).
+Pour mettre un jeu dans un navigateur, sur itch.io ou ailleurs : [publier sur le web](docs/web.md). Pour un
+téléphone ou le Play Store : [publier sur Android](docs/android.md).
 
 ## État actuel
 
@@ -356,7 +357,8 @@ cmake --build --preset build-linux-debug
 ctest --preset test-linux-debug --label-exclude gpu
 ```
 
-Pour Android, le moteur et le lecteur (`libmain.so`) se compilent depuis Windows ou Linux avec le
+Les releases livrent le moteur Android des trois architectures dans `platforms/android` (voir
+[publier sur Android](docs/android.md)). Depuis les sources, le moteur et le lecteur (`libmain.so`) se compilent depuis Windows ou Linux avec le
 NDK d'Android Studio, que désigne `ANDROID_NDK_HOME` : `android-arm64` pour les téléphones,
 `android-arm32` pour ceux dont l'Android est en 32 bits, `android-x86_64` pour l'émulateur d'Android
 Studio. Un téléphone en Vulkan 1.3 dessine avec Vulkan ; un autre, en Vulkan 1.1 ou sans Vulkan, avec le

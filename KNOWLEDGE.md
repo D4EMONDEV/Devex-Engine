@@ -4247,6 +4247,14 @@ public:
 - Les vues générées (`ComponentViews.cpp`) lisent `_offsets[i]`, rempli par `componentFieldOffsets` de la table native
   (`ViewIndex<T>.Offsets`, à chaque génération du registre) ; `componentLayoutHash` ne prend plus ni positions ni taille.
   `bootstrapVersion` 39.
+- Un éditeur installé trouve le moteur Android dans `platforms/android/<ABI>` (`findAndroidBuilds`, après les builds voisins
+  d'un arbre de build) : `cmake --install <build android> --prefix <...>/platforms/android/<ABI> --strip` (règles `ANDROID`
+  de `DevexInstall.cmake`), que la CI d'un tag fait pour les trois architectures et `prepare_release.ps1 -Android` range.
+  La bibliothèque du moteur n'y est que dans `lib/` : l'export la copie dans `jniLibs/<ABI>`. Environ 32 Mo par
+  architecture. Essai complet : installer le build Release de bureau dans un dossier, y mettre ce moteur Android, et
+  exporter avec son `devex-editor-console` (sans `--configuration`, puisqu'il est en Release).
+- L'émulateur d'Android Studio avec la RTX 5070 Ti (pilote 621.40) reste bloqué en Vulkan avant la swapchain, sans un mot ;
+  `adb shell setprop debug.devex.renderer opengl` le fait dessiner en OpenGL ES. Lancer l'émulateur avec `-no-audio`.
 - Essayer : `devex-editor-console --export <projet> --platform android --abi x86_64 --configuration Debug --output <dossier>`,
   puis `adb install` sur l'émulateur ; le journal dit « C# runtime started with Mono ». Sans Release à côté de l'éditeur,
   `--configuration Debug` est nécessaire.

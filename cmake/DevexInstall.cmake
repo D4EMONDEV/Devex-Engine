@@ -16,6 +16,29 @@ if(POLICY CMP0207)
     cmake_policy(SET CMP0207 NEW)
 endif()
 
+if(ANDROID)
+    # An engine for exporting games to Android (platforms/android/<ABI> of an installed editor), laid out as an Android
+    # build is: the Android project of the player, with the player and the C++ runtime of the NDK in its jniLibs; the
+    # engine library in lib/, which the export puts beside them and the C++ of games links with; the licenses; and,
+    # below, the headers and the package of game modules. --strip leaves out the debug symbols.
+    install(TARGETS devex_engine LIBRARY DESTINATION lib)
+    install(TARGETS devex_player LIBRARY DESTINATION "android/app/src/main/jniLibs/${ANDROID_ABI}")
+    install(DIRECTORY "${CMAKE_BINARY_DIR}/android/" DESTINATION android
+        PATTERN ".gradle" EXCLUDE
+        PATTERN "build" EXCLUDE
+        PATTERN "local.properties" EXCLUDE
+        PATTERN "devex.properties" EXCLUDE
+        PATTERN "libdevex-engine.so" EXCLUDE
+        PATTERN "libmain.so" EXCLUDE)
+    # The C++ runtime of the NDK comes with its symbols, which --strip takes off as it does for the targets.
+    install(CODE "
+        if(CMAKE_INSTALL_DO_STRIP)
+            execute_process(COMMAND \"${CMAKE_STRIP}\" --strip-unneeded
+                            \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/android/app/src/main/jniLibs/${ANDROID_ABI}/libc++_shared.so\")
+        endif()")
+    install(DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/licenses" DESTINATION bin)
+    set(_devex_programs "")
+else()
 set(_devex_programs devex_engine)
 foreach(program IN ITEMS devex_bindgen devex_editor devex_editor_console devex_player)
     if(TARGET ${program})
@@ -59,6 +82,7 @@ install(DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/licenses" DESTINATION bin)
 install(DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/slang" DESTINATION bin USE_SOURCE_PERMISSIONS)
 if(TARGET devex_managed)
     install(DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/managed" DESTINATION bin)
+endif()
 endif()
 
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/engine/include/devex" DESTINATION include)

@@ -2,12 +2,14 @@
 # GitHub as a draft, to read and publish by hand. The CI runs it for a tag v<version>; see docs/publier-une-version.md.
 #
 #   scripts/prepare_release.ps1 -Version 0.9.0 -Windows <installed folder> [-Linux <devex-linux-x64.tar.gz>]
-#                               [-Web <web player folder>] -Output <folder> [-Iscc <ISCC.exe>] [-Draft]
+#                               [-Web <web player folder>] [-Android <folder of devex-android-*>] -Output <folder>
+#                               [-Iscc <ISCC.exe>] [-Draft]
 param(
     [Parameter(Mandatory)] [string] $Version,
     [Parameter(Mandatory)] [string] $Windows,
     [string] $Linux,
     [string] $Web,
+    [string] $Android,
     [Parameter(Mandatory)] [string] $Output,
     [string] $Iscc = "ISCC.exe",
     [switch] $Draft
@@ -102,6 +104,22 @@ function Copy-WebPlayer([string] $To) {
     }
     Copy-Item -Recurse -Force $threads (Join-Path $To "threads")
 }
+# Each editor exports games for Android with the engine built for each architecture, in platforms/android/<ABI>, as
+# cmake --install packed it: the Android project of the player, the engine library, and the package of game modules.
+function Copy-AndroidEngines([string] $To) {
+    foreach ($build in @(@{ Preset = "android-arm64"; Abi = "arm64-v8a" }, @{ Preset = "android-arm32"; Abi = "armeabi-v7a" },
+                         @{ Preset = "android-x86_64"; Abi = "x86_64" })) {
+        $source = Join-Path $Android "devex-$($build.Preset)"
+        foreach ($file in "android/app/src/main/jniLibs/$($build.Abi)/libmain.so", "lib/libdevex-engine.so", "cmake/DevexConfig.cmake") {
+            if (-not (Test-Path (Join-Path $source $file))) {
+                throw "$source has no $file"
+            }
+        }
+        $target = Join-Path $To $build.Abi
+        New-Item -ItemType Directory -Force $target | Out-Null
+        Copy-Item -Recurse -Force (Join-Path $source "*") $target
+    }
+}
 if ($Linux) {
     # The tar of the system, which reads a whole archive with @ and keeps what its entries say is executable.
     $tar = Join-Path $env:SystemRoot "System32/tar.exe"
@@ -112,6 +130,9 @@ if ($Linux) {
     Copy-GameEngine $Windows (Join-Path $forLinux "devex-linux-x64/platforms/windows-x64")
     if ($Web) {
         Copy-WebPlayer (Join-Path $forLinux "devex-linux-x64/platforms/web")
+    }
+    if ($Android) {
+        Copy-AndroidEngines (Join-Path $forLinux "devex-linux-x64/platforms/android")
     }
     $extracted = Join-Path $work "linux"
     New-Item -ItemType Directory -Force $extracted | Out-Null
@@ -138,6 +159,9 @@ if ($Linux) {
 
 if ($Web) {
     Copy-WebPlayer (Join-Path $Windows "platforms/web")
+}
+if ($Android) {
+    Copy-AndroidEngines (Join-Path $Windows "platforms/android")
 }
 
 $windowsZip = Join-Path $Output "devex-$Version-windows-x64.zip"

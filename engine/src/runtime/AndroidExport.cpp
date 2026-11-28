@@ -273,24 +273,33 @@ std::vector<AndroidBuild> findAndroidBuilds(const fs::path& binDirectory)
     {
         bin = bin.parent_path();
     }
+    // The builds beside the editor's, in a build tree, then those an installed editor comes with, in platforms/android.
     std::vector<fs::path> folders;
     std::error_code error;
-    for (const fs::directory_entry& entry : fs::directory_iterator(bin.parent_path().parent_path(), error))
+    for (const fs::path& parent : {bin.parent_path().parent_path(), bin.parent_path() / "platforms" / "android"})
     {
-        if (entry.is_directory(error))
+        std::vector<fs::path> found;
+        for (const fs::directory_entry& entry : fs::directory_iterator(parent, error))
         {
-            folders.push_back(entry.path());
+            if (entry.is_directory(error))
+            {
+                found.push_back(entry.path());
+            }
         }
+        error.clear();
+        std::ranges::sort(found);
+        folders.insert(folders.end(), found.begin(), found.end());
     }
-    std::ranges::sort(folders);
     for (const fs::path& folder : folders)
     {
         for (const fs::directory_entry& abi : fs::directory_iterator(folder / "android" / "app" / "src" / "main" / "jniLibs", error))
         {
-            if (fs::is_regular_file(abi.path() / "libdevex-engine.so", error) || fs::is_regular_file(abi.path() / "libc++_shared.so", error))
+            const std::string name = core::toUtf8(abi.path().filename());
+            // One build by ABI: that of the build tree before the installed one.
+            if ((fs::is_regular_file(abi.path() / "libdevex-engine.so", error) || fs::is_regular_file(abi.path() / "libc++_shared.so", error)) &&
+                std::ranges::none_of(builds, [&name](const AndroidBuild& build) { return build.abi == name; }))
             {
-                builds.push_back({.abi = core::toUtf8(abi.path().filename()),
-                                  .engine = {.name = core::toUtf8(folder.filename()), .configuration = "Release", .directory = folder}});
+                builds.push_back({.abi = name, .engine = {.name = core::toUtf8(folder.filename()), .configuration = "Release", .directory = folder}});
             }
         }
         error.clear();
@@ -418,6 +427,16 @@ core::Result<ExportResult> exportAndroid(const ExportPlan& plan, const std::func
             !copied)
         {
             return std::unexpected(copied.error());
+        }
+        // An installed engine keeps its library once, in lib/, which the C++ of games links with too.
+        if (!fs::is_regular_file(main / "jniLibs" / build.abi / "libdevex-engine.so", error))
+        {
+            fs::copy_file(build.engine.directory / "lib" / "libdevex-engine.so", main / "jniLibs" / build.abi / "libdevex-engine.so",
+                          fs::copy_options::overwrite_existing, error);
+            if (error)
+            {
+                return core::makeError(core::ErrorCode::Io, "Cannot copy the engine for {}: {}", build.abi, error.message());
+            }
         }
         if (hasNative)
         {

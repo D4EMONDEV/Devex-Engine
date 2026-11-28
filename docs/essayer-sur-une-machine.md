@@ -6,6 +6,7 @@ intégré, AMD ou Intel, ou un vrai bureau Linux. Cette page dit quoi faire, en 
 | Machine | Système | État |
 | --- | --- | --- |
 | RTX 4060 | Windows 11 | Essayée : les deux jeux de démonstration, avec le mode sans bords |
+| RTX 5070 Ti | Windows 11 | Essayée : tous les tests graphiques, Vulkan, OpenGL et WebGPU, depuis que le shader du ciel ne bloque plus son pilote (2026-11-28) |
 | lavapipe, sans GPU | Linux, sur la CI | Les tests graphiques, sans fenêtre visible |
 | Intel Iris Xe, GPU intégré | Ubuntu 26.04 | **À essayer** |
 | AMD | | **Personne encore** |
