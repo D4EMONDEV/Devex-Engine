@@ -2214,7 +2214,12 @@ namespace devex::ui {
 - Export Android : `exportAndroid` (`runtime/AndroidExport.cpp`), appelé par `exportGame` ; réglages dans
   `ExportSettings::android` et clé dans `.devex/android-signing.dvx` (`asset::readAndroidSigning`) ;
   `findAndroidBuilds`, `findAndroidTools`, `GameCodeBuilder::buildForAndroid` ; le projet Gradle de
-  `apps/player/android` lit `devex.properties`.
+  `apps/player/android` lit `devex.properties`. L'éditeur planifie l'export Android depuis un `EngineBuild{}` vide
+  (`ApplicationRunner::startExport`), la ligne de commande depuis un vrai moteur : `prepareAndroidExport` prend alors
+  le moteur de l'éditeur (`findEngineBuilds(...).front()`) comme `managedEngine`, pour le .NET et les vues des
+  composants C++. Tester l'export depuis la ligne de commande seule ne le couvre pas.
+- `vcvars64.bat` crée puis efface un fichier dans son dossier courant : les compilations lancées par Devex partent du
+  dossier de build ou de la racine du projet, jamais de `code/`, dont l'éditeur surveille la date pour recompiler.
 - Réflexions de l'écran (SSR) : `Camera::screenReflections` (0 par défaut, intensité), ses pas, ses
   fondus et sa tolérance, et `PostProcessVolume` pour l'intensité. `screenReflection` dans
   `shaders/pbr.slang` trace le rayon dans le shader de la surface, `ScreenReflectionRenderer`

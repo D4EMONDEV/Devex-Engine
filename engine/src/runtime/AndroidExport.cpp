@@ -336,9 +336,25 @@ core::Result<void> prepareAndroidExport(ExportPlan& plan, const fs::path& binDir
 {
     const asset::AndroidExportSettings& android = plan.project.exportSettings.android;
     plan.platform = ExportPlatform::Android;
-    // The C# of the game is built and published with Mono by exportAndroid, not by the package.
+    // The C# of the game is built and published with Mono by exportAndroid, not by the package. It needs a desktop engine,
+    // for its .NET and for the C++ of the game that the views of the components come from: the one of the plan, or the
+    // editor's when the plan starts from none, as the editor's does.
     plan.managed = false;
+    if (plan.engine.directory.empty())
+    {
+        const std::vector<EngineBuild> desktop = findEngineBuilds(binDirectory);
+        if (!desktop.empty())
+        {
+            plan.engine = desktop.front();
+        }
+    }
     plan.managedEngine = plan.engine;
+    if (plan.managedEngine.directory.empty() && detail::ManagedCodeBuilder::hasCode(plan.project))
+    {
+        return core::makeError(core::ErrorCode::NotFound,
+                               "The C# code of the game needs the engine of the editor, with its .NET, and there is none beside {}",
+                               core::toUtf8(binDirectory));
+    }
     std::vector<AndroidBuild> builds = findAndroidBuilds(binDirectory);
     std::erase_if(builds, [&](const AndroidBuild& build) {
         return !(build.abi == "arm64-v8a"     ? android.arm64

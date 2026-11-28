@@ -515,6 +515,26 @@ TEST_CASE("An installed editor exports for Android with the engines it comes wit
     CHECK(builds[1].abi == "armeabi-v7a");
     CHECK(builds[2].abi == "x86_64");
 
+    // The editor plans an export for Android from no engine. The C# of the game takes that of the editor: its .NET, and
+    // its package to build the C++ that the views of the components come from.
+    auto project = devex::asset::createProject(root / "game", "Game");
+    REQUIRE(project);
+    REQUIRE(devex::core::writeTextFile(project->codeDirectory() / "Mover.cs", "class Mover {}"));
+    devex::runtime::ExportPlan plan;
+    plan.project = *project;
+    const auto without = devex::runtime::prepareAndroidExport(plan, installed / "bin");
+    REQUIRE_FALSE(without);
+    CHECK(without.error().message.contains("C#"));
+
+    makeEngineBuild(installed, "Release");
+    plan = {};
+    plan.project = *project;
+    REQUIRE(devex::runtime::prepareAndroidExport(plan, installed / "bin"));
+    CHECK(plan.engine.directory == installed / "platforms" / "android" / "arm64-v8a");
+    CHECK(plan.managedEngine.directory == installed);
+    CHECK(plan.managedEngine.cmakeDirectory() == installed / "cmake");
+    CHECK(plan.managedEngine.configuration == "Release");
+
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);
 }

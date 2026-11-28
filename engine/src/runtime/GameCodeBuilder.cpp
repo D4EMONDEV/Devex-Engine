@@ -479,7 +479,8 @@ exec cmake --build {1}
     {
         return std::unexpected(written.error());
     }
-    if (core::Result<void> built = platform::runAndLog(arguments, project.codeDirectory(), std::format("The game code does not build for {}", abi), cancel);
+    // From its own folder: vcvars64.bat writes a file where it runs, and the editor would take code/ for changed.
+    if (core::Result<void> built = platform::runAndLog(arguments, build, std::format("The game code does not build for {}", abi), cancel);
         !built)
     {
         return std::unexpected(built.error());
@@ -543,7 +544,8 @@ exec cmake --build {1}
     {
         return std::unexpected(written.error());
     }
-    if (core::Result<void> built = platform::runAndLog(arguments, project.codeDirectory(), "The game code does not build for the web", cancel);
+    // From its own folder, as for Android.
+    if (core::Result<void> built = platform::runAndLog(arguments, build, "The game code does not build for the web", cancel);
         !built)
     {
         return std::unexpected(built.error());
