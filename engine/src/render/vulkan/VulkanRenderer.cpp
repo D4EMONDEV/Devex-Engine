@@ -572,11 +572,12 @@ core::Result<MeshHandle> VulkanRenderer::createMesh(const asset::MeshData& mesh)
     }
 
     const std::span<std::byte> stagingBytes = staging->mappedBytes();
-    std::memcpy(stagingBytes.data(), vertices.data(), vertexBytes);
-    std::memcpy(stagingBytes.data() + vertexBytes, mesh.indices.data(), indexBytes);
+    // Sizes of what the CPU already holds, which fit its size_t even on a 32-bit phone.
+    std::memcpy(stagingBytes.data(), vertices.data(), static_cast<std::size_t>(vertexBytes));
+    std::memcpy(stagingBytes.data() + vertexBytes, mesh.indices.data(), static_cast<std::size_t>(indexBytes));
     if (skinBytes > 0)
     {
-        std::memcpy(stagingBytes.data() + vertexBytes + indexBytes, skin.data(), skinBytes);
+        std::memcpy(stagingBytes.data() + vertexBytes + indexBytes, skin.data(), static_cast<std::size_t>(skinBytes));
     }
 
     GpuMesh gpuMesh{
@@ -3035,7 +3036,7 @@ core::Result<void> VulkanRenderer::updateFrameMaterials(FrameContext& frame)
     {
         return ensured;
     }
-    std::memcpy(frame.materials->mappedBytes().data(), m_gpuMaterials.data(), requiredBytes);
+    std::memcpy(frame.materials->mappedBytes().data(), m_gpuMaterials.data(), static_cast<std::size_t>(requiredBytes));
     const VkDeviceSize parameterBytes = std::max<std::size_t>(m_gpuMaterialParameters.size(), 1) * sizeof(math::Vec4);
     if (core::Result<void> ensured = ensureHostBuffer(frame.materialParameters, parameterBytes); !ensured)
     {
@@ -3391,7 +3392,7 @@ core::Result<void> VulkanRenderer::uploadLights(FrameContext& frame, float aspec
         }
     }
     std::memcpy(frame.lights->mappedBytes().data(), m_gpuLights.data(), m_gpuLights.size() * sizeof(GpuLight));
-    std::memcpy(frame.clusters->mappedBytes().data(), m_clusters.clusters.data(), clusterBytes);
+    std::memcpy(frame.clusters->mappedBytes().data(), m_clusters.clusters.data(), static_cast<std::size_t>(clusterBytes));
     std::memcpy(frame.clusterLights->mappedBytes().data(), m_clusters.lightIndices.data(),
                 m_clusters.lightIndices.size() * sizeof(std::uint32_t));
     return uploadDecals(frame, grid, aspectRatio);
@@ -3453,7 +3454,7 @@ core::Result<void> VulkanRenderer::uploadDecals(FrameContext& frame, const Clust
         }
     }
     std::memcpy(frame.decals->mappedBytes().data(), m_gpuDecals.data(), m_gpuDecals.size() * sizeof(GpuDecal));
-    std::memcpy(frame.decalClusters->mappedBytes().data(), m_decalClusters.clusters.data(), clusterBytes);
+    std::memcpy(frame.decalClusters->mappedBytes().data(), m_decalClusters.clusters.data(), static_cast<std::size_t>(clusterBytes));
     std::memcpy(frame.clusterDecals->mappedBytes().data(), m_decalClusters.lightIndices.data(),
                 m_decalClusters.lightIndices.size() * sizeof(std::uint32_t));
     return {};
@@ -4247,9 +4248,9 @@ core::Result<void> VulkanRenderer::prepareCulling(FrameContext& frame, bool draw
             return ensured;
         }
     }
-    std::memcpy(frame.cullInstances->mappedBytes().data(), m_gpuInstances.data(), instanceBytes);
-    std::memcpy(frame.cullViews->mappedBytes().data(), m_cullViews.data(), viewBytes);
-    std::memcpy(frame.cullCommandUpload->mappedBytes().data(), m_cullCommands.data(), commandBytes);
+    std::memcpy(frame.cullInstances->mappedBytes().data(), m_gpuInstances.data(), static_cast<std::size_t>(instanceBytes));
+    std::memcpy(frame.cullViews->mappedBytes().data(), m_cullViews.data(), static_cast<std::size_t>(viewBytes));
+    std::memcpy(frame.cullCommandUpload->mappedBytes().data(), m_cullCommands.data(), static_cast<std::size_t>(commandBytes));
     const VkDeviceSize readbackBytes = m_culledCount * sizeof(std::uint32_t);
     if (!frame.cullReadback || frame.cullReadback->size() < readbackBytes)
     {

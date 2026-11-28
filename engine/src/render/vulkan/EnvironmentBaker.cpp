@@ -414,7 +414,7 @@ core::Result<Image> EnvironmentBaker::bakeProbe(std::uint32_t size, std::span<co
     {
         return std::unexpected(!radiance ? radiance.error() : !specular ? specular.error() : staging.error());
     }
-    std::memcpy(staging->mappedBytes().data(), pixels.data(), bytes);
+    std::memcpy(staging->mappedBytes().data(), pixels.data(), static_cast<std::size_t>(bytes));
 
     // The faces go into the first level, and each level is the one above it halved: the prefiltering
     // reads the level whose pixels cover the solid angle of a sample.

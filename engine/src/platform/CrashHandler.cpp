@@ -728,12 +728,14 @@ thread_local int guardBarriers = 0;
     }
 }
 
-[[nodiscard]] std::uintptr_t programCounter(const ucontext_t& context) noexcept
+[[nodiscard]] std::uintptr_t programCounter([[maybe_unused]] const ucontext_t& context) noexcept
 {
 #if defined(__x86_64__)
     return static_cast<std::uintptr_t>(context.uc_mcontext.gregs[REG_RIP]);
 #elif defined(__aarch64__)
     return static_cast<std::uintptr_t>(context.uc_mcontext.pc);
+#elif defined(__arm__)
+    return static_cast<std::uintptr_t>(context.uc_mcontext.arm_pc);
 #else
     return 0;
 #endif

@@ -19,7 +19,7 @@ namespace {
         return core::makeError(core::ErrorCode::NotFound, "cannot open shader '{}'",
                                core::toUtf8(path));
     }
-    const std::streamsize size = file.tellg();
+    const auto size = static_cast<std::streamsize>(file.tellg());
     if (size <= 0 || size % sizeof(std::uint32_t) != 0)
     {
         return core::makeError(core::ErrorCode::Parse, "'{}' is not a SPIR-V module",
