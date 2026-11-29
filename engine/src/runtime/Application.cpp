@@ -4057,6 +4057,12 @@ struct Session
         effective.presentMode = playerVsync ? (*playerVsync ? render::PresentMode::Fifo : render::PresentMode::Immediate) : presentModeOf(settings.vsyncMode);
     }
 
+#if defined(__ANDROID__)
+    // A phone has no windows: the game takes the whole screen, the bars of the system hidden until a swipe from an edge
+    // shows them a moment, as the immersive mode Godot exports with by default.
+    fullscreen = true;
+#endif
+
     // One of the games Play starts together: its part of the screen, in a window that says which it is.
     std::optional<detail::PlayInstance> instance;
     if (!config.editorSession.empty())

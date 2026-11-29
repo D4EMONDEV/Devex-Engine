@@ -6,10 +6,11 @@ raisons des choix sont dans [decisions.md](decisions.md#le-web--plan-décidé-le
 
 ## Ce qu'il faut
 
-- **Un projet en Compatibility**, dans **Project Settings > Rendering > Rendering Method** : c'est ce que le web dessine.
-  Un projet en Forward+ est refusé en rouge par l'export. Compatibility laisse de côté l'occlusion ambiante, les reflets
-  de l'écran et le brouillard volumétrique, dans l'éditeur comme dans le jeu, pour qu'on voie le jeu tel qu'il sera.
-  Changer de méthode réimporte les shaders du projet, qui se compilent alors aussi pour le navigateur.
+- **Rien à changer dans la méthode de rendu** : le web dessine avec Compatibility, quelle que soit celle du projet, comme
+  Godot exporte pour le web avec son moteur de compatibilité. Un projet en Forward+ s'exporte aussi : l'export compile
+  alors ses shaders pour le navigateur. Compatibility laisse de côté l'occlusion ambiante, les reflets de l'écran et le
+  brouillard volumétrique ; choisir Compatibility dans **Project Settings > Rendering > Rendering Method** les retire
+  aussi dans l'éditeur, pour voir le jeu tel qu'il sera dans le navigateur.
 - **Rien d'autre pour un jeu sans C++** : le lecteur web vient avec l'éditeur, dans `platforms/web`, comme les modèles
   d'export de Godot.
 - **Emscripten 7.0.0 pour un jeu dont le C++ fait quelque chose** : l'export compile ce code et le lie au moteur dans un

@@ -342,8 +342,12 @@ void fieldBox(const scene::UiInput& field, math::Vec2 rectMin, math::Vec2 rectMa
 {
     const math::Vec2 padding{std::max(field.padding.x, 0.0f), std::max(field.padding.y, 0.0f)};
     boxMin = math::Vec2{rectMin.x + padding.x, rectMin.y + padding.y};
-    // A padding wider than the field leaves it an empty box rather than an inside-out one.
-    boxMax = math::Vec2{std::max(rectMax.x - padding.x, boxMin.x),
+    // A field too narrow for both paddings keeps the one before the letters, which a mark may stand in, and gives up the
+    // one after them first: the letters keep the room of one padding rather than none. Narrower still, they keep what is
+    // left; a padding wider than the field leaves it an empty box rather than an inside-out one.
+    const float width = rectMax.x - rectMin.x;
+    const float after = std::clamp(width - 2.0f * padding.x, 0.0f, padding.x);
+    boxMax = math::Vec2{std::max(rectMax.x - after, boxMin.x),
                         std::max(rectMax.y - padding.y, boxMin.y)};
 }
 

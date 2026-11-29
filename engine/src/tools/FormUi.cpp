@@ -131,7 +131,7 @@ Entity FormUi::numberBox(Entity parent, std::string_view letter, math::Vec4 lett
                                                   .size = font,
                                                   .verticalAlign = scene::TextVerticalAlign::Middle,
                                                   .wrap = false});
-    scene().add<scene::UiInput>(box, scene::UiInput{.padding = {letter.empty() ? font * 0.55f : font * 1.55f, 0.0f}});
+    scene().add<scene::UiInput>(box, scene::UiInput{.padding = {letter.empty() ? font * 0.55f : font * 1.3f, 0.0f}});
     scene().add<scene::UiNumberField>(box, settings);
     // For the light the pointer gives it.
     scene().add<scene::UiButton>(box);

@@ -871,14 +871,12 @@ TEST_CASE("Resized fields clip their placeholder and editing marks without clipp
                 CHECK(drawn.uiDraws.front().clip == Vec4{80, 90, 240, 150});
                 CHECK(drawn.uiDraws.back().kind == devex::render::UiDrawKind::Text);
                 CHECK(drawn.uiDraws.back().clip == Vec4{0});
-                if (width <= 16)
-                    CHECK(drawn.uiDraws.size() == 2);
-                else
-                {
-                    const Vec4 expected{108, 104, std::min(92 + width, 240.0f), 126};
-                    for (std::size_t i = 1; i + 1 < drawn.uiDraws.size(); ++i)
-                        CHECK(drawn.uiDraws[i].clip == expected);
-                }
+                // Narrower than its two paddings, the field gives up the one after its letters first: 12 wide, with 8
+                // on each side, it keeps 4 after the first.
+                const float after = std::clamp(width - 16.0f, 0.0f, 8.0f);
+                const Vec4 expected{108, 104, std::min(100 + width - after, 240.0f), 126};
+                for (std::size_t i = 1; i + 1 < drawn.uiDraws.size(); ++i)
+                    CHECK(drawn.uiDraws[i].clip == expected);
             }
         }
     }

@@ -474,6 +474,9 @@ void EditorUiKit::refreshTheme(const ThemeColors& colors)
         clickable(image(written(mixed(colors.field, colors.accent, 0.275f)), 3.0f)));
     add("field", [&] {
         std::vector<asset::ThemeOverride> values = image(written(colors.field), 4.0f);
+        // The hairline of the dropdowns: a field shows on a dialog whose colour is its own.
+        values.push_back({"UiImage", "outline_color", written(math::Vec4(mono.x, mono.y, mono.z, 0.08f))});
+        values.push_back({"UiImage", "outline_width", "1"});
         values.push_back({"UiText", "color", written(colors.text)});
         values.push_back({"UiInput", "placeholder_color", written(colors.textDim)});
         values.push_back({"UiInput", "selection_color", written(math::Vec4(colors.accent.x, colors.accent.y, colors.accent.z, 0.45f))});
@@ -584,7 +587,10 @@ void EditorUiKit::refreshTheme(const ThemeColors& colors)
         values.push_back({"UiInput", "focus_color", written(math::Vec4(colors.accent.x, colors.accent.y, colors.accent.z, 0.9f))});
         return values;
     }());
-    add("swatch", clickable({{"UiImage", "corner_radius", "4"}}));
+    // Edged, so that a colour close to the one under it still shows where it is.
+    add("swatch", clickable({{"UiImage", "corner_radius", "4"},
+                             {"UiImage", "outline_color", written(math::Vec4(mono.x, mono.y, mono.z, 0.22f))},
+                             {"UiImage", "outline_width", "1"}}));
     add("tool", clickable(image(written(math::Vec4(colors.raised.x, colors.raised.y, colors.raised.z, 0.6f)), 4.0f)));
     add("mark", image(written(colors.accent), 1.0f));
     // The frame of the editor: buttons that are clear until the pointer is on them, and tinted

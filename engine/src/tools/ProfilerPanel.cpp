@@ -750,11 +750,23 @@ void ProfilerUi::buildTable(ToolsState& state, EditorUiKit& kit, const core::Pro
             message("No zone in this frame");
             return;
         }
-        const std::array<std::pair<const char*, float>, 3> columns{{{"Total ms", number}, {"Self ms", number}, {"Calls", std::round(font * 3.5f)}}};
+        // In a narrow table the zones keep their names and the time in them: the time left once the zones inside are
+        // taken out, and the calls, make way.
+        float tableWidth = 0.0f;
+        if (!panel.world().canvases().empty())
+        {
+            if (const ui::LaidOutRect* const laid = panel.world().canvases().front().layout.find(tableContent))
+            {
+                tableWidth = laid->size().x;
+            }
+        }
+        const bool narrow = tableWidth > 0.0f && tableWidth < font * 26.0f;
+        const std::array<std::pair<const char*, float>, 3> all{{{"Total ms", number}, {"Self ms", number}, {"Calls", std::round(font * 3.5f)}}};
+        const std::span<const std::pair<const char*, float>> columns = narrow ? std::span(all).first(1) : std::span(all);
         titles(columns, "Zone");
         const float callsRight = gapWidth;
-        const float selfRight = callsRight + columns[2].second + gapWidth;
-        const float totalRight = selfRight + number + gapWidth;
+        const float selfRight = callsRight + all[2].second + gapWidth;
+        const float totalRight = narrow ? gapWidth : selfRight + number + gapWidth;
         const float indent = std::round(font * 1.1f);
         const float arrow = std::round(font * 1.2f);
         std::vector<std::string> paths(lines.size());
@@ -809,8 +821,12 @@ void ProfilerUi::buildTable(ToolsState& state, EditorUiKit& kit, const core::Pro
             scene().get<scene::UiText>(name).raycastTarget = true;
             tooltip(name, summary.name);
             cell(row, totalRight, number, std::format("{:.3f}", milliseconds(summary.inclusive)), "text");
-            cell(row, selfRight, number, std::format("{:.3f}", milliseconds(summary.exclusive)), summary.exclusive * 20 < summary.inclusive ? "dim" : "text");
-            cell(row, callsRight, columns[2].second, std::format("{}", summary.calls), "text");
+            if (!narrow)
+            {
+                cell(row, selfRight, number, std::format("{:.3f}", milliseconds(summary.exclusive)),
+                     summary.exclusive * 20 < summary.inclusive ? "dim" : "text");
+                cell(row, callsRight, all[2].second, std::format("{}", summary.calls), "text");
+            }
         }
         return;
     }

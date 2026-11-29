@@ -192,8 +192,11 @@ TEST_CASE("A game exported for the web takes the page, the web player, its packa
     devex::core::Result<devex::asset::Project> created = devex::asset::createProject(directory.path / "project", "Web & Co");
     REQUIRE(created.has_value());
     const AssetId main = writeAsset(created->assetsDirectory() / "scenes" / "main.dvxscene", "[scene format=1]\n", "scene");
+    // A shader of the project, in a folder always exported: Forward+ imports it without its code for WebGPU.
+    write(created->assetsDirectory() / "shaders" / "flat.dvxshader", "shader_type spatial;\nvoid fragment() { ALBEDO = float3(0.5); }\n");
     devex::asset::Project settings = *created;
     settings.startupScene = "res://assets/scenes/main.dvxscene";
+    settings.exportSettings.includeFolders = {"res://assets/shaders"};
     REQUIRE(devex::asset::saveProject(settings));
 
     // The web player next to the editor, as the installer puts it.
@@ -222,11 +225,24 @@ TEST_CASE("A game exported for the web takes the page, the web player, its packa
         return std::move(*made);
     };
 
-    // The web draws with Compatibility: a project of Forward+ is told so.
+    // The web draws with Compatibility: a project of Forward+ goes there all the same, as with Godot. Its package says
+    // Compatibility, and the export compiles its shaders for WebGPU.
     devex::runtime::ExportPlan forward = plan();
-    const devex::core::Result<void> refused = devex::runtime::prepareWebExport(forward, bin);
-    REQUIRE_FALSE(refused.has_value());
-    CHECK(refused.error().message.find("Compatibility") != std::string::npos);
+    REQUIRE(devex::runtime::prepareWebExport(forward, bin, directory.path / "out" / "forward").has_value());
+    REQUIRE(devex::runtime::exportGame(forward).has_value());
+    {
+        devex::core::Result<std::unique_ptr<devex::asset::PackageReader>> forwardPackage =
+            devex::asset::PackageReader::open(directory.path / "out" / "forward" / "game.dvxpak");
+        REQUIRE(forwardPackage.has_value());
+        CHECK((*forwardPackage)->project().renderingMethod == devex::asset::RenderingMethod::Compatibility);
+        const std::optional<AssetId> flat = (*forwardPackage)->findByPath("res://assets/shaders/flat.dvxshader");
+        REQUIRE(flat.has_value());
+        const devex::core::Result<std::vector<std::byte>> artifact = (*forwardPackage)->loadArtifact(*flat);
+        REQUIRE(artifact.has_value());
+        const devex::core::Result<devex::asset::ShaderData> shader = devex::asset::decodeShader(*artifact);
+        REQUIRE(shader.has_value());
+        CHECK(shader->wgsl.find("@fragment") != std::string::npos);
+    }
 
     settings.renderingMethod = devex::asset::RenderingMethod::Compatibility;
     REQUIRE(devex::asset::saveProject(settings));

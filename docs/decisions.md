@@ -6309,6 +6309,18 @@ outils, mais aussi le moteur Android construit à côté de l'éditeur, depuis l
 - Écarté : arm64 et l'émulateur seulement, un peu plus léger, mais le 32 bits serait resté à construire soi-même ; et
   rien dans les releases, avec un guide pour construire le moteur Android.
 
+## Le web et Android comme Godot les exporte — décidé le 2026-11-29
+
+Trouvé en essayant la 0.13.1 installée, et décidé avec l'utilisateur :
+
+- **Le web dessine avec Compatibility, quelle que soit la méthode du projet**, comme Godot exporte pour le web avec son
+  moteur de compatibilité. L'export refusait un projet en Forward+ et demandait de passer tout le projet en Compatibility,
+  le jeu de l'ordinateur compris. Il compile désormais lui-même les shaders du projet pour WebGPU, que l'import laisse de
+  côté en Forward+ (`webShader` dans `GameExport.cpp`), et le paquet du web dit Compatibility. Choisir Compatibility dans
+  le projet reste le moyen de voir, dans l'éditeur, le jeu tel que le navigateur le dessine.
+- **Un jeu Android prend tout l'écran**, les barres du système cachées jusqu'à un glissement depuis un bord, comme le mode
+  immersif de Godot, quel que soit le mode de fenêtre du projet : un téléphone n'a pas de fenêtres.
+
 ## Outils de level design — plan décidé le 2026-11-04
 
 Décidé avec l'utilisateur avant tout code. Le moteur n'avait que des splines pour interpoler les animations.

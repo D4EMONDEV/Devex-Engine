@@ -4,6 +4,7 @@
 
 #include <devex/asset/Artifact.hpp>
 #include <devex/asset/Package.hpp>
+#include <devex/asset/import/Importer.hpp>
 #include <devex/asset/import/TextureProcessing.hpp>
 #include <devex/asset/import/Zip.hpp>
 #include <devex/core/BuildInfo.hpp>
@@ -529,6 +530,32 @@ void collectAssetIds(const serialization::TextValue& value, std::vector<asset::A
                                platform::desktopEntryText(entry, core::pathFromUtf8(name)));
 }
 
+// A shader of the project compiled again with its WebGPU code, for a project drawn with Forward+ that goes to the web:
+// its imports leave that code out, which only Compatibility needs.
+[[nodiscard]] core::Result<std::vector<std::byte>> webShader(const asset::Project& project, const ExportPlan::Asset& entry)
+{
+    const std::optional<std::filesystem::path> file = project.absolutePath(entry.path);
+    const asset::Importer* const importer = file ? asset::findImporterForExtension(core::toUtf8(file->extension())) : nullptr;
+    if (importer == nullptr || !importer->readsRenderingMethod)
+    {
+        return core::makeError(core::ErrorCode::NotFound, "the source of the shader is not found for the web");
+    }
+    asset::ImportContext context{.source = *file, .mainId = entry.info.id, .name = entry.info.name, .compatibility = true};
+    core::Result<asset::ImportResult> imported = importer->run(context);
+    if (!imported)
+    {
+        return std::unexpected(imported.error());
+    }
+    for (asset::ImportedArtifact& artifact : imported->artifacts)
+    {
+        if (artifact.id == entry.info.id)
+        {
+            return std::move(artifact.bytes);
+        }
+    }
+    return core::makeError(core::ErrorCode::NotFound, "the shader compiled for the web made no {}", entry.info.name);
+}
+
 // A texture artifact as Android packages it: its BC levels in ASTC, kept in the cache of the project
 // under the hash of the artifact, so that the next exports only convert what changed.
 [[nodiscard]] core::Result<std::vector<std::byte>> androidTexture(const asset::Project& project, std::span<const std::byte> artifact,
@@ -625,10 +652,8 @@ core::Result<std::filesystem::path> findWebPlayer(const std::filesystem::path& b
 
 std::string webExportProblem(const asset::Project& project, const std::filesystem::path& binDirectory)
 {
-    if (project.renderingMethod != asset::RenderingMethod::Compatibility)
-    {
-        return "The web draws with the Compatibility renderer: choose it in Project > Project Settings > Rendering";
-    }
+    // A project drawn with Forward+ goes to the web all the same: the web draws with Compatibility, and the export compiles
+    // the shaders of the project for it, as Godot exports for the web with its compatibility renderer.
     const core::Result<std::filesystem::path> player = findWebPlayer(binDirectory);
     if (!player)
     {
@@ -1320,6 +1345,12 @@ core::Result<ExportResult> exportGame(const ExportPlan& plan, const std::functio
     const auto startup = byId.find(plan.scenes.front());
     settings.startupScene = startup != byId.end() ? startup->second->path : std::string();
     settings.exportSettings = {};
+    // The web draws with Compatibility, whatever the method of the project; its shaders are compiled for it below.
+    const bool webShaders = plan.platform == ExportPlatform::Web && project.renderingMethod != asset::RenderingMethod::Compatibility;
+    if (plan.platform == ExportPlatform::Web)
+    {
+        settings.renderingMethod = asset::RenderingMethod::Compatibility;
+    }
     writer->setProject(settings);
 
     std::optional<asset::Image> icon;
@@ -1354,6 +1385,14 @@ core::Result<ExportResult> exportGame(const ExportPlan& plan, const std::functio
         if (plan.platform == ExportPlatform::Android && plan.androidConvertsTextures && entry.info.type == asset::AssetType::Texture)
         {
             bytes = androidTexture(plan.project, *bytes, *jobs);
+            if (!bytes)
+            {
+                return std::unexpected(core::Error{bytes.error().code, std::format("{}: {}", entry.info.name, bytes.error().message)});
+            }
+        }
+        if (webShaders && entry.info.type == asset::AssetType::Shader && !entry.path.empty())
+        {
+            bytes = webShader(project, entry);
             if (!bytes)
             {
                 return std::unexpected(core::Error{bytes.error().code, std::format("{}: {}", entry.info.name, bytes.error().message)});

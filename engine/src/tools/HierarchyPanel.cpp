@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cfloat>
 #include <cstring>
 #include <format>
 #include <optional>
@@ -34,6 +35,31 @@ using namespace rects;
 using Button = PanelButton;
 
 namespace {
+
+// The name as long as the room allows, cut after a whole character and ended with an ellipsis when it is longer.
+[[nodiscard]] std::string fittedName(EditorUiKit& kit, const std::string& name, float size, float room)
+{
+    const asset::AssetId regular = EditorUiKit::regularFont();
+    if (kit.textWidth(regular, name, size) <= room)
+    {
+        return name;
+    }
+    std::string cut = name;
+    while (!cut.empty())
+    {
+        std::size_t end = cut.size() - 1;
+        while (end > 0 && (static_cast<unsigned char>(cut[end]) & 0xC0U) == 0x80U)
+        {
+            --end;
+        }
+        cut.erase(end);
+        if (kit.textWidth(regular, cut + "…", size) <= room)
+        {
+            break;
+        }
+    }
+    return cut + "…";
+}
 
 // The image the panel is drawn into, among the interface surfaces of the editor.
 constexpr std::uint32_t sceneTreeSurface = 5;
@@ -611,9 +637,15 @@ void SceneTreeUi::fillRows(ToolsState& state, EditorUiKit& kit, const scene::Sce
         glyph.color = linearColor(node.hidden ? colors.textDim : look.color);
 
         // The name, in the colour of prefabs for what comes from one, in red for an instance whose
-        // prefab is missing.
+        // prefab is missing. It stops before the buttons the row shows at its end, cut with an ellipsis when it is longer.
         const float nameLeft = left + arrow + iconSize + font * 0.45f;
-        const std::string shown = name.empty() ? "(unnamed)" : name;
+        const std::string full = name.empty() ? "(unnamed)" : name;
+        const bool showsCode = editor && !node.gameComponent.empty() && state.database != nullptr;
+        const bool showsPrefab = editor && node.instanceRoot && !node.missingPrefab;
+        const float buttons = button * static_cast<float>(showsCode ? 3 : showsPrefab ? 2 : editor ? 1 : 0);
+        // Before the panel has a size, nothing is cut.
+        const float room = panel.size().x > 0.0f ? panel.size().x - nameLeft - buttons - font * 1.2f : FLT_MAX;
+        const std::string shown = fittedName(kit, full, font, room);
         UiRect& nameRect = scene().get<UiRect>(row.name);
         nameRect.visible = renaming != node.uuid;
         nameRect.offsetMin = {nameLeft, 0.0f};
@@ -630,6 +662,10 @@ void SceneTreeUi::fillRows(ToolsState& state, EditorUiKit& kit, const scene::Sce
         if (node.missingPrefab)
         {
             tooltip(row.name, "The prefab of this instance is missing");
+        }
+        else if (shown != full)
+        {
+            tooltip(row.name, full);
         }
 
         // The buttons at the end: the eye, the prefab of an instance, the code of the game.
@@ -662,7 +698,7 @@ void SceneTreeUi::fillRows(ToolsState& state, EditorUiKit& kit, const scene::Sce
         scene::UiDragSource& source = scene().get<scene::UiDragSource>(row.row);
         source.interactable = !node.fromPrefab && renaming != node.uuid;
         source.data = node.uuid.toString();
-        source.label = selected && state.selection.size() > 1 ? std::format("{} entities", state.selection.size()) : shown;
+        source.label = selected && state.selection.size() > 1 ? std::format("{} entities", state.selection.size()) : full;
 
         // Where it would land: a line above or below the row, or the row lit when inside it.
         UiRect& mark = scene().get<UiRect>(row.mark);

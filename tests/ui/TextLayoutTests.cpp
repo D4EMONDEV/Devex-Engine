@@ -236,3 +236,26 @@ TEST_CASE("A password carries its cursor from the letters to the dots", "[ui][te
     CHECK(dots.size() == 6);
     CHECK(devex::ui::shownText(secret, false) == secret);
 }
+
+TEST_CASE("A field too narrow for its padding gives up the room after its letters first", "[ui][text]")
+{
+    const devex::scene::UiInput field{.padding = {20.0f, 2.0f}};
+    Vec2 boxMin;
+    Vec2 boxMax;
+    // Wide enough: the padding on both sides.
+    devex::ui::fieldBox(field, {0.0f, 0.0f}, {100.0f, 30.0f}, boxMin, boxMax);
+    CHECK(boxMin.x == Catch::Approx(20.0f));
+    CHECK(boxMax.x == Catch::Approx(80.0f));
+    CHECK(boxMin.y == Catch::Approx(2.0f));
+    CHECK(boxMax.y == Catch::Approx(28.0f));
+    // The x of a vector in a narrow inspector: the letters keep the room of one padding.
+    devex::ui::fieldBox(field, {0.0f, 0.0f}, {50.0f, 30.0f}, boxMin, boxMax);
+    CHECK(boxMin.x == Catch::Approx(20.0f));
+    CHECK(boxMax.x == Catch::Approx(40.0f));
+    // Narrower than both paddings, which left nothing: what is left after the first.
+    devex::ui::fieldBox(field, {0.0f, 0.0f}, {32.0f, 30.0f}, boxMin, boxMax);
+    CHECK(boxMax.x - boxMin.x == Catch::Approx(12.0f));
+    // Narrower than one padding: an empty box, never an inside-out one.
+    devex::ui::fieldBox(field, {0.0f, 0.0f}, {10.0f, 30.0f}, boxMin, boxMax);
+    CHECK(boxMax.x == Catch::Approx(boxMin.x));
+}
