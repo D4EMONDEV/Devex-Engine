@@ -148,6 +148,33 @@ enum class VSyncMode : std::uint8_t
     Mailbox,
 };
 
+// How the game fits a window of another size than its own, as Godot's stretch modes: not at all, its 2D and interface
+// scaled with the window, or the whole image drawn at its size and stretched.
+enum class StretchMode : std::uint8_t
+{
+    Disabled,
+    CanvasItems,
+    Viewport,
+};
+
+// What a window of another shape does to the game: stretched out of shape, black bars around it, or more of it shown
+// across or down.
+enum class StretchAspect : std::uint8_t
+{
+    Ignore,
+    Keep,
+    KeepWidth,
+    KeepHeight,
+    Expand,
+};
+
+// The game is stretched by any factor, or by whole ones only, for pixel art whose pixels stay squares of the same size.
+enum class StretchScaleMode : std::uint8_t
+{
+    Fractional,
+    Integer,
+};
+
 struct DEVEX_API WindowSettings
 {
     // In window coordinates, which the system scales on high-density displays.
@@ -182,6 +209,12 @@ struct DEVEX_API WindowSettings
     bool alwaysOnTop = false;
     // The screen stays on while the game plays: no screen saver, and a phone does not sleep.
     bool keepScreenOn = true;
+    // How the game fits its window when it is not of the size above, which is its base, as in Godot: by default it does
+    // not, and when it does it keeps its shape. The scale makes the interface larger or smaller.
+    StretchMode stretchMode = StretchMode::Disabled;
+    StretchAspect stretchAspect = StretchAspect::Keep;
+    float stretchScale = 1.0f;
+    StretchScaleMode stretchScaleMode = StretchScaleMode::Fractional;
 
     bool operator==(const WindowSettings&) const = default;
 };
@@ -206,6 +239,23 @@ struct DEVEX_API RunSettings
     bool pauseWhenUnfocused = false;
 
     bool operator==(const RunSettings&) const = default;
+};
+
+// What shows while the game starts, as Godot's boot splash: a colour over the window and an image in its middle, until the
+// first scene is ready, and at least for a while when the project asks.
+struct DEVEX_API BootSplash
+{
+    bool showImage = true;
+    // A texture of the project; none shows the colour alone. The filter of its import says how it is scaled.
+    AssetId image;
+    // In the colours the eye sees, as Godot's.
+    math::Vec4 color{0.14f, 0.14f, 0.14f, 1.0f};
+    // The image as large as the window holds, keeping its shape; otherwise at its own size, smaller only when the
+    // window is.
+    bool fullsize = true;
+    std::uint32_t minimumMilliseconds = 0;
+
+    bool operator==(const BootSplash&) const = default;
 };
 
 // What an export of the game contains, and where it goes.
@@ -431,6 +481,7 @@ struct DEVEX_API Project
     SortingSettings sorting;
     WindowSettings window;
     RunSettings run;
+    BootSplash bootSplash;
     RenderingSettings rendering;
     ExportSettings exportSettings;
     InputSettings input;

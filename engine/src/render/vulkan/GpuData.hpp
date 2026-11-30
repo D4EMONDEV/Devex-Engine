@@ -426,6 +426,11 @@ struct TonemapPushConstants
     float balanceLong = 1.0f;
     float balanceMedium = 1.0f;
     float balanceShort = 1.0f;
+    // The corner of the rectangle of the image the scene is stretched over, and whether its pixels are stretched as
+    // squares rather than blended.
+    float originX = 0.0f;
+    float originY = 0.0f;
+    std::uint32_t nearest = 0;
 };
 
 // What the passes of the depth of field and the motion blur need; see shaders/lens.slang.

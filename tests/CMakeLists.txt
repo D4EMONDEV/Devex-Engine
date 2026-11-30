@@ -376,6 +376,7 @@ devex_add_tests(runtime
         runtime/AssetMemoryTests.cpp
         runtime/CoroutineTests.cpp
         runtime/CsgTests.cpp
+        runtime/DisplayStretchTests.cpp
         runtime/FixedTimestepTests.cpp
         runtime/GameCodeBuilderTests.cpp
         runtime/GameArchiveTests.cpp

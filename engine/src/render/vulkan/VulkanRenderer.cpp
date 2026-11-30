@@ -1235,10 +1235,12 @@ core::Result<void> VulkanRenderer::endFrame()
                           std::ranges::any_of(m_world.meshes, &MeshInstance::outlined) ||
                           std::ranges::any_of(m_world.sprites, &RenderSprite::outlined) ||
                           std::ranges::any_of(m_world.tilemaps, &RenderTilemap::outlined);
+    // The scene fits the window as the stretch of the game asks, or fills it.
+    const math::Extent2D stretched = stretchedSceneExtent(m_swapchain->extent(), m_world.stretch, overlaid ? 1.0f : m_world.renderScale);
     m_sceneExtent = viewport.width > 0 && viewport.height > 0
                         ? math::Extent2D{std::min(viewport.width, maxViewportSize),
                                          std::min(viewport.height, maxViewportSize)}
-                        : scaledExtent(m_swapchain->extent(), overlaid ? 1.0f : m_world.renderScale);
+                        : math::Extent2D{std::min(stretched.width, maxViewportSize), std::min(stretched.height, maxViewportSize)};
     if (const std::optional<PickRequest>& pick = m_world.pick; pick)
     {
         // A pixel outside the image shows nothing, which needs no GPU work.
@@ -1671,8 +1673,11 @@ core::Result<void> VulkanRenderer::renderView(ExtraView& view, const RenderView&
     m_setBase = view.setBase;
     view.interface = wanted.interface;
     view.radiance = wanted.radiance;
+    view.stretch = wanted.radiance ? RenderStretch{} : wanted.stretch;
     m_radianceView = wanted.radiance;
-    m_sceneExtent = extent;
+    // The game the editor plays is drawn at the size its stretch asks, then stretched over the image.
+    const math::Extent2D stretched = stretchedSceneExtent(extent, view.stretch, 1.0f);
+    m_sceneExtent = {std::min(stretched.width, maxViewportSize), std::min(stretched.height, maxViewportSize)};
     updateExposure(frame);
 
     // One capture of this view a frame, the oldest first.
@@ -1681,12 +1686,13 @@ core::Result<void> VulkanRenderer::renderView(ExtraView& view, const RenderView&
     {
         const CaptureRequest request = *captured;
         m_captureRequests.erase(captured);
+        // Fitted to the shape of the scene, which a stretch may draw in another shape than the image.
         const float scale = std::min({1.0f,
-                                      static_cast<float>(std::min(request.maxWidth, maxCaptureSize)) / static_cast<float>(extent.width),
-                                      static_cast<float>(std::min(request.maxHeight, maxCaptureSize)) / static_cast<float>(extent.height)});
+                                      static_cast<float>(std::min(request.maxWidth, maxCaptureSize)) / static_cast<float>(m_sceneExtent.width),
+                                      static_cast<float>(std::min(request.maxHeight, maxCaptureSize)) / static_cast<float>(m_sceneExtent.height)});
         frame.captureRequest = request.id;
-        frame.captureExtent = {std::max(1u, static_cast<std::uint32_t>(std::lround(static_cast<float>(extent.width) * scale))),
-                               std::max(1u, static_cast<std::uint32_t>(std::lround(static_cast<float>(extent.height) * scale)))};
+        frame.captureExtent = {std::max(1u, static_cast<std::uint32_t>(std::lround(static_cast<float>(m_sceneExtent.width) * scale))),
+                               std::max(1u, static_cast<std::uint32_t>(std::lround(static_cast<float>(m_sceneExtent.height) * scale)))};
         // The light of a radiance view is copied whole, as it was drawn.
         frame.captureRadiance = wanted.radiance;
         if (wanted.radiance)

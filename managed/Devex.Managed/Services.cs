@@ -90,7 +90,10 @@ public static unsafe class Screen
         }
     }
 
-    /// <summary>Its size in pixels.</summary>
+    /// <summary>
+    /// Its size in pixels, or that of the game in its own units when its project stretches it to the window
+    /// (display/window/stretch/mode), as Godot gives the size of its viewport.
+    /// </summary>
     public static Vec2 Size
     {
         get

@@ -109,3 +109,53 @@ TEST_CASE("A project keeps the settings it adds and the values settings take on 
     REQUIRE(odd.has_value());
     CHECK(odd->settingOverrides.empty());
 }
+
+TEST_CASE("The stretch of the game is kept by its paths, as Godot names them", "[asset][project][settings]")
+{
+    Project project;
+    project.name = "Pixels";
+    project.file = "pixels.dvxproj";
+    REQUIRE(devex::asset::setProjectSetting(project, "display/window/stretch/mode", TextValue(std::string("viewport"))));
+    REQUIRE(devex::asset::setProjectSetting(project, "display/window/stretch/aspect", TextValue(std::string("keep_height"))));
+    REQUIRE(devex::asset::setProjectSetting(project, "display/window/stretch/scale", TextValue(2.0)));
+    REQUIRE(devex::asset::setProjectSetting(project, "display/window/stretch/scale_mode", TextValue(std::string("integer"))));
+    CHECK(project.window.stretchMode == devex::asset::StretchMode::Viewport);
+    CHECK(project.window.stretchAspect == devex::asset::StretchAspect::KeepHeight);
+    CHECK(project.window.stretchScale == 2.0f);
+    CHECK(project.window.stretchScaleMode == devex::asset::StretchScaleMode::Integer);
+    CHECK_FALSE(devex::asset::setProjectSetting(project, "display/window/stretch/aspect", TextValue(std::string("squash"))));
+
+    // Only what differs from a new project is written, and read back the same.
+    const std::string text = devex::asset::writeProjectText(project);
+    CHECK(text.find("[setting path=\"display/window/stretch/mode\" value=\"viewport\"]") != std::string::npos);
+    CHECK(text.find("display/window/stretch/aspect") != std::string::npos);
+    const devex::core::Result<Project> read = devex::asset::parseProject(text, "pixels.dvxproj");
+    REQUIRE(read.has_value());
+    CHECK(read->window == project.window);
+    Project plain;
+    plain.name = "Plain";
+    CHECK(devex::asset::writeProjectText(plain).find("stretch") == std::string::npos);
+}
+
+TEST_CASE("The boot splash is kept by its paths, as Godot names them", "[asset][project][settings]")
+{
+    Project project;
+    project.name = "Splash";
+    project.file = "splash.dvxproj";
+    CHECK(project.bootSplash.showImage);
+    CHECK(project.bootSplash.minimumMilliseconds == 0);
+    REQUIRE(devex::asset::setProjectSetting(project, "application/boot_splash/bg_color",
+                                            devex::serialization::makeCall("vec4", {TextValue(0.5), TextValue(0.25), TextValue(0.0), TextValue(1.0)})));
+    REQUIRE(devex::asset::setProjectSetting(project, "application/boot_splash/image",
+                                            devex::serialization::makeCall("asset", {TextValue(std::string("123e4567-e89b-12d3-a456-426614174000"))})));
+    REQUIRE(devex::asset::setProjectSetting(project, "application/boot_splash/fullsize", TextValue(false)));
+    REQUIRE(devex::asset::setProjectSetting(project, "application/boot_splash/minimum_display_time", TextValue(std::int64_t{1500})));
+    CHECK(project.bootSplash.color.y == 0.25f);
+    CHECK(project.bootSplash.image.isValid());
+    CHECK_FALSE(project.bootSplash.fullsize);
+    CHECK(project.bootSplash.minimumMilliseconds == 1500);
+
+    const devex::core::Result<Project> read = devex::asset::parseProject(devex::asset::writeProjectText(project), "splash.dvxproj");
+    REQUIRE(read.has_value());
+    CHECK(read->bootSplash == project.bootSplash);
+}

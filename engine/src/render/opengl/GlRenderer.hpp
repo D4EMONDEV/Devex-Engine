@@ -415,7 +415,7 @@ private:
     void drawSprites(std::uint32_t firstRun, std::uint32_t runCount);
     // The scene tonemapped into the framebuffer bound, of `size`, and the interface over it. A framebuffer that keeps sRGB
     // encodes the colours itself, and blends them as light; another takes them encoded by the shaders.
-    void drawImage(math::Extent2D size, bool interface, bool srgb);
+    void drawImage(math::Extent2D size, bool interface, bool srgb, const RenderStretch& stretch);
     // The pixels of the framebuffer bound, from the top row down.
     [[nodiscard]] CapturedImage readPixels(std::uint64_t request, math::Extent2D size) const;
 

@@ -43,6 +43,7 @@ namespace devex::runtime {
 
 class CoroutineScheduler;
 class GameRegistry;
+struct DisplayStretch;
 
 // Changes whenever game modules must be rebuilt to load: modules built for another version are
 // refused. 9: ComponentType gained findMutable, which modules fill in when they register a type.
@@ -84,7 +85,8 @@ class GameRegistry;
 // 69: the rendering of phones, in Project, gained the scale of the scene, and RenderWorld its renderScale.
 // 70: WindowConfig and RendererConfig gained OpenGL.
 // 71: ShaderData gained its GLSL for OpenGL.
-// 72: Project gained the settings it adds and their values by platform.
+// 72: Project gained the settings it adds and their values by platform, WindowSettings the stretch of the game, RenderWorld
+// and RenderView how the scene fits its image, and SystemContext the stretch.
 inline constexpr std::uint32_t gameApiVersion = 72;
 
 enum class SystemPhase : std::uint8_t
@@ -166,6 +168,10 @@ struct DEVEX_API SystemContext
     // ready, from 0 to 1: what a loading screen shows.
     asset::AssetId loadingScene;
     float loadingProgress = 0.0f;
+    // How the game fits its window, as the stretch of its project asks: the size of the game in its own units, which its
+    // interface is laid out in, and where a pixel of the window falls among them (runtime/DisplayStretch.hpp). Null in
+    // the editor, which shows the game in a view of its own.
+    const DisplayStretch* display = nullptr;
 };
 
 using SystemFunction = void (*)(SystemContext& context);

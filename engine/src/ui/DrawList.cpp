@@ -1712,6 +1712,18 @@ void drawOverlayBox(render::RenderWorld& world, math::Vec2 min, math::Vec2 max, 
     std::erase_if(world.uiDraws, [](const render::UiDraw& batch) { return batch.indexCount == 0; });
 }
 
+void drawOverlayImage(render::RenderWorld& world, math::Vec2 min, math::Vec2 max, render::TextureHandle texture, math::Vec4 tint)
+{
+    if (!texture.isValid() || tint.w <= 0.0f || max.x <= min.x || max.y <= min.y)
+    {
+        return;
+    }
+    Builder builder{.world = world};
+    render::UiDraw& draw =
+        builder.batch(render::UiDrawKind::Quad, texture, math::Vec4{min.x, min.y, max.x, max.y}, 0.0f, 1.0f);
+    builder.quad(draw, min, max, math::Vec2{0.0f, 0.0f}, math::Vec2{1.0f, 1.0f}, tint);
+}
+
 void drawOverlayCheck(render::RenderWorld& world, math::Vec2 min, math::Vec2 max, math::Vec4 color)
 {
     Builder builder{.world = world, .clip = math::Vec4{min.x, min.y, max.x, max.y}};
@@ -1769,7 +1781,14 @@ DrawListMark markDrawList(const render::RenderWorld& world) noexcept
 
 void placeDrawList(render::RenderWorld& world, DrawListMark mark, math::Vec2 offset, float scale) noexcept
 {
-    const auto place = [&](math::Vec2 point) { return point * scale + offset; };
+    placeDrawList(world, mark, offset, math::Vec2{scale});
+}
+
+void placeDrawList(render::RenderWorld& world, DrawListMark mark, math::Vec2 offset, math::Vec2 stretch) noexcept
+{
+    // Corners and the softness of edges follow the smaller of the two.
+    const float scale = std::min(stretch.x, stretch.y);
+    const auto place = [&](math::Vec2 point) { return math::Vec2{point.x * stretch.x, point.y * stretch.y} + offset; };
     for (std::size_t index = mark.vertices; index < world.uiVertices.size(); ++index)
     {
         world.uiVertices[index].position = place(world.uiVertices[index].position);
@@ -1790,6 +1809,14 @@ void placeDrawList(render::RenderWorld& world, DrawListMark mark, math::Vec2 off
             const math::Vec2 clipMax = place(math::Vec2{draw.clip.z, draw.clip.w});
             draw.clip = math::Vec4{clipMin.x, clipMin.y, clipMax.x, clipMax.y};
         }
+    }
+}
+
+void clipDrawList(render::RenderWorld& world, DrawListMark mark, math::Vec4 rectangle) noexcept
+{
+    for (std::size_t index = mark.draws; index < world.uiDraws.size(); ++index)
+    {
+        world.uiDraws[index].clip = intersectClip(world.uiDraws[index].clip, rectangle);
     }
 }
 

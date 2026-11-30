@@ -30,6 +30,7 @@ public readonly struct Touch
 {
     /// <summary>The same while the finger stays on the screen.</summary>
     public readonly ulong Id;
+    /// <summary>Where it is, as the mouse is: in pixels, or among the units of the game when it stretches.</summary>
     public readonly Vec2 Position;
     /// <summary>How far it moved since the previous frame.</summary>
     public readonly Vec2 Delta;
@@ -96,7 +97,10 @@ public static unsafe class Input
         }
     }
 
-    /// <summary>Where the mouse is in the window, in pixels.</summary>
+    /// <summary>
+    /// Where the mouse is in the window, in pixels, or among the units of the game when its project stretches it to the
+    /// window (display/window/stretch/mode), as the interface is laid out.
+    /// </summary>
     public static Vec2 MousePosition
     {
         get

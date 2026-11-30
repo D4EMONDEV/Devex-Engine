@@ -509,10 +509,11 @@ struct Difference
 // The window of a 3D scene drawn by one API: a rough sphere and a metallic one, a textured box on a plane and a
 // skinned box, lit by the sun, a point light and a spot, which cast shadows, and the environment baked from a sky
 // texture, in a height fog, with a decal, unless `decal` leaves it out, and particles and a ribbon, unless `particles`
-// does. OpenGL draws with OpenGL ES 3.0 when `es` asks for it, where the driver of the computer has it.
+// does. OpenGL draws with OpenGL ES 3.0 when `es` asks for it, where the driver of the computer has it. A stretch shows the
+// scene in a rectangle of the window.
 [[nodiscard]] inline devex::render::CapturedImage drawMeshes(devex::render::RenderApi api, bool temporalAndBloom = false, bool lens = false,
                                                             float renderScale = 1.0f, bool decal = true, bool particles = true,
-                                                            bool es = false)
+                                                            bool es = false, devex::render::RenderStretch stretch = {})
 {
     auto platform = devex::platform::Platform::create();
     REQUIRE(platform.has_value());
@@ -600,6 +601,7 @@ struct Difference
         world.camera.bloom = temporalAndBloom ? 0.6f : 0.0f;
         world.camera.bloomThreshold = 0.6f;
         world.renderScale = renderScale;
+        world.stretch = stretch;
         world.camera.ambientOcclusion = 0.0f;
         world.camera.screenReflections = 0.0f;
         if (lens)
@@ -694,7 +696,7 @@ struct Difference
         }
     }
     // The scene in fewer pixels than the window, which the capture shows whole.
-    CHECK(renderer->stats().sceneExtent == devex::render::scaledExtent({320, 240}, renderScale));
+    CHECK(renderer->stats().sceneExtent == devex::render::stretchedSceneExtent({320, 240}, stretch, renderScale));
     REQUIRE(captured.size() == 1);
     return std::move(captured.front());
 }

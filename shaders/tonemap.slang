@@ -36,6 +36,11 @@ struct TonemapData
     float balanceLong;
     float balanceMedium;
     float balanceShort;
+    // The corner of the rectangle of the image the scene is stretched over, whose size is the target size above, and 1
+    // when its pixels are stretched as squares, for pixel art, rather than blended.
+    float originX;
+    float originY;
+    uint nearest;
 };
 
 [[vk::push_constant]]
@@ -75,7 +80,9 @@ float4 fragmentMain(VertexOutput input) : SV_Target
     // stretched over the window: both sample it rather than read its pixels one for one.
     const float2 targetSize = float2(settings.targetWidth, settings.targetHeight);
     const bool resized = targetSize.x != float(imageWidth) || targetSize.y != float(imageHeight);
-    const float2 imageUv = (input.position.xy + 0.5) / targetSize;
+    // From the corner of the rectangle the scene is stretched over.
+    const float2 position = input.position.xy - float2(settings.originX, settings.originY);
+    const float2 imageUv = (position + 0.5) / targetSize;
     // The middle of the image, from which the corners are measured.
     const float2 fromMiddle = imageUv - 0.5;
 
@@ -88,13 +95,19 @@ float4 fragmentMain(VertexOutput input) : SV_Target
                        resolvedTexture.Sample(clampSampler, imageUv).g,
                        resolvedTexture.Sample(clampSampler, imageUv - shift).b);
     }
+    else if (resized && settings.nearest != 0)
+    {
+        // Every pixel of the scene a square of the window.
+        const float2 texel = floor(position / targetSize * float2(float(imageWidth), float(imageHeight)));
+        color = resolvedTexture.Load(int3(int2(min(texel, float2(float(imageWidth - 1), float(imageHeight - 1)))), 0)).rgb;
+    }
     else if (resized)
     {
-        color = resolvedTexture.Sample(clampSampler, input.position.xy / targetSize).rgb;
+        color = resolvedTexture.Sample(clampSampler, position / targetSize).rgb;
     }
     else
     {
-        color = resolvedTexture.Load(int3(int2(input.position.xy), 0)).rgb;
+        color = resolvedTexture.Load(int3(int2(position), 0)).rgb;
     }
     color = max(color, float3(0.0));
     if (settings.bloom > 0.0)

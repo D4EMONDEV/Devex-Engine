@@ -80,6 +80,11 @@ struct TonemapData
     float colorTableSize = 0.0f;
     math::Vec4 filter{1.0f};
     math::Vec4 balance{1.0f};
+    // The corner of the rectangle the scene is stretched over, and 1 when its pixels are stretched as squares.
+    float originX = 0.0f;
+    float originY = 0.0f;
+    std::uint32_t nearest = 0;
+    std::uint32_t padding = 0;
 };
 struct GridData
 {
@@ -88,7 +93,7 @@ struct GridData
     std::uint32_t padding[2]{};
 };
 static_assert(sizeof(FrameData) == 96 && sizeof(SpriteDrawData) == 16 && sizeof(UiDrawData) == 48 &&
-              sizeof(TonemapData) == 80 && sizeof(GridData) == 16);
+              sizeof(TonemapData) == 96 && sizeof(GridData) == 16);
 
 [[nodiscard]] std::string text(wgpu::StringView view)
 {
@@ -1115,9 +1120,11 @@ const WebGpuRenderer::GpuTexture* WebGpuRenderer::colorTableOf(TextureHandle han
 }
 
 void WebGpuRenderer::drawImage(const wgpu::CommandEncoder& encoder, const wgpu::TextureView& target, wgpu::TextureFormat format,
-                               math::Extent2D size, bool interface)
+                               math::Extent2D size, bool interface, const RenderStretch& stretch)
 {
     const std::uint32_t pipelines = uiPipelineIndex(format);
+    // The scene fills its rectangle of the image, black around it.
+    const std::array<std::uint32_t, 4> rectangle = stretchRectangle(size, stretch);
     // The settings of this pass, at an offset of their own.
     const math::Vec3 balance = whiteBalanceFactors(m_world.camera.temperature, m_world.camera.tint);
     TonemapData settings{
@@ -1125,8 +1132,8 @@ void WebGpuRenderer::drawImage(const wgpu::CommandEncoder& encoder, const wgpu::
         .vignette = std::clamp(m_world.camera.vignette, 0.0f, 1.0f),
         .grain = std::max(m_world.camera.grain, 0.0f),
         .time = m_time,
-        .targetWidth = static_cast<float>(size.width),
-        .targetHeight = static_cast<float>(size.height),
+        .targetWidth = static_cast<float>(rectangle[2]),
+        .targetHeight = static_cast<float>(rectangle[3]),
         .encode = 0,
         .saturation = std::max(m_world.camera.saturation, 0.0f),
         .contrast = std::max(m_world.camera.contrast, 0.01f),
@@ -1138,6 +1145,9 @@ void WebGpuRenderer::drawImage(const wgpu::CommandEncoder& encoder, const wgpu::
                               : 0.0f,
         .filter = math::Vec4(math::max(m_world.camera.colorFilter, math::Vec3{0.0f}), 1.0f),
         .balance = math::Vec4(balance, 1.0f),
+        .originX = static_cast<float>(rectangle[0]),
+        .originY = static_cast<float>(rectangle[1]),
+        .nearest = stretch.nearest ? 1U : 0U,
     };
     const std::uint64_t offset = std::uint64_t{m_tonemapPass++} * uniformStride;
     m_queue.WriteBuffer(m_tonemapBuffer, offset, &settings, sizeof(settings));
@@ -1155,8 +1165,11 @@ void WebGpuRenderer::drawImage(const wgpu::CommandEncoder& encoder, const wgpu::
     pass.SetPipeline(m_tonemapPipelines[pipelines].second);
     const auto tonemapOffset = static_cast<std::uint32_t>(offset);
     pass.SetBindGroup(0, m_tonemapGroup, 1, &tonemapOffset);
+    pass.SetViewport(static_cast<float>(rectangle[0]), static_cast<float>(rectangle[1]), static_cast<float>(rectangle[2]),
+                     static_cast<float>(rectangle[3]), 0.0f, 1.0f);
     pass.Draw(3);
     ++m_drawCalls;
+    pass.SetViewport(0.0f, 0.0f, static_cast<float>(size.width), static_cast<float>(size.height), 0.0f, 1.0f);
 
     if (interface && !m_uiRuns.empty())
     {
@@ -1293,7 +1306,8 @@ core::Result<void> WebGpuRenderer::endFrame()
     m_shaderTime = static_cast<float>(
         std::fmod(std::chrono::duration<double>(std::chrono::steady_clock::now() - m_startTime).count(), 3600.0));
     // The scene in fewer pixels, stretched over the window by the tonemapping; the interface keeps every pixel.
-    const math::Extent2D sceneSize = scaledExtent(size, m_world.renderScale);
+    // The scene in fewer pixels, or at the size the stretch of the game asks, stretched over the window by the tonemapping.
+    const math::Extent2D sceneSize = stretchedSceneExtent(size, m_world.stretch, m_world.renderScale);
     ensureSceneTarget(sceneSize);
     updateExposure();
     m_exposure = exposureFromEv100(m_ev100);
@@ -1555,21 +1569,22 @@ core::Result<void> WebGpuRenderer::endFrame()
     // The captures asked for: the scene at a small size, or the whole window with its interface.
     for (const CaptureRequest& request : std::exchange(m_captureRequests, {}))
     {
-        const math::Extent2D captured = request.window ? size : fitted(size, request.maxSize);
+        const math::Extent2D captured = request.window ? size : fitted(m_sceneSize, request.maxSize);
         wgpu::TextureDescriptor descriptor;
         descriptor.label = "Capture";
         descriptor.size = {captured.width, captured.height, 1};
         descriptor.format = captureFormat;
         descriptor.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::CopySrc;
         const wgpu::Texture texture = m_device.CreateTexture(&descriptor);
-        drawImage(encoder, texture.CreateView(), captureFormat, captured, request.window);
+        drawImage(encoder, texture.CreateView(), captureFormat, captured, request.window,
+                  request.window ? m_world.stretch : RenderStretch{});
         queueReadback(encoder, texture, captured, request.id);
     }
 
     // The window: the scene tonemapped, then the interface over it.
     wgpu::TextureViewDescriptor surfaceView;
     surfaceView.format = m_surfaceViewFormat;
-    drawImage(encoder, surfaceTexture.texture.CreateView(&surfaceView), m_surfaceViewFormat, size, true);
+    drawImage(encoder, surfaceTexture.texture.CreateView(&surfaceView), m_surfaceViewFormat, size, true, m_world.stretch);
 
     const wgpu::CommandBuffer commands = encoder.Finish();
     m_queue.Submit(1, &commands);

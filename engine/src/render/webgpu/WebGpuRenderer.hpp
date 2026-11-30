@@ -237,7 +237,7 @@ private:
                     wgpu::BufferUsage usage, const char* label) const;
     // The image of the scene tonemapped into `target`, then the interface over it when asked.
     void drawImage(const wgpu::CommandEncoder& encoder, const wgpu::TextureView& target, wgpu::TextureFormat format,
-                   math::Extent2D size, bool interface);
+                   math::Extent2D size, bool interface, const RenderStretch& stretch);
     [[nodiscard]] std::uint32_t uiPipelineIndex(wgpu::TextureFormat format);
     void queueReadback(const wgpu::CommandEncoder& encoder, const wgpu::Texture& texture, math::Extent2D size,
                        std::uint64_t request);

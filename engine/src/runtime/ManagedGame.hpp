@@ -65,6 +65,9 @@ public:
         const asset::AssetSource* assets = nullptr;
         // What preloads assets and tells whether they are ready; null in tests.
         AssetManager* assetManager = nullptr;
+        // How the game fits its window: the pointer, the fingers and the size of the window are given in its units when
+        // it stretches. Null in the editor and in tests.
+        const DisplayStretch* display = nullptr;
         // The scene loading in the background, and how far; -1 when none is.
         asset::AssetId loadingScene;
         float loadingProgress = -1.0f;

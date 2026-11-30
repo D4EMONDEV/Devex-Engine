@@ -73,8 +73,14 @@ struct TonemapData
     float colorTableSize = 0.0f;
     math::Vec4 filter{1.0f};
     math::Vec4 balance{1.0f};
+    // The corner of the rectangle the scene is stretched over, from the bottom left as OpenGL counts, and 1 when its pixels
+    // are stretched as squares.
+    float originX = 0.0f;
+    float originY = 0.0f;
+    std::uint32_t nearest = 0;
+    std::uint32_t padding = 0;
 };
-static_assert(sizeof(SpriteFrameData) == 96 && sizeof(UiDrawData) == 48 && sizeof(TonemapData) == 80 && sizeof(GpuLight2D) == 80 &&
+static_assert(sizeof(SpriteFrameData) == 96 && sizeof(UiDrawData) == 48 && sizeof(TonemapData) == 96 && sizeof(GpuLight2D) == 80 &&
               sizeof(Light2DData) == 5120);
 
 [[nodiscard]] std::string text(const GLubyte* value)
@@ -899,8 +905,9 @@ core::Result<void> GlRenderer::endFrame()
     updateExposure();
     m_exposure = exposureFromEv100(m_ev100);
 
-    // The scene in fewer pixels, stretched over the window by the tonemapping; the interface keeps every pixel.
-    const math::Extent2D sceneSize = scaledExtent(size, m_world.renderScale);
+    // The scene in fewer pixels, or at the size the stretch of the game asks, stretched over the window by the tonemapping;
+    // the interface keeps every pixel.
+    const math::Extent2D sceneSize = stretchedSceneExtent(size, m_world.stretch, m_world.renderScale);
     if (m_scene.size != sceneSize || m_scene.framebuffer == 0)
     {
         if (core::Result<void> target = ensureTarget(m_scene, sceneSize, m_sceneFormat, GL_RGBA,
@@ -1116,7 +1123,7 @@ core::Result<void> GlRenderer::endFrame()
     // The captures asked for: the scene at a small size, or the whole window with its interface.
     for (const CaptureRequest& request : std::exchange(m_captureRequests, {}))
     {
-        const math::Extent2D captured = request.window ? size : fitted(size, request.maxSize);
+        const math::Extent2D captured = request.window ? size : fitted(sceneSize, request.maxSize);
         // The scene in sRGB; the window as it keeps its colours, for its interface blends as the window blends it.
         const bool srgb = !request.window || m_windowSrgb;
         Target target;
@@ -1124,14 +1131,14 @@ core::Result<void> GlRenderer::endFrame()
         {
             return made;
         }
-        drawImage(captured, request.window, srgb);
+        drawImage(captured, request.window, srgb, request.window ? m_world.stretch : RenderStretch{});
         m_captured.push_back(readPixels(request.id, captured));
         destroyTarget(target);
     }
 
     // The window: the scene tonemapped, then the interface over it.
     gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
-    drawImage(size, true, m_windowSrgb);
+    drawImage(size, true, m_windowSrgb, m_world.stretch);
     m_window.swapGl();
     if (const GLenum error = gl::GetError(); error != GL_NO_ERROR)
     {
@@ -1225,9 +1232,8 @@ void GlRenderer::drawSprites(std::uint32_t firstRun, std::uint32_t runCount)
     gl::Disable(GL_BLEND);
 }
 
-void GlRenderer::drawImage(math::Extent2D size, bool interface, bool srgb)
+void GlRenderer::drawImage(math::Extent2D size, bool interface, bool srgb, const RenderStretch& stretch)
 {
-    gl::Viewport(0, 0, static_cast<GLsizei>(size.width), static_cast<GLsizei>(size.height));
     // OpenGL ES encodes into what keeps sRGB by itself; OpenGL when told to.
     if (!m_es)
     {
@@ -1235,6 +1241,17 @@ void GlRenderer::drawImage(math::Extent2D size, bool interface, bool srgb)
     }
     gl::Disable(GL_BLEND);
     gl::Disable(GL_SCISSOR_TEST);
+    // The scene fills its rectangle of the image, black around it; OpenGL counts its rows from the bottom.
+    const std::array<std::uint32_t, 4> rectangle = stretchRectangle(size, stretch);
+    const std::uint32_t fromBottom = size.height - rectangle[1] - rectangle[3];
+    if (rectangle[2] != size.width || rectangle[3] != size.height)
+    {
+        gl::Viewport(0, 0, static_cast<GLsizei>(size.width), static_cast<GLsizei>(size.height));
+        gl::ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        gl::Clear(GL_COLOR_BUFFER_BIT);
+    }
+    gl::Viewport(static_cast<GLint>(rectangle[0]), static_cast<GLint>(fromBottom), static_cast<GLsizei>(rectangle[2]),
+                 static_cast<GLsizei>(rectangle[3]));
     const RenderCamera& camera = m_world.camera;
     const math::Vec3 balance = whiteBalanceFactors(camera.temperature, camera.tint);
     const GpuTexture* const colorTable = colorTableOf(camera.colorTable);
@@ -1243,8 +1260,8 @@ void GlRenderer::drawImage(math::Extent2D size, bool interface, bool srgb)
         .vignette = std::clamp(camera.vignette, 0.0f, 1.0f),
         .grain = std::max(camera.grain, 0.0f),
         .time = m_time,
-        .targetWidth = static_cast<float>(size.width),
-        .targetHeight = static_cast<float>(size.height),
+        .targetWidth = static_cast<float>(rectangle[2]),
+        .targetHeight = static_cast<float>(rectangle[3]),
         .encode = srgb ? 0U : 1U,
         .saturation = std::max(camera.saturation, 0.0f),
         .contrast = std::max(camera.contrast, 0.01f),
@@ -1254,6 +1271,9 @@ void GlRenderer::drawImage(math::Extent2D size, bool interface, bool srgb)
         .colorTableSize = colorTable != nullptr ? static_cast<float>(colorTable->size.height) : 0.0f,
         .filter = math::Vec4(math::max(camera.colorFilter, math::Vec3{0.0f}), 1.0f),
         .balance = math::Vec4(balance, 1.0f),
+        .originX = static_cast<float>(rectangle[0]),
+        .originY = static_cast<float>(fromBottom),
+        .nearest = stretch.nearest ? 1U : 0U,
     };
     gl::BindBuffer(GL_UNIFORM_BUFFER, m_tonemapBuffer);
     gl::BufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(settings), &settings);
@@ -1265,6 +1285,7 @@ void GlRenderer::drawImage(math::Extent2D size, bool interface, bool srgb)
     gl::BindVertexArray(m_emptyArray);
     gl::DrawArrays(GL_TRIANGLES, 0, 3);
     ++m_drawCalls;
+    gl::Viewport(0, 0, static_cast<GLsizei>(size.width), static_cast<GLsizei>(size.height));
 
     if (!interface || m_uiRuns.empty())
     {

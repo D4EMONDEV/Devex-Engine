@@ -127,6 +127,9 @@ struct DEVEX_API OverlayText
 };
 
 // A rectangle of one color over the canvases, in pixels, its corners rounded by `radius`.
+// An image over the canvases, in pixels, tinted by a colour: the boot splash of a game.
+DEVEX_API void drawOverlayImage(render::RenderWorld& world, math::Vec2 min, math::Vec2 max, render::TextureHandle texture,
+                                math::Vec4 tint = math::Vec4{1.0f});
 // The soft shadow of a box drawn over the canvases, in pixels, fading over `spread` around it.
 DEVEX_API void drawOverlayShadow(render::RenderWorld& world, math::Vec2 min, math::Vec2 max, float radius, math::Vec4 color, float spread);
 DEVEX_API void drawOverlayBox(render::RenderWorld& world, math::Vec2 min, math::Vec2 max, math::Vec4 color,
@@ -150,5 +153,10 @@ struct DEVEX_API DrawListMark
 // an offset in pixels: the editor draws the interfaces of a scene inside the frame of what its
 // game shows, as the game would draw them on the whole image.
 DEVEX_API void placeDrawList(render::RenderWorld& world, DrawListMark mark, math::Vec2 offset, float scale) noexcept;
+// Scaled differently across and down: the stretch of a game that ignores the shape of its window.
+DEVEX_API void placeDrawList(render::RenderWorld& world, DrawListMark mark, math::Vec2 offset, math::Vec2 scale) noexcept;
+// Cuts what was added since the mark to a rectangle in pixels (left, top, right, bottom): the part of the window a game
+// that stretches shows in, outside which its interface does not show either.
+DEVEX_API void clipDrawList(render::RenderWorld& world, DrawListMark mark, math::Vec4 rectangle) noexcept;
 
 } // namespace devex::ui

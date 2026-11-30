@@ -1123,7 +1123,7 @@ Keyboard and mouse of the current frame. "Pressed" is true only on the frame of 
 | `static bool MouseCaptured { get; set; }` | A captured mouse is hidden and reports unbounded motion, as a first-person camera needs. Off, the cursor shows. |
 | `static Vec2 MouseDelta { get; }` | How far the mouse moved since the previous frame, in pixels. |
 | `static MouseMode MouseMode { get; set; }` | What the mouse does over the window: the cursor comes back by itself over other windows. |
-| `static Vec2 MousePosition { get; }` | Where the mouse is in the window, in pixels. |
+| `static Vec2 MousePosition { get; }` | Where the mouse is in the window, in pixels, or among the units of the game when its project stretches it to the window (display/window/stretch/mode), as the interface is laid out. |
 | `static void ResetBindings()` | Every binding back to those of the project settings. |
 | `static void SetContextActive(string context, bool active)` | Turns a context of actions on or off, such as the actions of the game while a menu is open: the actions of a context that is off read as released. Contexts start as the project says, and keep their state from scene to scene. |
 | `static void StopListeningForBinding()` |  |
@@ -2301,7 +2301,7 @@ The window the game draws in.
 | `static void Restore()` | Leaves the maximized or minimized state. |
 | `static void SetSize(int width, int height)` | Resizes the window, in the coordinates of the window (which differ from pixels on a display scaled by the system), first putting it back to its normal state. |
 | `static void SetTitle(string title)` | The words in the title bar of the window. |
-| `static Vec2 Size { get; }` | Its size in pixels. |
+| `static Vec2 Size { get; }` | Its size in pixels, or that of the game in its own units when its project stretches it to the window (display/window/stretch/mode), as Godot gives the size of its viewport. |
 | `static Vec2 UsableSize { get; }` | What the display leaves to windows, without the task bars and the like, in pixels: the sizes it makes sense to offer. |
 
 ## SkinnedMeshRenderer
@@ -2642,7 +2642,7 @@ A finger on the screen, in pixels of the window as the mouse.
 | `new Touch(ulong id, Vec2 position, Vec2 delta, bool pressed, bool released)` |  |
 | `readonly Vec2 Delta` | How far it moved since the previous frame. |
 | `readonly ulong Id` | The same while the finger stays on the screen. |
-| `readonly Vec2 Position` |  |
+| `readonly Vec2 Position` | Where it is, as the mouse is: in pixels, or among the units of the game when it stretches. |
 | `readonly bool Pressed` | Put down this frame. |
 | `readonly bool Released` | Lifted this frame: it is gone the next. |
 

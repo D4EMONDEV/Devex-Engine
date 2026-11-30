@@ -213,6 +213,53 @@ template <typename Vector>
              project.run.pauseWhenUnfocused = *serialization::asBool(value);
              return true;
          }});
+    add({.path = "application/boot_splash/show_image",
+         .kind = SettingKind::Bool,
+         .tooltip = "While the game starts, its image shows over the background colour; unticked, the colour alone",
+         .read = [](const Project& project) { return TextValue(project.bootSplash.showImage); },
+         .write = [](Project& project, const TextValue& value) {
+             project.bootSplash.showImage = *serialization::asBool(value);
+             return true;
+         }});
+    add({.path = "application/boot_splash/image",
+         .kind = SettingKind::Texture,
+         .tooltip = "The image that shows while the game starts, in the middle of the window; the filter of its import says "
+                    "how it is scaled. Without one, the colour shows alone.",
+         .read = [](const Project& project) { return assetValue(project.bootSplash.image); },
+         .write = [](Project& project, const TextValue& value) {
+             project.bootSplash.image = *assetOf(value);
+             return true;
+         }});
+    add({.path = "application/boot_splash/bg_color",
+         .kind = SettingKind::Color,
+         .tooltip = "The colour over the whole window while the game starts",
+         .read = [](const Project& project) { return vector(project.bootSplash.color, "vec4"); },
+         .write = [](Project& project, const TextValue& value) {
+             project.bootSplash.color = *vectorOf<math::Vec4>(value, "vec4");
+             return true;
+         }});
+    add({.path = "application/boot_splash/fullsize",
+         .kind = SettingKind::Bool,
+         .tooltip = "The image as large as the window holds, keeping its shape; unticked, at its own size",
+         .read = [](const Project& project) { return TextValue(project.bootSplash.fullsize); },
+         .write = [](Project& project, const TextValue& value) {
+             project.bootSplash.fullsize = *serialization::asBool(value);
+             return true;
+         }});
+    add({.path = "application/boot_splash/minimum_display_time",
+         .kind = SettingKind::Integer,
+         .tooltip = "The image shows for this long at least, even when the game is ready sooner",
+         .minimum = 0.0,
+         .maximum = 10000.0,
+         .step = 100.0,
+         .decimals = 0,
+         .format = "{} ms",
+         .zeroText = "None",
+         .read = [](const Project& project) { return integer(project.bootSplash.minimumMilliseconds); },
+         .write = [](Project& project, const TextValue& value) {
+             project.bootSplash.minimumMilliseconds = static_cast<std::uint32_t>(std::clamp<std::int64_t>(*integerOf(value), 0, 60000));
+             return true;
+         }});
 
     // Display.
     add({.path = "display/window/size/viewport_width",
@@ -316,6 +363,72 @@ template <typename Vector>
          .read = [](const Project& project) { return TextValue(project.window.alwaysOnTop); },
          .write = [](Project& project, const TextValue& value) {
              project.window.alwaysOnTop = *serialization::asBool(value);
+             return true;
+         }});
+    add({.path = "display/window/stretch/mode",
+         .kind = SettingKind::Choice,
+         .tooltip = "How the game fits a window of another size than its viewport width and height. Disabled draws it at the "
+                    "size of the window. Canvas Items scales the interface, and the 2D with the shape, as the window grows. "
+                    "Viewport draws the whole image at the viewport size and stretches it, for pixel art.",
+         .choices = {"disabled", "canvas_items", "viewport"},
+         .choiceLabels = {"Disabled", "Canvas Items", "Viewport"},
+         .read = [](const Project& project) {
+             constexpr std::array<std::string_view, 3> modes{"disabled", "canvas_items", "viewport"};
+             return word(modes[static_cast<std::size_t>(project.window.stretchMode)]);
+         },
+         .write = [](Project& project, const TextValue& value) {
+             const std::string& mode = *serialization::asString(value);
+             project.window.stretchMode = mode == "canvas_items" ? StretchMode::CanvasItems
+                                          : mode == "viewport"   ? StretchMode::Viewport
+                                                                 : StretchMode::Disabled;
+             return true;
+         }});
+    add({.path = "display/window/stretch/aspect",
+         .kind = SettingKind::Choice,
+         .tooltip = "What a window of another shape does: Ignore stretches the game out of shape, Keep adds black bars, Keep "
+                    "Width shows more of it down when the window is taller, Keep Height more across when it is wider, and "
+                    "Expand more either way",
+         .choices = {"ignore", "keep", "keep_width", "keep_height", "expand"},
+         .choiceLabels = {"Ignore", "Keep", "Keep Width", "Keep Height", "Expand"},
+         .read = [](const Project& project) {
+             constexpr std::array<std::string_view, 5> aspects{"ignore", "keep", "keep_width", "keep_height", "expand"};
+             return word(aspects[static_cast<std::size_t>(project.window.stretchAspect)]);
+         },
+         .write = [](Project& project, const TextValue& value) {
+             const std::string& aspect = *serialization::asString(value);
+             project.window.stretchAspect = aspect == "ignore"        ? StretchAspect::Ignore
+                                            : aspect == "keep_width"  ? StretchAspect::KeepWidth
+                                            : aspect == "keep_height" ? StretchAspect::KeepHeight
+                                            : aspect == "expand"      ? StretchAspect::Expand
+                                                                      : StretchAspect::Keep;
+             return true;
+         }});
+    add({.path = "display/window/stretch/scale",
+         .kind = SettingKind::Number,
+         .tooltip = "Multiplies the size of the interface and of the 2D the stretch gives them; with the stretch disabled, "
+                    "the size of the interface",
+         .minimum = 0.25,
+         .maximum = 8.0,
+         .step = 0.05,
+         .decimals = 2,
+         .read = [](const Project& project) { return number(project.window.stretchScale); },
+         .write = [](Project& project, const TextValue& value) {
+             const double scale = *serialization::asNumber(value);
+             project.window.stretchScale = std::isfinite(scale) ? std::clamp(static_cast<float>(scale), 0.25f, 8.0f) : 1.0f;
+             return true;
+         }});
+    add({.path = "display/window/stretch/scale_mode",
+         .kind = SettingKind::Choice,
+         .tooltip = "Fractional stretches the game by any factor; Integer by whole ones only, black around, for pixel art "
+                    "whose pixels all stay the same size",
+         .choices = {"fractional", "integer"},
+         .choiceLabels = {"Fractional", "Integer"},
+         .read = [](const Project& project) {
+             return word(project.window.stretchScaleMode == StretchScaleMode::Integer ? "integer" : "fractional");
+         },
+         .write = [](Project& project, const TextValue& value) {
+             project.window.stretchScaleMode =
+                 *serialization::asString(value) == "integer" ? StretchScaleMode::Integer : StretchScaleMode::Fractional;
              return true;
          }});
     add({.path = "display/window/vsync/vsync_mode",

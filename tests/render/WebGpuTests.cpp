@@ -110,6 +110,39 @@ TEST_CASE("A scene drawn with half the pixels is stretched over the window, by W
     CHECK(capture.errors().empty());
 }
 
+TEST_CASE("A scene stretched in a rectangle of the window, its pixels squares, is shown by WebGPU as by Vulkan", "[render][gpu][webgpu]")
+{
+    const ErrorCapture capture;
+    // Pixel art at a quarter of the size of its rectangle, black bars around.
+    const devex::render::RenderStretch stretch{.output = devex::math::Vec4{40.0f, 20.0f, 240.0f, 180.0f}, .sceneSize = {60, 45}, .nearest = true};
+    const devex::render::CapturedImage vulkan = drawMeshes(devex::render::RenderApi::Vulkan, false, false, 1.0f, true, true, false, stretch);
+    const devex::render::CapturedImage other = drawMeshes(devex::render::RenderApi::WebGpu, false, false, 1.0f, true, true, false, stretch);
+    REQUIRE(other.rgba.size() == vulkan.rgba.size());
+    // Each pixel of the scene covers sixteen of the window: what rounds apart in the scene shows sixteen times.
+    const Difference apart = compare(vulkan, other, 8);
+    INFO(std::format("{} channels differ, {:.2f} on average", apart.channels, apart.mean));
+    CHECK(apart.channels < vulkan.rgba.size() / 15);
+    CHECK(apart.mean < 4.0);
+    // Black around the rectangle, the scene inside it.
+    for (const devex::render::CapturedImage* image : {&vulkan, &other})
+    {
+        const std::size_t bar = (std::size_t{120} * image->width + 20) * 4;
+        CHECK(image->rgba[bar] == 0);
+        CHECK(image->rgba[bar + 1] == 0);
+        CHECK(image->rgba[bar + 2] == 0);
+        const std::size_t top = (std::size_t{10} * image->width + 160) * 4;
+        CHECK(image->rgba[top + 2] == 0);
+        const std::size_t inside = (std::size_t{120} * image->width + 160) * 4;
+        CHECK(int{image->rgba[inside]} + image->rgba[inside + 1] + image->rgba[inside + 2] > 0);
+    }
+
+    for (const std::string& error : capture.errors())
+    {
+        UNSCOPED_INFO(error);
+    }
+    CHECK(capture.errors().empty());
+}
+
 TEST_CASE("WebGPU resolves the temporal antialiasing and the bloom as Vulkan does", "[render][gpu][webgpu]")
 {
     const ErrorCapture capture;

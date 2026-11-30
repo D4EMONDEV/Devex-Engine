@@ -345,7 +345,10 @@ core::Result<void> VulkanRenderer::createFrameImages(FrameGraph& view)
     // A view is drawn straight into its image, imported as the backbuffer is.
     view.target = view.toViewport && view.extraView == nullptr ? *view.created[viewportIndex]
                                                                : view.backbuffer;
-    view.targetExtent = view.toViewport || view.extraView != nullptr ? view.extent : view.windowExtent;
+    // A view stretches its scene over its image as the window does.
+    view.targetExtent = view.extraView != nullptr ? view.extraView->imageExtent
+                        : view.toViewport         ? view.extent
+                                                  : view.windowExtent;
 
     return {};
 }
@@ -1421,14 +1424,18 @@ void VulkanRenderer::addBloomPasses(FrameGraph& view)
 }
 
 void VulkanRenderer::drawTonemap(FrameGraph& view, VkCommandBuffer commands,
-                                 RenderGraph::ImageId image, math::Extent2D size)
+                                 RenderGraph::ImageId image, math::Extent2D size, const RenderStretch& stretch)
 {
+    // The scene fills its rectangle of the image, black around it.
+    const std::array<std::uint32_t, 4> rectangle = stretchRectangle(size, stretch);
+    const bool whole = rectangle[2] == size.width && rectangle[3] == size.height;
     const VkRenderingAttachmentInfo colorAttachment{
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
         .imageView = view.graph.view(image),
         .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-        .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+        .loadOp = whole ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK_ATTACHMENT_LOAD_OP_CLEAR,
         .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+        .clearValue = {.color = {.float32 = {0.0f, 0.0f, 0.0f, 1.0f}}},
     };
     const VkRenderingInfo renderingInfo{
         .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
@@ -1438,7 +1445,18 @@ void VulkanRenderer::drawTonemap(FrameGraph& view, VkCommandBuffer commands,
         .pColorAttachments = &colorAttachment,
     };
     vkCmdBeginRendering(commands, &renderingInfo);
-    setViewport(commands, size);
+    const VkViewport area{
+        .x = static_cast<float>(rectangle[0]),
+        .y = static_cast<float>(rectangle[1]),
+        .width = static_cast<float>(rectangle[2]),
+        .height = static_cast<float>(rectangle[3]),
+        .minDepth = 0.0f,
+        .maxDepth = 1.0f,
+    };
+    vkCmdSetViewport(commands, 0, 1, &area);
+    const VkRect2D scissor{.offset = {static_cast<std::int32_t>(rectangle[0]), static_cast<std::int32_t>(rectangle[1])},
+                           .extent = {rectangle[2], rectangle[3]}};
+    vkCmdSetScissor(commands, 0, 1, &scissor);
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, m_tonemapPipeline->handle());
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, m_tonemapPipeline->layout(),
                             0, 2, view.sets.data(), 0, nullptr);
@@ -1456,8 +1474,8 @@ void VulkanRenderer::drawTonemap(FrameGraph& view, VkCommandBuffer commands,
         // A strip of squares is as tall as one step of the table.
         .colorTableSize =
             colorTable != nullptr ? static_cast<float>(colorTable->image.extent().height) : 0.0f,
-        .targetWidth = static_cast<float>(size.width),
-        .targetHeight = static_cast<float>(size.height),
+        .targetWidth = static_cast<float>(rectangle[2]),
+        .targetHeight = static_cast<float>(rectangle[3]),
         .encode = view.targetFormat == VK_FORMAT_B8G8R8A8_SRGB ||
                           view.targetFormat == VK_FORMAT_R8G8B8A8_SRGB
                       ? 0u
@@ -1470,6 +1488,9 @@ void VulkanRenderer::drawTonemap(FrameGraph& view, VkCommandBuffer commands,
         .balanceLong = balance.x,
         .balanceMedium = balance.y,
         .balanceShort = balance.z,
+        .originX = static_cast<float>(rectangle[0]),
+        .originY = static_cast<float>(rectangle[1]),
+        .nearest = stretch.nearest ? 1u : 0u,
     };
     vkCmdPushConstants(commands, m_tonemapPipeline->layout(),
                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
@@ -1490,15 +1511,21 @@ void VulkanRenderer::addTonemapPasses(FrameGraph& view)
     }
     // Draws the scene into the target, or into the smaller image of a capture.
     std::vector<std::pair<RenderGraph::ImageId, ImageAccess>> captureAccesses = tonemapAccesses;
+    // The window, or the image of the game the editor plays, shows the scene as the stretch of the game asks.
     view.graph.addPass("Tonemap", std::move(tonemapAccesses), [&](VkCommandBuffer commands)
-                       { drawTonemap(view, commands, view.target, view.targetExtent); });
+                       {
+                           const RenderStretch stretch = view.extraView != nullptr ? view.extraView->stretch
+                                                         : view.toViewport         ? RenderStretch{}
+                                                                                   : m_world.stretch;
+                           drawTonemap(view, commands, view.target, view.targetExtent, stretch);
+                       });
     if (view.capture)
     {
         const RenderGraph::ImageId captured = *view.created[view.captureIndex];
         captureAccesses[1] = {captured, ImageAccess::ColorAttachment};
         view.graph.addPass("Capture", std::move(captureAccesses),
                            [&, captured](VkCommandBuffer commands)
-                           { drawTonemap(view, commands, captured, view.frame.captureExtent); });
+                           { drawTonemap(view, commands, captured, view.frame.captureExtent, RenderStretch{}); });
         view.graph.addPass(
             "Capture readback", {{captured, ImageAccess::TransferRead}},
             [&, captured](VkCommandBuffer commands)

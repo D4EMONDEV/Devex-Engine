@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <format>
+#include <functional>
 #include <iterator>
 #include <optional>
 #include <ranges>
@@ -1964,6 +1965,104 @@ TEST_CASE("Views draw the scene through other cameras into images the tools show
         CHECK(view.rgba[0] > 100);
         CHECK_FALSE(isSky(view, middle(view)));
         CHECK(renderer->stats().drawCalls > 0);
+    }
+
+    for (const std::string& error : capture.errors())
+    {
+        UNSCOPED_INFO(error);
+    }
+    CHECK(capture.errors().empty());
+}
+
+TEST_CASE("A stretch shows the scene in a rectangle of the window or of a view, black around it", "[render][gpu]")
+{
+    using devex::math::Vec2;
+    using devex::math::Vec4;
+    using devex::render::RenderStretch;
+    using devex::render::UiDraw;
+    using devex::render::UiSource;
+    using devex::render::UiVertex;
+
+    const ErrorCapture capture;
+    {
+        auto platform = devex::platform::Platform::create();
+        REQUIRE(platform.has_value());
+        auto window = platform->createWindow({.width = 320, .height = 240, .vulkan = true, .hidden = true});
+        REQUIRE(window.has_value());
+        auto renderer = devex::render::Renderer::create(*platform, *window, {.validation = true});
+        if (!renderer)
+        {
+            FAIL(std::format("{}", renderer.error()));
+        }
+        // Draws frames until the picture of the window asked for on the second comes back.
+        const auto picture = [&](const std::function<void(devex::render::RenderWorld&)>& fill) {
+            std::uint64_t request = 0;
+            std::optional<devex::render::CapturedImage> taken;
+            for (int frame = 0; frame < 8 && !taken; ++frame)
+            {
+                devex::render::RenderWorld& world = renderer->beginFrame();
+                world.environment.color = {1.0f, 0.0f, 0.0f};
+                fill(world);
+                if (frame == 1)
+                {
+                    request = renderer->requestWindowCapture();
+                }
+                REQUIRE(renderer->endFrame());
+                for (devex::render::CapturedImage& image : renderer->takeCaptures())
+                {
+                    if (image.request == request)
+                    {
+                        taken = std::move(image);
+                    }
+                }
+            }
+            return taken;
+        };
+        const auto at = [](const devex::render::CapturedImage& image, std::uint32_t x, std::uint32_t y) {
+            const std::size_t pixel = (std::size_t{y} * image.width + x) * 4;
+            return std::array<std::uint8_t, 3>{image.rgba[pixel], image.rgba[pixel + 1], image.rgba[pixel + 2]};
+        };
+        constexpr std::array<std::uint8_t, 3> black{0, 0, 0};
+
+        // The window: the red sky, drawn in few pixels, in the middle half, bars at the sides.
+        const std::optional<devex::render::CapturedImage> stretched = picture([](devex::render::RenderWorld& world) {
+            world.stretch = RenderStretch{.output = Vec4{80.0f, 0.0f, 160.0f, 240.0f}, .sceneSize = {16, 24}, .nearest = true};
+        });
+        REQUIRE(stretched.has_value());
+        if (stretched->rgba.empty())
+        {
+            WARN("This display cannot be read back: the picture is empty");
+        }
+        else
+        {
+            CHECK(at(*stretched, 40, 120) == black);
+            CHECK(at(*stretched, 290, 120) == black);
+            CHECK(at(*stretched, 160, 120)[0] > 100);
+            CHECK(at(*stretched, 160, 120)[1] < 50);
+        }
+        CHECK(renderer->stats().sceneExtent == devex::math::Extent2D{16, 24});
+
+        // The game the editor plays: its view stretched the same, which the tools show over the window.
+        const std::optional<devex::render::CapturedImage> viewed = picture([](devex::render::RenderWorld& world) {
+            world.viewport = devex::math::Extent2D{64, 64};
+            world.views.push_back({.id = 3,
+                                   .extent = devex::math::Extent2D{120, 90},
+                                   .interface = true,
+                                   .stretch = RenderStretch{.output = Vec4{30.0f, 0.0f, 60.0f, 90.0f}}});
+            for (const Vec2 corner : {Vec2{0.0f, 0.0f}, Vec2{120.0f, 0.0f}, Vec2{120.0f, 90.0f}, Vec2{0.0f, 90.0f}})
+            {
+                world.toolsVertices.push_back(UiVertex{.position = corner, .uv = corner / Vec2{120.0f, 90.0f}, .color = Vec4{1.0f}});
+            }
+            world.toolsIndices = {0, 1, 2, 0, 2, 3};
+            world.toolsDraws.push_back(UiDraw{.source = UiSource::View, .surface = 3, .indexCount = 6});
+        });
+        REQUIRE(viewed.has_value());
+        if (!viewed->rgba.empty())
+        {
+            CHECK(at(*viewed, 10, 45) == black);
+            CHECK(at(*viewed, 110, 45) == black);
+            CHECK(at(*viewed, 60, 45)[0] > 100);
+        }
     }
 
     for (const std::string& error : capture.errors())

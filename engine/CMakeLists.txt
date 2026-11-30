@@ -1199,6 +1199,7 @@ target_sources(devex_runtime
         src/runtime/GlobalScenes.cpp
         src/runtime/GlobalScenes.hpp
         src/runtime/AssetManager.cpp
+        src/runtime/DisplayStretch.cpp
         src/runtime/FixedTimestep.cpp
         src/runtime/Game.cpp
         src/runtime/GameCodeBuilder.cpp
@@ -1230,6 +1231,7 @@ target_sources(devex_runtime
             include/devex/runtime/Application.hpp
             include/devex/runtime/AssetManager.hpp
             include/devex/runtime/Coroutine.hpp
+            include/devex/runtime/DisplayStretch.hpp
             include/devex/runtime/FixedTimestep.hpp
             include/devex/runtime/Game.hpp
             include/devex/runtime/CsgWorld.hpp

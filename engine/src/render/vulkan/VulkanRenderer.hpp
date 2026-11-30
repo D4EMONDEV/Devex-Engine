@@ -347,6 +347,8 @@ private:
         std::array<ImageState, framesInFlight> imageStates{ImageState::Undefined, ImageState::Undefined};
         math::Extent2D imageExtent;
         bool interface = false;
+        // How the scene fits its image: RenderView::stretch.
+        RenderStretch stretch;
         // Draws the light for a capture: RenderView::radiance.
         bool radiance = false;
         // The frame it was last drawn in: the tools show it only in that frame.
@@ -590,7 +592,7 @@ private:
     void addLensPasses(FrameGraph& view);
     void addBloomPasses(FrameGraph& view);
     void drawTonemap(FrameGraph& view, VkCommandBuffer commands, RenderGraph::ImageId image,
-                     math::Extent2D size);
+                     math::Extent2D size, const RenderStretch& stretch);
     void addTonemapPasses(FrameGraph& view);
     void addOverlayPass(FrameGraph& view);
     std::optional<std::uint32_t> interfaceTexture(FrameGraph& view, const UiDraw& uiDraw);

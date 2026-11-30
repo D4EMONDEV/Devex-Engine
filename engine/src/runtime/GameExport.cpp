@@ -1176,6 +1176,12 @@ core::Result<ExportPlan> planExport(const asset::AssetDatabase& database, const 
         }
     }
 
+    // The image of the boot splash, which no scene shows.
+    if (project.bootSplash.image.isValid() && database.find(project.bootSplash.image) != nullptr)
+    {
+        plan.includedAssets.push_back(project.bootSplash.image);
+    }
+
     // The translations go with the game whatever uses them: any text may be a key.
     for (const asset::AssetInfo& info : database.assets(asset::AssetType::Translation))
     {

@@ -1,6 +1,7 @@
 #include "ManagedGame.hpp"
 #include "GlobalScenes.hpp"
 #include <devex/runtime/Globals.hpp>
+#include <devex/runtime/DisplayStretch.hpp>
 #include <devex/scene/GridMapComponents.hpp>
 #include <devex/runtime/NetworkReplication.hpp>
 #include <devex/runtime/PathFollowers.hpp>
@@ -819,16 +820,45 @@ void apiMouseDelta(float* values)
     values[1] = delta.y;
 }
 
-void apiMousePosition(float* values)
-{
-    const math::Vec2 position = input() != nullptr ? input()->mousePosition() : math::Vec2{0.0f};
-    values[0] = position.x;
-    values[1] = position.y;
-}
-
 [[nodiscard]] platform::Window* window() noexcept
 {
     return currentFrame() != nullptr ? currentFrame()->window : nullptr;
+}
+
+// The stretch of a game that fits its window as its project asks, which gives positions in the units of the game; null
+// without one.
+[[nodiscard]] const DisplayStretch* stretched() noexcept
+{
+    const DisplayStretch* const display = currentFrame() != nullptr ? currentFrame()->display : nullptr;
+    return display != nullptr && display->enabled && window() != nullptr ? display : nullptr;
+}
+
+// Pixels of the window in one of the points the system gives the pointer and the fingers in.
+[[nodiscard]] math::Vec2 pixelsPerPoint() noexcept
+{
+    const math::Extent2D points = window()->size();
+    const math::Extent2D pixels = window()->pixelSize();
+    return math::Vec2{points.width > 0 ? static_cast<float>(pixels.width) / static_cast<float>(points.width) : 1.0f,
+                      points.height > 0 ? static_cast<float>(pixels.height) / static_cast<float>(points.height) : 1.0f};
+}
+
+// A point of the window as the system gives it, in the units of the game when it stretches.
+[[nodiscard]] math::Vec2 inGame(math::Vec2 point) noexcept
+{
+    const DisplayStretch* const display = stretched();
+    if (display == nullptr)
+    {
+        return point;
+    }
+    const math::Vec2 scale = pixelsPerPoint();
+    return display->toGame(math::Vec2{point.x * scale.x, point.y * scale.y});
+}
+
+void apiMousePosition(float* values)
+{
+    const math::Vec2 position = input() != nullptr ? inGame(input()->mousePosition()) : math::Vec2{0.0f};
+    values[0] = position.x;
+    values[1] = position.y;
 }
 
 int apiIsMouseCaptured()
@@ -863,10 +893,13 @@ int apiTouchAt(int index, std::uint64_t* id, float* values, int* state)
     }
     const platform::Touch& touch = input()->touches()[static_cast<std::size_t>(index)];
     *id = touch.id;
-    values[0] = touch.position.x;
-    values[1] = touch.position.y;
-    values[2] = touch.delta.x;
-    values[3] = touch.delta.y;
+    const math::Vec2 position = inGame(touch.position);
+    // A motion, from where the finger was in the units of the game.
+    const math::Vec2 delta = position - inGame(touch.position - touch.delta);
+    values[0] = position.x;
+    values[1] = position.y;
+    values[2] = delta.x;
+    values[3] = delta.y;
     *state = (touch.pressed ? 1 : 0) | (touch.released ? 2 : 0);
     return 1;
 }
@@ -935,6 +968,13 @@ int apiFindAsset(const char* path, UuidBytes* asset)
 
 void apiWindowSize(float* values)
 {
+    // The size of the game in its own units when it stretches, as Godot gives that of its viewport.
+    if (const DisplayStretch* const display = stretched())
+    {
+        values[0] = display->logicalSize.x;
+        values[1] = display->logicalSize.y;
+        return;
+    }
     const math::Extent2D size = window() != nullptr ? window()->pixelSize() : math::Extent2D{};
     values[0] = static_cast<float>(size.width);
     values[1] = static_cast<float>(size.height);

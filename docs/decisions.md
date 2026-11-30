@@ -6338,6 +6338,41 @@ Editor Settings. Décidé avec lui :
 En chemin, un bug trouvé : Project Settings n'enregistrait ni la description, ni la version, ni la méthode de rendu, ni
 les réglages mobiles, ni les langues. La copie que la fenêtre modifie est maintenant recopiée en entier (`copyEdited`).
 
+### L'étirement, tel qu'il est fait (2026-11-30)
+
+- **Les réglages de Godot** : `display/window/stretch/mode` (`disabled`, `canvas_items`, `viewport`), `aspect` (`ignore`,
+  `keep`, `keep_width`, `keep_height`, `expand`), `scale` et `scale_mode` (`fractional`, `integer`), avec les mêmes
+  valeurs par défaut (désactivé, keep, 1, fractional). La taille de base est Viewport Width × Viewport Height.
+- **Un calcul pur** (`runtime/DisplayStretch.hpp`, `computeStretch`) donne, pour la taille de la fenêtre : le rectangle où
+  le jeu s'affiche (noir autour), la taille du jeu dans ses propres unités, le facteur, la taille de l'image de la scène.
+  En `integer`, le facteur est entier, sauf si la fenêtre est plus petite que la base : le jeu rétrécit plutôt que d'être
+  coupé.
+- **Le rendu** reçoit `RenderWorld::stretch` (et `RenderView::stretch` pour le jeu que l'éditeur joue) : la scène est
+  dessinée à la taille du rectangle (`canvas_items`) ou à la taille de base en pixels entiers (`viewport`), puis le
+  tonemapping l'étire sur le rectangle, ses pixels en carrés quand le filtre par défaut des textures est Nearest ou le
+  facteur entier. Vulkan, OpenGL et WebGPU font de même.
+- **Les caméras de Devex gardent leur hauteur** (taille orthographique, angle vertical), là où la 2D de Godot montre des
+  pixels : `keep_width` et `expand` agrandissent donc la taille orthographique quand la fenêtre est plus haute que la
+  base, pour montrer plus de jeu en bas et en haut comme Godot. Les perspectives gardent leur angle.
+- **L'interface** est mise en page dans les unités du jeu, puis placée et agrandie dans le rectangle ; ses lettres passent
+  par leurs distances, nettes à toute taille. En `viewport`, elle est dessinée par-dessus l'image étirée, à la résolution
+  de l'écran, plus nette que dans Godot qui la dessine dans l'image de base.
+- **Le code** : en C#, `Input.MousePosition`, la position des doigts et `Window.Size` sont donnés dans les unités du jeu
+  quand il s'étire, comme Godot donne ceux de son viewport ; le mouvement de la souris reste en pixels, pour regarder
+  autour de soi. En C++, `SystemContext::display` donne la même chose (nul dans l'éditeur).
+- Écarté : changer les caméras en pixels comme la 2D de Godot (tous les projets existants changeraient) ; dessiner
+  l'interface dans l'image de base en `viewport`.
+
+### L'écran de démarrage (2026-11-30)
+
+- **Les réglages de Godot** sous `application/boot_splash/` : `show_image`, `image`, `bg_color` (gris 0,14 par défaut),
+  `fullsize` et `minimum_display_time` en millisecondes. `use_filter` n'est pas repris : l'image est une texture du
+  projet, dont l'import dit déjà le filtre.
+- **Sans image, la couleur seule** : Devex n'impose pas son logo aux jeux, là où Godot montre le sien.
+- Le jeu (et le Play dans un processus séparé) dessine l'écran avant tout le reste, puis le garde jusqu'au temps minimum
+  en répondant à la fenêtre, comme Godot qui attend avant sa première image ; l'image va dans l'export. Le web garde la
+  page de chargement du navigateur.
+
 ## Le web et Android comme Godot les exporte — décidé le 2026-11-29
 
 Trouvé en essayant la 0.13.1 installée, et décidé avec l'utilisateur :

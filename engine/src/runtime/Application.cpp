@@ -31,6 +31,7 @@
 #include <devex/runtime/ComponentViews.hpp>
 #include <devex/runtime/CsgWorld.hpp>
 #include <devex/runtime/Coroutine.hpp>
+#include <devex/runtime/DisplayStretch.hpp>
 #include <devex/runtime/FixedTimestep.hpp>
 #include <devex/runtime/GameExport.hpp>
 #include <devex/runtime/GameModule.hpp>
@@ -45,6 +46,7 @@
 #include <devex/runtime/SceneExtraction.hpp>
 #include <devex/scene/UiComponents.hpp>
 #include <devex/tools/ToolsOverlay.hpp>
+#include <devex/ui/Color.hpp>
 #include <devex/ui/DrawList.hpp>
 #include <devex/ui/GlyphAtlas.hpp>
 #include <devex/ui/Layout.hpp>
@@ -437,6 +439,13 @@ private:
     void requestScreenshot();
     void writeScreenshot(render::CapturedImage& captured);
     void writeProfileReport();
+    // The boot splash of the project while the game starts, kept up for the least time it asks.
+    void showBootSplash();
+    void drawBootSplash();
+    void holdBootSplash(Clock::time_point shownAt);
+    // How the game fits its window, or the view of the game the editor plays, this frame.
+    void updateStretch();
+    [[nodiscard]] DisplayStretch stretchFor(math::Extent2D shown) const;
     void updateUi(std::chrono::nanoseconds frameTime);
     // Appends the canvases of the scene to the frame, over the game.
     void buildUi(render::RenderWorld& world);
@@ -545,6 +554,10 @@ private:
     ui::LayoutResult m_editedLayout;
     // The stick of the pad on the previous frame, so that pushing it moves the focus once.
     math::Vec2 m_uiStick{0.0f};
+    // How the game fits its window this frame, as its project asks.
+    DisplayStretch m_stretch;
+    // The image of the boot splash, once read.
+    render::TextureHandle m_splashTexture;
     // The audio settings the mixer has, to follow changes to the project.
     std::optional<asset::AudioSettings> m_audioSettings;
     // The Start systems ran for the scene that plays.
@@ -981,6 +994,9 @@ int ApplicationRunner::execute()
 
 std::optional<int> ApplicationRunner::start()
 {
+    // The boot splash first, while the game code and the first scene take their time.
+    const Clock::time_point splashShown = Clock::now();
+    showBootSplash();
     if (core::Result<void> built = buildOutdatedGameCode(); !built)
     {
         DEVEX_LOG_FATAL("Cannot build the game code: {}", built.error());
@@ -1032,6 +1048,7 @@ std::optional<int> ApplicationRunner::start()
             m_editorClient->report(m_managed && m_managed->hasAssembly(),
                                    m_managed && m_managed->isDebuggerAttached(), waiting);
     }
+    holdBootSplash(splashShown);
 
     m_services.platform.setLiveRedrawCallback([this] {
         if (!m_inFrame && !m_application.m_quitRequested)
@@ -1237,6 +1254,7 @@ void ApplicationRunner::runFrame()
         m_services.tools->setAddonCommands({commands.begin(), commands.end()});
     }
     updateLocalization();
+    updateStretch();
 
     const bool minimized = m_services.window.isMinimized();
     const bool canRender = m_services.renderer != nullptr && !minimized;
@@ -1496,10 +1514,17 @@ void ApplicationRunner::render(bool gameplay)
         {
             m_application.onRender(world);
         }
-        // Pixel art on whole pixels of the screen, in the game: the editor shows the scene through its own camera.
+        // An orthographic camera sees more of the world down a window the stretch of the game makes taller than its base.
+        if (m_stretch.enabled && (!isEditor() || m_playScene) && world.camera.projection == render::Projection::Orthographic)
+        {
+            world.camera.orthographicSize *= m_stretch.orthographicFactor;
+        }
+        // Pixel art on whole pixels of the screen, or of the image the stretch draws, in the game: the editor shows the
+        // scene through its own camera.
         if (!isEditor() && source != nullptr && source->project().rendering.snap2dToPixels)
         {
-            snapToPixels(world, static_cast<float>(m_services.window.pixelSize().height) * world.renderScale);
+            snapToPixels(world, m_stretch.sceneSize.height > 0 ? static_cast<float>(m_stretch.sceneSize.height)
+                                                               : m_stretch.size.y * world.renderScale);
         }
     }
     // The panels draw their images over a game as in the editor; the editor adds its view.
@@ -1507,6 +1532,21 @@ void ApplicationRunner::render(bool gameplay)
     {
         DEVEX_PROFILE_SCOPE("Editor overlays");
         m_services.tools->prepareRender(scene, world, m_playState);
+    }
+    // The game fits its window, or the view of the game the editor plays, as its project asks.
+    if (!isEditor())
+    {
+        world.stretch = m_stretch.renderStretch();
+    }
+    else if (const std::optional<std::uint32_t> gameView = m_services.tools->gameView())
+    {
+        for (render::RenderView& view : world.views)
+        {
+            if (view.id == *gameView)
+            {
+                view.stretch = stretchFor(view.extent).renderStretch();
+            }
+        }
     }
     // In the editor as in the game, for the same picture.
     if (const asset::AssetSource* const source = assetSource();
@@ -2477,6 +2517,7 @@ void ApplicationRunner::runSystems(SystemPhase phase, core::Duration delta,
         .framesPerSecond = m_application.m_framesPerSecond,
         .loadingScene = m_backgroundScene ? m_backgroundScene->asset : asset::AssetId{},
         .loadingProgress = m_backgroundScene ? m_backgroundScene->progress : 0.0f,
+        .display = isEditor() ? nullptr : &m_stretch,
     };
     if (m_game)
     {
@@ -2515,6 +2556,7 @@ void ApplicationRunner::runSystems(SystemPhase phase, core::Duration delta,
             .localization = &m_localization,
             .assets = m_services.assets.source(),
             .assetManager = &m_services.assets,
+            .display = context.display,
             .loadingScene = context.loadingScene,
             .loadingProgress = context.loadingScene.isValid() ? context.loadingProgress : -1.0f,
             .keepInstances = keepManagedInstances,
@@ -3105,6 +3147,93 @@ void ApplicationRunner::saveBindings()
     platform::persistUserFiles();
 }
 
+void ApplicationRunner::showBootSplash()
+{
+    // A page in the browser shows its own while the game loads.
+#if !defined(__EMSCRIPTEN__)
+    const asset::AssetSource* const source = assetSource();
+    if (isEditor() || source == nullptr || m_services.renderer == nullptr)
+    {
+        return;
+    }
+    const asset::BootSplash& splash = source->project().bootSplash;
+    if (splash.showImage && splash.image.isValid())
+    {
+        // Read before anything else, for the splash to show it at once.
+        static_cast<void>(m_services.assets.texture(splash.image));
+        m_services.assets.waitForLoads();
+        m_services.assets.finishLoads();
+        m_splashTexture = m_services.assets.texture(splash.image);
+    }
+    // The image reaches the GPU with the first frame, and shows for sure with the second.
+    drawBootSplash();
+    drawBootSplash();
+#endif
+}
+
+void ApplicationRunner::drawBootSplash()
+{
+    const asset::AssetSource* const source = assetSource();
+    if (source == nullptr || m_services.renderer == nullptr)
+    {
+        return;
+    }
+    const asset::BootSplash& splash = source->project().bootSplash;
+    render::RenderWorld& world = m_services.renderer->beginFrame();
+    const math::Extent2D pixels = m_services.window.pixelSize();
+    const math::Vec2 window{static_cast<float>(pixels.width), static_cast<float>(pixels.height)};
+    // The colour over the whole window, in front of a scene that holds nothing yet, the image in its middle.
+    ui::drawOverlayBox(world, math::Vec2{0.0f}, window, ui::linearFromSrgb(math::Vec4(math::Vec3(splash.color), 1.0f)), 0.0f);
+    const math::Extent2D size = m_splashTexture.isValid() ? m_services.assets.textureSize(splash.image) : math::Extent2D{};
+    if (size.width > 0 && size.height > 0)
+    {
+        const math::Vec2 image{static_cast<float>(size.width), static_cast<float>(size.height)};
+        const float fit = std::min(window.x / image.x, window.y / image.y);
+        const math::Vec2 shown = image * (splash.fullsize ? fit : std::min(fit, 1.0f));
+        const math::Vec2 corner{std::floor((window.x - shown.x) * 0.5f), std::floor((window.y - shown.y) * 0.5f)};
+        ui::drawOverlayImage(world, corner, corner + shown, m_splashTexture);
+    }
+    if (core::Result<void> rendered = m_services.renderer->endFrame(); !rendered)
+    {
+        DEVEX_LOG_WARNING("Cannot draw the boot splash: {}", rendered.error());
+    }
+}
+
+void ApplicationRunner::holdBootSplash(Clock::time_point shownAt)
+{
+#if !defined(__EMSCRIPTEN__)
+    const asset::AssetSource* const source = assetSource();
+    if (isEditor() || source == nullptr || m_services.renderer == nullptr)
+    {
+        return;
+    }
+    // As Godot, the game waits until the splash has shown for the time the project asks: the window still answers.
+    const Clock::time_point until = shownAt + std::chrono::milliseconds(source->project().bootSplash.minimumMilliseconds);
+    while (Clock::now() < until && !m_application.m_quitRequested)
+    {
+        m_services.platform.pollEvents([this](const platform::Event& event) { handleEvent(event); });
+        drawBootSplash();
+        const auto left = std::chrono::duration_cast<std::chrono::nanoseconds>(until - Clock::now());
+        platform::sleepPrecise(std::min(left, std::chrono::nanoseconds(std::chrono::milliseconds(16))));
+    }
+#else
+    static_cast<void>(shownAt);
+#endif
+}
+
+DisplayStretch ApplicationRunner::stretchFor(math::Extent2D shown) const
+{
+    const asset::AssetSource* const source = assetSource();
+    return source != nullptr ? computeStretch(shown, source->project().window, source->project().rendering.nearestTextures)
+                             : computeStretch(shown, asset::WindowSettings{}, false);
+}
+
+void ApplicationRunner::updateStretch()
+{
+    // The editor shows the game it plays in a view of its own, which plays its window.
+    m_stretch = stretchFor(isEditor() ? m_services.tools->gamePixels() : m_services.window.pixelSize());
+}
+
 void ApplicationRunner::updateUi(std::chrono::nanoseconds frameTime)
 {
     if (!m_ui)
@@ -3139,6 +3268,15 @@ void ApplicationRunner::updateUi(std::chrono::nanoseconds frameTime)
         pointer = m_services.platform.input().mousePosition() * scale;
         pointerAvailable = true;
     }
+    // The interface is laid out in the units of the game, which the stretch of the project may make other than pixels, and
+    // the pointer is found among them.
+    const DisplayStretch stretch = stretchFor(math::Extent2D{static_cast<std::uint32_t>(size.x), static_cast<std::uint32_t>(size.y)});
+    const math::Vec2 pixels = size;
+    size = stretch.logicalSize;
+    if (pointerAvailable)
+    {
+        pointer = stretch.toGame(pointer);
+    }
 
     const platform::Input& input = m_services.platform.input();
     const bool playing = !gameplayPaused();
@@ -3158,10 +3296,11 @@ void ApplicationRunner::updateUi(std::chrono::nanoseconds frameTime)
     if (playing && !isEditor())
     {
         const math::Extent2D points = m_services.window.size();
-        const float scale = points.width > 0 ? size.x / static_cast<float>(points.width) : 1.0f;
+        const float scale = points.width > 0 ? pixels.x / static_cast<float>(points.width) : 1.0f;
         for (const platform::Touch& touch : input.touches())
         {
-            uiInput.touches.push_back(ui::UiTouch{.id = touch.id, .position = touch.position * scale, .pressed = touch.pressed, .released = touch.released});
+            uiInput.touches.push_back(ui::UiTouch{
+                .id = touch.id, .position = stretch.toGame(touch.position * scale), .pressed = touch.pressed, .released = touch.released});
         }
     }
     else if (playing && pointerAvailable && touchFromMouse && (uiInput.pointerDown || uiInput.pointerReleased))
@@ -3326,8 +3465,26 @@ void ApplicationRunner::buildUi(render::RenderWorld& world)
     };
     if (m_ui)
     {
+        // Laid out in the units of the game, then placed where its stretch shows it: the letters are scaled with the rest,
+        // which their distances do sharply.
+        const DisplayStretch stretch = isEditor() ? stretchFor(m_services.tools->gamePixels()) : m_stretch;
+        const ui::DrawListMark mark = ui::markDrawList(world);
+        if (stretch.movesInterface())
+        {
+            context.glyphs = nullptr;
+        }
         m_ui->build(*m_application.m_scene, context, world);
         m_glyphs->flush();
+        if (stretch.movesInterface())
+        {
+            ui::placeDrawList(world, mark, stretch.offset, stretch.scale);
+        }
+        // Nothing of the game shows over the bars around it.
+        if (stretch.enabled)
+        {
+            ui::clipDrawList(world, mark, math::Vec4{stretch.offset.x, stretch.offset.y, stretch.offset.x + stretch.size.x,
+                                                     stretch.offset.y + stretch.size.y});
+        }
         return;
     }
     // Laid out as the game lays them out on the viewport, drawn smaller inside the frame: the letters

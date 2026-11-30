@@ -707,6 +707,23 @@ struct DEVEX_API UiWindowImage
     std::uint32_t surface = 0;
 };
 
+// How the scene fits the image it is shown in, as the stretch of a project asks: drawn at a size of its own, then stretched
+// over a rectangle of the image, black around it. The interface is drawn over the whole image, where it was placed.
+struct DEVEX_API RenderStretch
+{
+    // Left, top, width and height of the rectangle, in pixels of the image; an empty one is the whole image.
+    math::Vec4 output{0.0f};
+    // The size in pixels the scene is drawn at; empty follows the rectangle, and the render scale without a view.
+    math::Extent2D sceneSize;
+    // The pixels of the scene are stretched as squares, for pixel art, rather than blended.
+    bool nearest = false;
+
+    [[nodiscard]] bool empty() const noexcept
+    {
+        return output.z <= 0.0f || output.w <= 0.0f;
+    }
+};
+
 // The scene seen through another camera, into an image of its own that the tools show with
 // UiSource::View: the game the editor plays, beside the scene its viewport shows. The view draws
 // the scene as the main image does, without the lines, outlines and picking of the tools.
@@ -720,6 +737,8 @@ struct DEVEX_API RenderView
     math::Extent2D extent;
     // Draws the interface of RenderWorld::uiDraws over this view rather than over the main image.
     bool interface = false;
+    // How the scene fits the image of the view: the game the editor plays, stretched as its window would be.
+    RenderStretch stretch;
     // Draws the light of the scene for the reflection probes the tools capture: without the
     // reflection probes, and captured in nits rather than as the screen shows it. The camera
     // should leave the antialiasing, the ambient occlusion and the bloom off.
@@ -810,6 +829,8 @@ struct DEVEX_API RenderWorld
     // stretched over the window, from 0.25 to 1; the interface keeps every pixel. Vulkan keeps them all in a frame the
     // tools draw over, which tests the depth of the scene.
     float renderScale = 1.0f;
+    // Without a viewport, how the scene fits the window: the stretch of the project.
+    RenderStretch stretch;
     // Other cameras, each drawn into an image of its own before the main image, for the tools: at
     // most four.
     std::vector<RenderView> views;
@@ -1014,6 +1035,38 @@ struct DEVEX_API RenderWorld
         return std::max(1U, static_cast<std::uint32_t>(std::lround(static_cast<float>(pixels) * kept)));
     };
     return {side(window.width), side(window.height)};
+}
+
+// The rectangle of an image of `image` pixels a stretch shows the scene in, in whole pixels inside it: x, y, width, height.
+[[nodiscard]] inline std::array<std::uint32_t, 4> stretchRectangle(math::Extent2D image, const RenderStretch& stretch) noexcept
+{
+    if (stretch.empty() || !std::isfinite(stretch.output.x) || !std::isfinite(stretch.output.y) ||
+        !std::isfinite(stretch.output.z) || !std::isfinite(stretch.output.w))
+    {
+        return {0, 0, image.width, image.height};
+    }
+    const auto edge = [](float value, std::uint32_t size) {
+        return static_cast<std::uint32_t>(std::clamp(std::lround(value), 0L, static_cast<long>(size)));
+    };
+    const std::uint32_t left = edge(stretch.output.x, image.width);
+    const std::uint32_t top = edge(stretch.output.y, image.height);
+    const std::uint32_t right = std::max(left + 1, edge(stretch.output.x + stretch.output.z, image.width));
+    const std::uint32_t bottom = std::max(top + 1, edge(stretch.output.y + stretch.output.w, image.height));
+    const std::uint32_t x = std::min(left, image.width > 0 ? image.width - 1 : 0);
+    const std::uint32_t y = std::min(top, image.height > 0 ? image.height - 1 : 0);
+    return {x, y, std::max(1U, std::min(right, image.width) - x), std::max(1U, std::min(bottom, image.height) - y)};
+}
+
+// The size the scene is drawn at when a stretch shows it in an image of `image` pixels: its own, or that of its rectangle
+// with `scale` of the pixels.
+[[nodiscard]] inline math::Extent2D stretchedSceneExtent(math::Extent2D image, const RenderStretch& stretch, float scale) noexcept
+{
+    if (stretch.sceneSize.width > 0 && stretch.sceneSize.height > 0)
+    {
+        return stretch.sceneSize;
+    }
+    const std::array<std::uint32_t, 4> rectangle = stretchRectangle(image, stretch);
+    return scaledExtent({rectangle[2], rectangle[3]}, scale);
 }
 
 } // namespace devex::render

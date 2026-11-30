@@ -32,6 +32,11 @@ struct TonemapData
     // of the eye.
     float4 filter;
     float4 balance;
+    // The corner of the rectangle of the image the scene is stretched over, whose size is the target size above, and 1
+    // when its pixels are stretched as squares, for pixel art, rather than blended.
+    float originX;
+    float originY;
+    uint nearest;
 };
 
 [[vk::binding(0, 0)]]
@@ -78,10 +83,16 @@ float4 tonemapFragment(VertexOutput input) : SV_Target
     // stretched over the window: both sample it rather than read its pixels one for one.
     const float2 targetSize = float2(settings.targetWidth, settings.targetHeight);
     const bool resized = targetSize.x != float(imageWidth) || targetSize.y != float(imageHeight);
-    const float2 imageUv = (input.position.xy + 0.5) / targetSize;
+    // From the corner of the rectangle the scene is stretched over.
+    const float2 position = input.position.xy - float2(settings.originX, settings.originY);
+    const float2 imageUv = (position + 0.5) / targetSize;
     const float2 fromMiddle = imageUv - 0.5;
-    const float3 sampled = sceneTexture.SampleLevel(clampSampler, input.position.xy / targetSize, 0.0).rgb;
-    const float3 loaded = sceneTexture.Load(int3(int2(input.position.xy), 0)).rgb;
+    // Every pixel of the scene a square of the window, for pixel art.
+    const float2 texel = min(floor(position / targetSize * float2(float(imageWidth), float(imageHeight))),
+                             float2(float(imageWidth - 1), float(imageHeight - 1)));
+    const float3 sampled = settings.nearest != 0 ? sceneTexture.Load(int3(int2(texel), 0)).rgb
+                                                 : sceneTexture.SampleLevel(clampSampler, position / targetSize, 0.0).rgb;
+    const float3 loaded = sceneTexture.Load(int3(int2(position), 0)).rgb;
     // The halo, read by every pixel as WGSL wants it.
     const float3 halo = max(bloomTexture.Sample(clampSampler, imageUv).rgb, float3(0.0));
     float3 color = max(resized ? sampled : loaded, float3(0.0));
