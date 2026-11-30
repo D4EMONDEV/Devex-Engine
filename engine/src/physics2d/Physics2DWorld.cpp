@@ -558,7 +558,7 @@ struct Physics2DWorld::Implementation
         : config(std::move(worldConfig))
     {
         b2WorldDef definition = b2DefaultWorldDef();
-        definition.gravity = b2Vec2{config.settings.gravity.x, config.settings.gravity.y};
+        definition.gravity = b2Vec2{config.settings.gravity2d.x, config.settings.gravity2d.y};
         world = b2CreateWorld(&definition);
         b2World_SetPreSolveCallback(world, &preSolve, nullptr);
     }
@@ -871,8 +871,10 @@ struct Physics2DWorld::Implementation
         definition.rotation = b2MakeRot(description.angle);
         definition.linearVelocity = toBox(rigidBody.linearVelocity);
         definition.angularVelocity = rigidBody.angularVelocity;
-        definition.linearDamping = rigidBody.linearDamping;
-        definition.angularDamping = rigidBody.angularDamping;
+        // Its own damping, and that of every body the project gives; it sleeps as the project says.
+        definition.linearDamping = rigidBody.linearDamping + config.settings.linearDamp2d;
+        definition.angularDamping = rigidBody.angularDamping + config.settings.angularDamp2d;
+        definition.sleepThreshold = config.settings.sleepThreshold2d;
         definition.gravityScale = rigidBody.gravityScale;
         definition.fixedRotation = rigidBody.fixedRotation;
         definition.isBullet = rigidBody.continuousCollision;

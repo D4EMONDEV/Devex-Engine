@@ -46,6 +46,8 @@ struct DEVEX_API ApplicationConfig
     bool resizable = true;
     // Frequency of onFixedUpdate, in hertz.
     std::uint32_t fixedUpdateRate = 60;
+    // The most fixed updates a slow frame catches up on; 0 catches up on a quarter of a second.
+    std::uint32_t maxFixedStepsPerFrame = 0;
     // Upper bound on frames per second; 0 leaves the frame rate unlimited.
     std::uint32_t maxFrameRate = 0;
     // Creates a Vulkan renderer for the main window. Disable it for tools and tests without GPU.

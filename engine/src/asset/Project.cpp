@@ -74,6 +74,9 @@ void readPhysics(const serialization::TextDocument& document, PhysicsSettings& p
         if (section.type == "physics")
         {
             physics.gravity = vec3Or(section, "gravity", physics.gravity);
+            // The 2D world took the X and Y of the gravity until it had its own.
+            const math::Vec3 flat = vec3Or(section, "gravity_2d", math::Vec3{physics.gravity.x, physics.gravity.y, 0.0f});
+            physics.gravity2d = math::Vec2{flat.x, flat.y};
         }
         else if (section.type == "physics_layer")
         {
@@ -906,7 +909,7 @@ std::string writeProjectText(const Project& project)
         entry.attributes.push_back({"enabled", serialization::TextValue(global.enabled)});
     }
     const PhysicsSettings defaults;
-    if (project.physics.gravity != defaults.gravity)
+    if (project.physics.gravity != defaults.gravity || project.physics.gravity2d != defaults.gravity2d)
     {
         serialization::TextSection& physics = document.sections.emplace_back();
         physics.type = "physics";
@@ -914,6 +917,11 @@ std::string writeProjectText(const Project& project)
         physics.properties.push_back({"gravity", serialization::makeCall("vec3", {serialization::TextValue(static_cast<double>(gravity.x)),
                                                                                     serialization::TextValue(static_cast<double>(gravity.y)),
                                                                                     serialization::TextValue(static_cast<double>(gravity.z))})});
+        // Always beside it: without it, the 2D world takes the X and Y of the 3D one, as before it had its own.
+        const math::Vec2 flat = project.physics.gravity2d;
+        physics.properties.push_back({"gravity_2d", serialization::makeCall("vec3", {serialization::shortestNumber(flat.x),
+                                                                                       serialization::shortestNumber(flat.y),
+                                                                                       serialization::TextValue(0.0)})});
     }
     for (std::size_t index = 0; index < physicsLayerCount; ++index)
     {

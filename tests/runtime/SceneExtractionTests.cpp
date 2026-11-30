@@ -19,6 +19,37 @@ using devex::scene::Entity;
 using devex::scene::Scene;
 using devex::scene::Transform;
 
+TEST_CASE("Pixel art snaps to whole pixels of the screen through an orthographic camera", "[runtime][extraction]")
+{
+    devex::render::RenderWorld world;
+    // 180 pixels high for 5.625 meters on each side of the middle: 16 pixels a meter.
+    world.camera.projection = devex::render::Projection::Orthographic;
+    world.camera.orthographicSize = 5.625f;
+    world.camera.view = devex::math::inverse(devex::math::translate(devex::math::Mat4{1.0f}, Vec3{1.03f, 2.0f, 10.0f}));
+    devex::render::RenderSprite sprite;
+    sprite.transform = devex::math::translate(devex::math::Mat4{1.0f}, Vec3{0.53f, -0.47f, 0.0f});
+    world.sprites.push_back(sprite);
+    devex::render::RenderTilemap tilemap;
+    tilemap.transform = devex::math::translate(devex::math::Mat4{1.0f}, Vec3{0.01f, 0.0f, 0.0f});
+    world.tilemaps.push_back(tilemap);
+
+    devex::runtime::snapToPixels(world, 180.0f);
+    const devex::math::Mat4 camera = devex::math::inverse(world.camera.view);
+    CHECK_THAT(camera[3].x, WithinAbs(1.0, 1e-5));
+    CHECK_THAT(camera[3].y, WithinAbs(2.0, 1e-5));
+    // The depth is not a pixel of the screen.
+    CHECK_THAT(camera[3].z, WithinAbs(10.0, 1e-5));
+    CHECK_THAT(world.sprites[0].transform[3].x, WithinAbs(0.5, 1e-5));
+    CHECK_THAT(world.sprites[0].transform[3].y, WithinAbs(-0.5, 1e-5));
+    CHECK_THAT(world.tilemaps[0].transform[3].x, WithinAbs(0.0, 1e-5));
+
+    // In perspective, nothing moves.
+    world.camera.projection = devex::render::Projection::Perspective;
+    world.sprites[0].transform[3].x = 0.53f;
+    devex::runtime::snapToPixels(world, 180.0f);
+    CHECK_THAT(world.sprites[0].transform[3].x, WithinAbs(0.53, 1e-5));
+}
+
 TEST_CASE("Compatibility leaves out what does not run everywhere", "[runtime][extraction]")
 {
     devex::render::RenderWorld world;

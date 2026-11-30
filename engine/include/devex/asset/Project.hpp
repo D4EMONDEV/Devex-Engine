@@ -27,7 +27,23 @@ inline constexpr std::size_t audioGroupCount = 8;
 // The physics of a project: gravity, and the collision layers that bodies belong to.
 struct DEVEX_API PhysicsSettings
 {
+    // The gravity of the 3D world.
     math::Vec3 gravity{0.0f, -9.81f, 0.0f};
+    // The gravity of the 2D world. A project from before it had the X and Y of the 3D one.
+    math::Vec2 gravity2d{0.0f, -9.81f};
+    // The fixed updates and the steps of the simulation a second, and the most a slow frame catches up on.
+    std::uint32_t ticksPerSecond = 60;
+    std::uint32_t maxStepsPerFrame = 8;
+    // What every body loses of its speed and of its spin a second, on top of its own, in 3D and in 2D.
+    float linearDamp3d = 0.0f;
+    float angularDamp3d = 0.0f;
+    float linearDamp2d = 0.0f;
+    float angularDamp2d = 0.0f;
+    // A body sleeps once it has moved slower than this, in meters a second, for that long: it costs nothing until
+    // something wakes it.
+    float sleepThreshold3d = 0.03f;
+    float sleepThreshold2d = 0.05f;
+    float timeBeforeSleep = 0.5f;
     // The name of each layer; layers with an empty name are unused, except the first one.
     std::array<std::string, physicsLayerCount> layerNames{"Default"};
     // Bit b of layerCollisions[a] is set when layer a collides with layer b.
@@ -158,8 +174,38 @@ struct DEVEX_API WindowSettings
     // made for touch to be tried on the desktop; as in Godot, the first is on and the second off.
     bool emulateMouseFromTouch = true;
     bool emulateTouchFromMouse = false;
+    // The size the window opens at when it is not the size above, which the stretch of the game takes as its base; 0
+    // takes that size.
+    std::uint32_t widthOverride = 0;
+    std::uint32_t heightOverride = 0;
+    // Over the other windows, even when another has the focus.
+    bool alwaysOnTop = false;
+    // The screen stays on while the game plays: no screen saver, and a phone does not sleep.
+    bool keepScreenOn = true;
 
     bool operator==(const WindowSettings&) const = default;
+};
+
+// How the game draws, beyond its rendering method.
+struct DEVEX_API RenderingSettings
+{
+    // The textures whose filter is "project" take the nearest pixel, the pixels of pixel art kept sharp, rather than blending
+    // them. Changing it imports those textures again.
+    bool nearestTextures = false;
+    // The positions of sprites, tilemaps and 2D cameras are rounded to whole pixels of the screen, for pixel art that does
+    // not shimmer as it moves.
+    bool snap2dToPixels = false;
+
+    bool operator==(const RenderingSettings&) const = default;
+};
+
+// How the game runs.
+struct DEVEX_API RunSettings
+{
+    // The game stops while its window has not the focus: nothing moves and no sound plays until the player comes back.
+    bool pauseWhenUnfocused = false;
+
+    bool operator==(const RunSettings&) const = default;
 };
 
 // What an export of the game contains, and where it goes.
@@ -384,6 +430,8 @@ struct DEVEX_API Project
     AudioSettings audio;
     SortingSettings sorting;
     WindowSettings window;
+    RunSettings run;
+    RenderingSettings rendering;
     ExportSettings exportSettings;
     InputSettings input;
     LocalizationSettings localization;

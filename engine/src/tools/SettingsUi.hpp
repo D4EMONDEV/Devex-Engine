@@ -79,6 +79,8 @@ struct SettingsUi : FormUi
     {
         scene::Entity row;
         bool open = true;
+        // What the filter finds its pages by too: "Physics" for Physics > 2D.
+        std::string name;
     };
     std::vector<PageGroup> pageGroups;
     std::size_t selected = 0;

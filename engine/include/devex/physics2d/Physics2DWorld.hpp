@@ -107,7 +107,7 @@ using TilesetSource = std::function<std::shared_ptr<const asset::TilesetData>(as
 
 struct DEVEX_API Physics2DWorldConfig
 {
-    // The gravity of the world is the X and Y of the gravity of the project; the layers are the
+    // The gravity of the world is the 2D gravity of the project, with its damping and sleep; the layers are the
     // project's.
     asset::PhysicsSettings settings;
     TilesetSource tilesets;

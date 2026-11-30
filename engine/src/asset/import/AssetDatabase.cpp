@@ -392,14 +392,30 @@ struct ImportJob
     std::vector<std::filesystem::path> translations;
     // Whether the project draws with Compatibility, for an importer that reads it.
     bool compatibility = false;
+    // Whether the textures that follow the project are filtered nearest, for an importer that reads it.
+    bool nearestTextures = false;
     core::JobSystem* jobs = nullptr;
 };
 
-// The hash of the settings of an import, with the rendering method of the project for an importer that reads it.
-[[nodiscard]] std::uint64_t settingsHashOf(const MetaFile& meta, const Importer& importer, bool compatibility)
+// Whether a source follows the filter of textures of the project: its "filter" says "project".
+[[nodiscard]] bool followsTextureFilter(const MetaFile& meta, const Importer& importer)
 {
-    const std::uint64_t hash = importSettingsHash(meta);
-    return importer.readsRenderingMethod && compatibility ? hash ^ 0x9E3779B97F4A7C15ULL : hash;
+    if (!importer.readsTextureFilter)
+    {
+        return false;
+    }
+    const auto found = std::ranges::find(meta.options, std::string_view("filter"), &serialization::TextProperty::key);
+    const std::string* const filter = found != meta.options.end() ? serialization::asString(found->value) : nullptr;
+    return filter != nullptr && *filter == "project";
+}
+
+// The hash of the settings of an import, with what it reads of the project: its rendering method, and the filter of the
+// textures that follow it.
+[[nodiscard]] std::uint64_t settingsHashOf(const MetaFile& meta, const Importer& importer, bool compatibility, bool nearestTextures)
+{
+    std::uint64_t hash = importSettingsHash(meta);
+    hash = importer.readsRenderingMethod && compatibility ? hash ^ 0x9E3779B97F4A7C15ULL : hash;
+    return nearestTextures && followsTextureFilter(meta, importer) ? hash ^ 0xC2B2AE3D27D4EB4FULL : hash;
 }
 
 [[nodiscard]] core::Result<void> writeArtifacts(const ImportJob& job, const ImportResult& result,
@@ -447,7 +463,7 @@ void runImport(const ImportJob& job, const std::shared_ptr<SharedState>& shared)
     record.importer = std::string(job.importer->name);
     record.importerVersion = job.importer->version;
     record.layouts = artifactLayouts();
-    record.settingsHash = settingsHashOf(job.meta, *job.importer, job.compatibility);
+    record.settingsHash = settingsHashOf(job.meta, *job.importer, job.compatibility, job.nearestTextures);
     if (job.importer->readsTranslations)
     {
         record.translationsHash = translationCharactersHash(job.translations);
@@ -463,6 +479,7 @@ void runImport(const ImportJob& job, const std::shared_ptr<SharedState>& shared)
         .subAssets = SubAssetIds(job.meta.subAssets),
         .translations = job.translations,
         .compatibility = job.compatibility,
+        .nearestTextures = job.nearestTextures,
         .jobs = job.jobs,
         .cancelled = &shared->cancelled,
     };
@@ -597,7 +614,8 @@ public:
         {
             return std::unexpected(loaded.error());
         }
-        const bool methodChanged = loaded->renderingMethod != m_project.renderingMethod;
+        const bool methodChanged = loaded->renderingMethod != m_project.renderingMethod ||
+                                   loaded->rendering.nearestTextures != m_project.rendering.nearestTextures;
         m_project = std::move(*loaded);
         ++m_revision;
         if (methodChanged)
@@ -617,8 +635,10 @@ public:
         {
             return saved;
         }
-        // Shaders compile for WebGPU only in Compatibility: they import again when it is chosen or left.
-        const bool methodChanged = updated.renderingMethod != m_project.renderingMethod;
+        // Shaders compile for WebGPU only in Compatibility: they import again when it is chosen or left. So do the textures
+        // that follow the filter of the project when it changes.
+        const bool methodChanged = updated.renderingMethod != m_project.renderingMethod ||
+                                   updated.rendering.nearestTextures != m_project.rendering.nearestTextures;
         m_project = std::move(updated);
         ++m_revision;
         if (methodChanged)
@@ -1447,7 +1467,7 @@ private:
         if (record.importer != source.importer->name ||
             record.importerVersion != source.importer->version ||
             record.layouts != artifactLayouts() ||
-            record.settingsHash != settingsHashOf(source.meta, *source.importer, compatibility()))
+            record.settingsHash != settingsHashOf(source.meta, *source.importer, compatibility(), m_project.rendering.nearestTextures))
         {
             return true;
         }
@@ -1528,6 +1548,7 @@ private:
             .previousArtifacts = source.record ? source.record->artifacts : std::vector<AssetInfo>{},
             .translations = source.importer->readsTranslations ? translationFiles() : std::vector<std::filesystem::path>{},
             .compatibility = source.importer->readsRenderingMethod && compatibility(),
+            .nearestTextures = source.importer->readsTextureFilter && m_project.rendering.nearestTextures,
             .jobs = &m_jobs,
         };
         {

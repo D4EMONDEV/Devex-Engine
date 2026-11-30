@@ -198,6 +198,8 @@ void copyEdited(const asset::Project& from, asset::Project& to)
     to.androidRendering = from.androidRendering;
     to.physics = from.physics;
     to.window = from.window;
+    to.run = from.run;
+    to.rendering = from.rendering;
     to.audio = from.audio;
     to.input = from.input;
     to.sorting = from.sorting;
@@ -471,7 +473,7 @@ void SettingsUi::buildFrame(EditorUiKit& kit, std::span<const std::string> names
             scene().add<scene::UiButton>(row);
             scene().add<scene::UiFoldout>(row, scene::UiFoldout{.expanded = true, .arrowColor = linearColor(themeColors().textDim)});
             text(row, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {gutter, 0.0f}, .offsetMax = {0.0f, 0.0f}}, entry.group, "text");
-            pageGroups.push_back({.row = row});
+            pageGroups.push_back({.row = row, .name = entry.group});
         }
         for (const std::size_t page : entry.pages)
         {
@@ -569,15 +571,19 @@ void SettingsUi::applyFilter()
             if (section.page < 0 || static_cast<std::size_t>(section.page) >= pages.size())
                 continue;
             const auto page = static_cast<std::size_t>(section.page);
+            // The category of the page is part of what it is found by, as the path of a setting in Godot.
+            const std::string category = pages[page].group >= 0 && static_cast<std::size_t>(pages[page].group) < pageGroups.size()
+                                             ? pageGroups[static_cast<std::size_t>(pages[page].group)].name + " "
+                                             : std::string{};
             const bool whole =
-                !searching || matchesFileSearch(pages[page].name + " " + section.name, wanted);
+                !searching || matchesFileSearch(category + pages[page].name + " " + section.name, wanted);
             bool any = whole;
             std::vector<bool> groups(section.groups.size(), false);
             for (auto& entry : section.lines)
             {
                 if (entry.heading)
                     continue;
-                std::string terms = pages[page].name + " " + section.name;
+                std::string terms = category + pages[page].name + " " + section.name;
                 if (entry.group >= 0)
                     terms += " " + section.groups[static_cast<std::size_t>(entry.group)];
                 if (auto row = labels.find(entry.entity.index); row != labels.end())

@@ -742,6 +742,10 @@ core::Result<Window> Platform::createWindow(const WindowConfig& config)
     {
         flags |= SDL_WINDOW_BORDERLESS;
     }
+    if (config.alwaysOnTop)
+    {
+        flags |= SDL_WINDOW_ALWAYS_ON_TOP;
+    }
 
     SDL_Window* window =
         SDL_CreateWindow(config.title.c_str(), static_cast<int>(config.width),
@@ -1355,6 +1359,12 @@ bool isMobile() noexcept
 #else
     return false;
 #endif
+}
+
+void keepScreenOn(bool on) noexcept
+{
+    // SDL keeps the screen on by itself while a window is open.
+    static_cast<void>(on ? SDL_DisableScreenSaver() : SDL_EnableScreenSaver());
 }
 
 void showTerminal(bool shown)

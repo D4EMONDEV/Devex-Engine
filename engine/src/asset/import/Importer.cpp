@@ -198,7 +198,12 @@ void spreadColorsUnderTransparency(Image& image)
     {
         return TextureFilter::Nearest;
     }
-    return core::makeError(core::ErrorCode::InvalidArgument, "filter is \"linear\" or \"nearest\", not \"{}\"", filter);
+    // As the project says, in Rendering > Textures: sharp pixels for pixel art.
+    if (filter == "project")
+    {
+        return context.nearestTextures ? TextureFilter::Nearest : TextureFilter::Linear;
+    }
+    return core::makeError(core::ErrorCode::InvalidArgument, "filter is \"project\", \"linear\" or \"nearest\", not \"{}\"", filter);
 }
 
 } // namespace
@@ -741,10 +746,12 @@ std::span<const Importer> importers()
                     {"mipmaps", TextValue(true)},
                     {"compress", TextValue(true)},
                     {"quality", TextValue(std::string("normal"))},
-                    {"filter", TextValue(std::string("linear"))},
+                    // New textures follow Rendering > Textures of the project, as Godot's inherit.
+                    {"filter", TextValue(std::string("project"))},
                     {"sprite_mode", TextValue(std::string("none"))},
                 },
             .run = &importTextureFile,
+            .readsTextureFilter = true,
         },
         Importer{
             .name = "material",

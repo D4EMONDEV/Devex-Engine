@@ -205,6 +205,14 @@ template <typename Vector>
              project.window.maxFrameRate = static_cast<std::uint32_t>(std::clamp<std::int64_t>(*integerOf(value), 0, 100000));
              return true;
          }});
+    add({.path = "application/run/pause_when_unfocused",
+         .kind = SettingKind::Bool,
+         .tooltip = "The game stops while its window has not the focus: nothing moves and no sound plays until the player comes back",
+         .read = [](const Project& project) { return TextValue(project.run.pauseWhenUnfocused); },
+         .write = [](Project& project, const TextValue& value) {
+             project.run.pauseWhenUnfocused = *serialization::asBool(value);
+             return true;
+         }});
 
     // Display.
     add({.path = "display/window/size/viewport_width",
@@ -233,6 +241,35 @@ template <typename Vector>
          .read = [](const Project& project) { return integer(project.window.height); },
          .write = [](Project& project, const TextValue& value) {
              project.window.height = static_cast<std::uint32_t>(std::clamp<std::int64_t>(*integerOf(value), 64, 16384));
+             return true;
+         }});
+    add({.path = "display/window/size/window_width_override",
+         .kind = SettingKind::Integer,
+         .tooltip = "The width the window opens at, when it is not the width of the viewport: a pixel art game of 320 by 180 in a "
+                    "window of 1280 by 720. 0 takes the viewport's.",
+         .minimum = 0.0,
+         .maximum = 16384.0,
+         .step = 1.0,
+         .decimals = 0,
+         .zeroText = "Viewport Width",
+         .restart = true,
+         .read = [](const Project& project) { return integer(project.window.widthOverride); },
+         .write = [](Project& project, const TextValue& value) {
+             project.window.widthOverride = static_cast<std::uint32_t>(std::clamp<std::int64_t>(*integerOf(value), 0, 16384));
+             return true;
+         }});
+    add({.path = "display/window/size/window_height_override",
+         .kind = SettingKind::Integer,
+         .tooltip = "The height the window opens at, when it is not the height of the viewport. 0 takes the viewport's.",
+         .minimum = 0.0,
+         .maximum = 16384.0,
+         .step = 1.0,
+         .decimals = 0,
+         .zeroText = "Viewport Height",
+         .restart = true,
+         .read = [](const Project& project) { return integer(project.window.heightOverride); },
+         .write = [](Project& project, const TextValue& value) {
+             project.window.heightOverride = static_cast<std::uint32_t>(std::clamp<std::int64_t>(*integerOf(value), 0, 16384));
              return true;
          }});
     add({.path = "display/window/size/mode",
@@ -272,6 +309,15 @@ template <typename Vector>
              project.window.borderless = *serialization::asBool(value);
              return true;
          }});
+    add({.path = "display/window/size/always_on_top",
+         .kind = SettingKind::Bool,
+         .tooltip = "The window stays over the other windows, even when another has the focus",
+         .restart = true,
+         .read = [](const Project& project) { return TextValue(project.window.alwaysOnTop); },
+         .write = [](Project& project, const TextValue& value) {
+             project.window.alwaysOnTop = *serialization::asBool(value);
+             return true;
+         }});
     add({.path = "display/window/vsync/vsync_mode",
          .kind = SettingKind::Choice,
          .tooltip = "Enabled waits for the display: no tearing, lower power. Adaptive does too, unless the game is late, then it "
@@ -290,6 +336,14 @@ template <typename Vector>
                                         : mode == "adaptive" ? VSyncMode::Adaptive
                                         : mode == "mailbox"  ? VSyncMode::Mailbox
                                                              : VSyncMode::Enabled;
+             return true;
+         }});
+    add({.path = "display/window/energy_saving/keep_screen_on",
+         .kind = SettingKind::Bool,
+         .tooltip = "The screen stays on while the game plays: no screen saver, and a phone does not sleep",
+         .read = [](const Project& project) { return TextValue(project.window.keepScreenOn); },
+         .write = [](Project& project, const TextValue& value) {
+             project.window.keepScreenOn = *serialization::asBool(value);
              return true;
          }});
 
@@ -316,6 +370,85 @@ template <typename Vector>
          }});
 
     // Physics.
+    add({.path = "physics/common/physics_ticks_per_second",
+         .kind = SettingKind::Integer,
+         .tooltip = "How many fixed updates and steps of the simulation a second: more is steadier and costs more",
+         .minimum = 1.0,
+         .maximum = 1000.0,
+         .step = 1.0,
+         .decimals = 0,
+         .format = "{} Hz",
+         .restart = true,
+         .read = [](const Project& project) { return integer(project.physics.ticksPerSecond); },
+         .write = [](Project& project, const TextValue& value) {
+             project.physics.ticksPerSecond = static_cast<std::uint32_t>(std::clamp<std::int64_t>(*integerOf(value), 1, 1000));
+             return true;
+         }});
+    add({.path = "physics/common/max_physics_steps_per_frame",
+         .kind = SettingKind::Integer,
+         .tooltip = "The most steps a slow frame catches up on: past it, the game slows down rather than falling further behind",
+         .minimum = 1.0,
+         .maximum = 100.0,
+         .step = 1.0,
+         .decimals = 0,
+         .restart = true,
+         .read = [](const Project& project) { return integer(project.physics.maxStepsPerFrame); },
+         .write = [](Project& project, const TextValue& value) {
+             project.physics.maxStepsPerFrame = static_cast<std::uint32_t>(std::clamp<std::int64_t>(*integerOf(value), 1, 100));
+             return true;
+         }});
+    add({.path = "physics/2d/default_gravity",
+         .kind = SettingKind::Vector2,
+         .tooltip = "Where the 2D bodies fall, and how fast, in meters a second each second",
+         .step = 0.05,
+         .decimals = 2,
+         .restart = true,
+         .generic = false,
+         .read = [](const Project& project) { return vector(project.physics.gravity2d, "vec2"); },
+         .write = [](Project& project, const TextValue& value) {
+             project.physics.gravity2d = *vectorOf<math::Vec2>(value, "vec2");
+             return true;
+         }});
+    add({.path = "physics/2d/default_linear_damp",
+         .kind = SettingKind::Number,
+         .tooltip = "What every 2D body loses of its speed a second, on top of its own damping",
+         .minimum = 0.0,
+         .maximum = 100.0,
+         .step = 0.01,
+         .decimals = 3,
+         .restart = true,
+         .read = [](const Project& project) { return number(project.physics.linearDamp2d); },
+         .write = [](Project& project, const TextValue& value) {
+             project.physics.linearDamp2d = std::max(static_cast<float>(*serialization::asNumber(value)), 0.0f);
+             return true;
+         }});
+    add({.path = "physics/2d/default_angular_damp",
+         .kind = SettingKind::Number,
+         .tooltip = "What every 2D body loses of its spin a second, on top of its own damping",
+         .minimum = 0.0,
+         .maximum = 100.0,
+         .step = 0.01,
+         .decimals = 3,
+         .restart = true,
+         .read = [](const Project& project) { return number(project.physics.angularDamp2d); },
+         .write = [](Project& project, const TextValue& value) {
+             project.physics.angularDamp2d = std::max(static_cast<float>(*serialization::asNumber(value)), 0.0f);
+             return true;
+         }});
+    add({.path = "physics/2d/sleep_threshold",
+         .kind = SettingKind::Number,
+         .tooltip = "A 2D body sleeps once it moves slower than this, in meters a second, for half a second: it costs nothing "
+                    "until something wakes it",
+         .minimum = 0.0,
+         .maximum = 10.0,
+         .step = 0.005,
+         .decimals = 3,
+         .restart = true,
+         .read = [](const Project& project) { return number(project.physics.sleepThreshold2d); },
+         .write = [](Project& project, const TextValue& value) {
+             project.physics.sleepThreshold2d = std::max(static_cast<float>(*serialization::asNumber(value)), 0.0f);
+             return true;
+         }});
     add({.path = "physics/3d/default_gravity",
          .kind = SettingKind::Vector3,
          .tooltip = "Where the bodies fall, and how fast, in meters a second each second",
@@ -326,6 +459,60 @@ template <typename Vector>
          .read = [](const Project& project) { return vector(project.physics.gravity, "vec3"); },
          .write = [](Project& project, const TextValue& value) {
              project.physics.gravity = *vectorOf<math::Vec3>(value, "vec3");
+             return true;
+         }});
+    add({.path = "physics/3d/default_linear_damp",
+         .kind = SettingKind::Number,
+         .tooltip = "What every 3D body loses of its speed a second, on top of its own damping",
+         .minimum = 0.0,
+         .maximum = 100.0,
+         .step = 0.01,
+         .decimals = 3,
+         .restart = true,
+         .read = [](const Project& project) { return number(project.physics.linearDamp3d); },
+         .write = [](Project& project, const TextValue& value) {
+             project.physics.linearDamp3d = std::max(static_cast<float>(*serialization::asNumber(value)), 0.0f);
+             return true;
+         }});
+    add({.path = "physics/3d/default_angular_damp",
+         .kind = SettingKind::Number,
+         .tooltip = "What every 3D body loses of its spin a second, on top of its own damping",
+         .minimum = 0.0,
+         .maximum = 100.0,
+         .step = 0.01,
+         .decimals = 3,
+         .restart = true,
+         .read = [](const Project& project) { return number(project.physics.angularDamp3d); },
+         .write = [](Project& project, const TextValue& value) {
+             project.physics.angularDamp3d = std::max(static_cast<float>(*serialization::asNumber(value)), 0.0f);
+             return true;
+         }});
+    add({.path = "physics/3d/sleep_threshold",
+         .kind = SettingKind::Number,
+         .tooltip = "A 3D body sleeps once its points move slower than this, in meters a second, for the time below: it costs "
+                    "nothing until something wakes it",
+         .minimum = 0.0,
+         .maximum = 10.0,
+         .step = 0.005,
+         .decimals = 3,
+         .restart = true,
+         .read = [](const Project& project) { return number(project.physics.sleepThreshold3d); },
+         .write = [](Project& project, const TextValue& value) {
+             project.physics.sleepThreshold3d = std::max(static_cast<float>(*serialization::asNumber(value)), 0.0f);
+             return true;
+         }});
+    add({.path = "physics/3d/time_before_sleep",
+         .kind = SettingKind::Number,
+         .tooltip = "How long a 3D body moves slower than the threshold before it sleeps, in seconds",
+         .minimum = 0.0,
+         .maximum = 60.0,
+         .step = 0.05,
+         .decimals = 2,
+         .format = "{} s",
+         .restart = true,
+         .read = [](const Project& project) { return number(project.physics.timeBeforeSleep); },
+         .write = [](Project& project, const TextValue& value) {
+             project.physics.timeBeforeSleep = std::max(static_cast<float>(*serialization::asNumber(value)), 0.0f);
              return true;
          }});
 
@@ -359,6 +546,27 @@ template <typename Vector>
          .write = [](Project& project, const TextValue& value) {
              project.renderingMethod = *serialization::asString(value) == "compatibility" ? RenderingMethod::Compatibility
                                                                                           : RenderingMethod::ForwardPlus;
+             return true;
+         }});
+    add({.path = "rendering/textures/default_texture_filter",
+         .kind = SettingKind::Choice,
+         .tooltip = "How the textures whose import says Project are filtered: Nearest keeps the pixels of pixel art sharp, "
+                    "Linear blends them. Changing it imports those textures again.",
+         .choices = {"linear", "nearest"},
+         .choiceLabels = {"Linear", "Nearest"},
+         .overridable = false,
+         .read = [](const Project& project) { return word(project.rendering.nearestTextures ? "nearest" : "linear"); },
+         .write = [](Project& project, const TextValue& value) {
+             project.rendering.nearestTextures = *serialization::asString(value) == "nearest";
+             return true;
+         }});
+    add({.path = "rendering/2d/snap_2d_transforms_to_pixel",
+         .kind = SettingKind::Bool,
+         .tooltip = "The places of sprites, tilemaps and of the 2D camera are rounded to whole pixels of the screen: pixel art "
+                    "that does not shimmer as it moves",
+         .read = [](const Project& project) { return TextValue(project.rendering.snap2dToPixels); },
+         .write = [](Project& project, const TextValue& value) {
+             project.rendering.snap2dToPixels = *serialization::asBool(value);
              return true;
          }});
     return settings;

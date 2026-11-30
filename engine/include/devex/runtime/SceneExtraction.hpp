@@ -42,6 +42,11 @@ DEVEX_API void extractLights2D(scene::Scene& scene, AssetManager& assets, render
 [[nodiscard]] DEVEX_API std::vector<std::pair<math::IVec2, math::IVec2>> tileOccluderOutline(const scene::TileGrid& grid,
                                                                                          const asset::TilesetData& tileset);
 
+// Rounds the places of the orthographic camera, of the sprites and of the tilemaps to whole pixels of an image that many
+// pixels high, as Godot's snap_2d_transforms_to_pixel: pixel art that does not shimmer as it moves. A camera in
+// perspective leaves everything as it is.
+DEVEX_API void snapToPixels(render::RenderWorld& world, float pixelsHigh);
+
 // Adds the particles of the emitters, in the world, one batch per emitter, and the ribbons of
 // their trails and of the TrailRenderer components, one batch each.
 DEVEX_API void extractParticles(const particles::ParticleWorld& particles, AssetManager& assets, render::RenderWorld& world);

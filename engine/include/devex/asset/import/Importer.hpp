@@ -68,6 +68,8 @@ struct DEVEX_API ImportContext
     std::vector<std::filesystem::path> translations;
     // Whether the project draws with Compatibility, which the web needs: shaders compile for WebGPU too.
     bool compatibility = false;
+    // Whether the textures that follow the project are filtered nearest, as Rendering > Textures says.
+    bool nearestTextures = false;
     // Available for parallel work when set.
     core::JobSystem* jobs = nullptr;
     const std::atomic<bool>* cancelled = nullptr;
@@ -111,6 +113,9 @@ struct DEVEX_API Importer
     bool readsTranslations = false;
     // Whether what it makes depends on the rendering method of the project: a source imports again when it changes.
     bool readsRenderingMethod = false;
+    // Whether a source whose "filter" is "project" follows the filter of textures of the project, and imports again when it
+    // changes.
+    bool readsTextureFilter = false;
     // The other files a source reads, found without importing it, such as the images next to a
     // model; they are copied with it into the project. Null for formats that read none.
     core::Result<std::vector<std::filesystem::path>> (*findDependencies)(const std::filesystem::path& file) = nullptr;

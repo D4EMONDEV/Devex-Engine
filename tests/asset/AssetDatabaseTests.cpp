@@ -484,6 +484,51 @@ TEST_CASE("New files get a .dvxmeta and are imported in the background", "[asset
     CHECK(devex::asset::decodeMaterial(*bytes)->baseColorFactor == devex::math::Vec4{1, 0, 0, 1});
 }
 
+TEST_CASE("A new texture follows the filter of the project, and imports again when it changes", "[asset][database][noweb]")
+{
+    TemporaryProject project;
+    project.copy(dataDirectory / "checker.png", "follows.png");
+    project.copy(dataDirectory / "checker.png", "smooth.png");
+    devex::core::JobSystem jobs(2);
+    auto database = AssetDatabase::open(project.project, jobs, {.watchFiles = false});
+    REQUIRE(database.has_value());
+    static_cast<void>(settle(**database));
+    // One texture keeps its own filter, as those imported before the project had one.
+    const std::filesystem::path smoothMeta = project.assets() / "smooth.png.dvxmeta";
+    devex::core::Result<devex::asset::MetaFile> meta = devex::asset::parseMetaFile(*devex::core::readTextFile(smoothMeta));
+    REQUIRE(meta.has_value());
+    for (devex::serialization::TextProperty& option : meta->options)
+    {
+        if (option.key == "filter")
+        {
+            option.value = devex::serialization::TextValue(std::string("linear"));
+        }
+    }
+    REQUIRE(devex::core::writeTextFile(smoothMeta, devex::asset::writeMetaFile(*meta)));
+    (*database)->refresh();
+    static_cast<void>(settle(**database));
+    CHECK(devex::core::readTextFile(project.assets() / "follows.png.dvxmeta")->find("filter = \"project\"") != std::string::npos);
+
+    const auto filterOf = [&](const char* path) {
+        const auto id = (*database)->findByPath(path);
+        REQUIRE(id.has_value());
+        const auto bytes = (*database)->loadArtifact(*id);
+        REQUIRE(bytes.has_value());
+        const auto texture = devex::asset::decodeTexture(*bytes);
+        REQUIRE(texture.has_value());
+        return texture->filter;
+    };
+    CHECK(filterOf("res://assets/follows.png") == devex::asset::TextureFilter::Linear);
+
+    // Pixel art: the textures that follow the project take the nearest pixel; the other keeps blending.
+    devex::asset::Project nearest = (*database)->project();
+    nearest.rendering.nearestTextures = true;
+    REQUIRE((*database)->updateProject(nearest));
+    static_cast<void>(settle(**database));
+    CHECK(filterOf("res://assets/follows.png") == devex::asset::TextureFilter::Nearest);
+    CHECK(filterOf("res://assets/smooth.png") == devex::asset::TextureFilter::Linear);
+}
+
 TEST_CASE("The cache avoids importing unchanged files again", "[asset][database]")
 {
     TemporaryProject project;

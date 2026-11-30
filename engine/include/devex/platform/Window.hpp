@@ -56,6 +56,8 @@ struct DEVEX_API WindowConfig
     bool fullscreen = false;
     // Without a frame or a title bar, at its size.
     bool borderless = false;
+    // Over the other windows, even when another has the focus.
+    bool alwaysOnTop = false;
 };
 
 namespace detail {

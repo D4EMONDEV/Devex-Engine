@@ -35,6 +35,7 @@ constexpr std::array qualityChoices{
 };
 
 constexpr std::array filterChoices{
+    Choice{"project", "Project", "As Project Settings > Rendering > Textures says"},
     Choice{"linear", "Linear", "Blends the nearest pixels: smooth images"},
     Choice{"nearest", "Nearest", "Takes the nearest pixel: sharp pixel art"},
 };

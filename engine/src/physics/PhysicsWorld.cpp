@@ -961,8 +961,9 @@ struct PhysicsWorld::Implementation
         settings.mCollideKinematicVsNonDynamic = description.sensor;
         settings.mFriction = rigidBody.friction;
         settings.mRestitution = rigidBody.restitution;
-        settings.mLinearDamping = rigidBody.linearDamping;
-        settings.mAngularDamping = rigidBody.angularDamping;
+        // Its own damping, and that of every body the project gives.
+        settings.mLinearDamping = rigidBody.linearDamping + config.settings.linearDamp3d;
+        settings.mAngularDamping = rigidBody.angularDamping + config.settings.angularDamp3d;
         settings.mGravityFactor = rigidBody.gravityScale;
         settings.mMotionQuality = rigidBody.continuousCollision ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete;
         if (motion == JPH::EMotionType::Dynamic)
@@ -1670,6 +1671,11 @@ core::Result<std::unique_ptr<PhysicsWorld>> PhysicsWorld::create(PhysicsWorldCon
                                 implementation->broadPhaseLayers, implementation->objectVsBroadPhase,
                                 implementation->objectPairs);
     implementation->system.SetGravity(toJolt(implementation->config.settings.gravity));
+    // When bodies sleep, as the project says.
+    JPH::PhysicsSettings simulation = implementation->system.GetPhysicsSettings();
+    simulation.mPointVelocitySleepThreshold = implementation->config.settings.sleepThreshold3d;
+    simulation.mTimeBeforeSleep = implementation->config.settings.timeBeforeSleep;
+    implementation->system.SetPhysicsSettings(simulation);
     implementation->system.SetContactListener(&implementation->contactCollector);
     return std::unique_ptr<PhysicsWorld>(new PhysicsWorld(std::move(implementation)));
 }

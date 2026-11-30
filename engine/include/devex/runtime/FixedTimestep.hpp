@@ -17,6 +17,8 @@ public:
         std::chrono::nanoseconds maxFrameTime = std::chrono::milliseconds(250)) noexcept;
 
     [[nodiscard]] static FixedTimestep fromRate(std::uint32_t hertz) noexcept;
+    // The same, a frame catching up on that many steps at most, as Godot's max_physics_steps_per_frame.
+    [[nodiscard]] static FixedTimestep fromRate(std::uint32_t hertz, std::uint32_t maxSteps) noexcept;
 
     // Accumulates a frame and returns how many fixed steps to run. Frames longer than
     // maxFrameTime are clamped: a slow machine then slows the simulation down instead of

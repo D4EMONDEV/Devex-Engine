@@ -30,6 +30,16 @@ TEST_CASE("Long frames are clamped to avoid a spiral of death", "[runtime][times
     CHECK(timestep.advance(2s) == 25);
 }
 
+TEST_CASE("A frame catches up on the steps the project allows at most", "[runtime][timestep]")
+{
+    // 60 a second and 8 at most, as Godot's defaults: a frame of two seconds brings 8.
+    FixedTimestep timestep = FixedTimestep::fromRate(60, 8);
+    CHECK(timestep.advance(2s) == 8);
+    // A frame of the usual length still brings one.
+    FixedTimestep steady = FixedTimestep::fromRate(60, 8);
+    CHECK(steady.advance(16'666'667ns) == 1);
+}
+
 TEST_CASE("Negative frame times are ignored", "[runtime][timestep]")
 {
     FixedTimestep timestep(10ms);

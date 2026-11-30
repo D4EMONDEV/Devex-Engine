@@ -19,6 +19,14 @@ FixedTimestep FixedTimestep::fromRate(std::uint32_t hertz) noexcept
     return FixedTimestep(std::chrono::nanoseconds(std::chrono::seconds(1)) / std::max(hertz, 1u));
 }
 
+FixedTimestep FixedTimestep::fromRate(std::uint32_t hertz, std::uint32_t maxSteps) noexcept
+{
+    DEVEX_ASSERT_MSG(hertz > 0, "a fixed update rate must be positive");
+    const std::chrono::nanoseconds step = std::chrono::nanoseconds(std::chrono::seconds(1)) / std::max(hertz, 1u);
+    // A frame brings at most that many steps, with what was left of the last one.
+    return FixedTimestep(step, step * std::max(maxSteps, 1u));
+}
+
 std::uint32_t FixedTimestep::advance(std::chrono::nanoseconds frameTime) noexcept
 {
     m_accumulator += std::clamp(frameTime, std::chrono::nanoseconds::zero(), m_maxFrameTime);

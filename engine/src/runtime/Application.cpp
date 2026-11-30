@@ -352,6 +352,8 @@ private:
     void startExternalPlay(bool waitForDebugger);
     void updatePlayerControl();
     [[nodiscard]] bool gameplayPaused() const noexcept;
+    // Whether the game waits because its window has not the focus, as its project asks.
+    [[nodiscard]] bool unfocusedPause() const noexcept;
     // The time of the game in a frame, as fast as the game asked to run.
     [[nodiscard]] std::chrono::nanoseconds gameTime(std::chrono::nanoseconds frameTime) const noexcept;
     // Starts Play once a C# debugger attaches, and tells the editor about the debugger.
@@ -454,9 +456,13 @@ private:
     void updateExport();
     void startExport();
 
+    // Starts the fixed updates from a whole step, at the rate of the project when there is one.
+    void restartTimestep();
+
     Application& m_application;
     EngineServices m_services;
     std::uint32_t m_fixedUpdateRate;
+    std::uint32_t m_maxFixedSteps;
     bool m_watchAssets;
     platform::WindowId m_mainWindow;
     FixedTimestep m_timestep;
@@ -574,9 +580,11 @@ ApplicationRunner::ApplicationRunner(Application& application, const Application
     : m_application(application)
     , m_services(services)
     , m_fixedUpdateRate(config.fixedUpdateRate)
+    , m_maxFixedSteps(config.maxFixedStepsPerFrame)
     , m_watchAssets(config.watchAssets)
     , m_mainWindow(services.window.id())
-    , m_timestep(FixedTimestep::fromRate(config.fixedUpdateRate))
+    , m_timestep(config.maxFixedStepsPerFrame > 0 ? FixedTimestep::fromRate(config.fixedUpdateRate, config.maxFixedStepsPerFrame)
+                                                  : FixedTimestep::fromRate(config.fixedUpdateRate))
     , m_fixedDelta(m_timestep.step())
     , m_frameBudget(config.maxFrameRate == 0
                         ? std::chrono::nanoseconds::zero()
@@ -702,6 +710,20 @@ asset::AssetSource* ApplicationRunner::assetSource() const noexcept
         return m_services.database.get();
     }
     return m_services.package.get();
+}
+
+void ApplicationRunner::restartTimestep()
+{
+    if (const asset::AssetSource* const source = assetSource())
+    {
+        const asset::PhysicsSettings& physics = source->project().physics;
+        m_timestep = FixedTimestep::fromRate(std::max(physics.ticksPerSecond, 1u), std::max(physics.maxStepsPerFrame, 1u));
+    }
+    else
+    {
+        m_timestep = m_maxFixedSteps > 0 ? FixedTimestep::fromRate(m_fixedUpdateRate, m_maxFixedSteps) : FixedTimestep::fromRate(m_fixedUpdateRate);
+    }
+    m_fixedDelta = m_timestep.step();
 }
 
 core::Result<scene::Scene> ApplicationRunner::readScene(asset::AssetId sceneAsset)
@@ -1292,7 +1314,7 @@ void ApplicationRunner::updateFrameWorlds(std::chrono::nanoseconds frameTime, bo
                                          std::optional<std::chrono::nanoseconds> gameplayTime)
 {
     // Animated tiles play in the editor too, and hold while the game is paused.
-    if (!((m_playScene || m_editorClient) && gameplayPaused()))
+    if (!(((m_playScene || m_editorClient) && gameplayPaused()) || unfocusedPause()))
     {
         m_tileClock += std::chrono::duration<double>(gameTime(frameTime)).count();
     }
@@ -1473,6 +1495,11 @@ void ApplicationRunner::render(bool gameplay)
         if (gameplay)
         {
             m_application.onRender(world);
+        }
+        // Pixel art on whole pixels of the screen, in the game: the editor shows the scene through its own camera.
+        if (!isEditor() && source != nullptr && source->project().rendering.snap2dToPixels)
+        {
+            snapToPixels(world, static_cast<float>(m_services.window.pixelSize().height) * world.renderScale);
         }
     }
     // The panels draw their images over a game as in the editor; the editor adds its view.
@@ -1752,7 +1779,7 @@ void ApplicationRunner::startPlaying()
     m_application.m_stopRequested = false;
     m_playState = tools::PlayState::Playing;
     // The simulation starts from a whole step, without the time spent editing.
-    m_timestep = FixedTimestep::fromRate(m_fixedUpdateRate);
+    restartTimestep();
     createPhysics();
     createAudio();
     createAnimation();
@@ -1813,7 +1840,14 @@ std::chrono::nanoseconds ApplicationRunner::gameTime(std::chrono::nanoseconds fr
 
 bool ApplicationRunner::gameplayPaused() const noexcept
 {
-    return (isEditor() || m_editorClient != nullptr) && m_playState != tools::PlayState::Playing;
+    return ((isEditor() || m_editorClient != nullptr) && m_playState != tools::PlayState::Playing) || unfocusedPause();
+}
+
+bool ApplicationRunner::unfocusedPause() const noexcept
+{
+    // A game whose project says so waits while its window has not the focus; the editor goes on.
+    const asset::AssetSource* const source = assetSource();
+    return !isEditor() && source != nullptr && source->project().run.pauseWhenUnfocused && !m_services.window.hasKeyboardFocus();
 }
 
 void ApplicationRunner::updatePlayerControl()
@@ -1840,7 +1874,7 @@ void ApplicationRunner::updatePlayerControl()
         m_gameStarted = true;
         runSystems(SystemPhase::Start, core::Duration::zero());
         loadRequestedScene();
-        m_timestep = FixedTimestep::fromRate(m_fixedUpdateRate);
+        restartTimestep();
     }
     m_playState = !m_gameStarted || m_editorClient->paused() ? tools::PlayState::Paused
                                                              : tools::PlayState::Playing;
@@ -3365,7 +3399,7 @@ void ApplicationRunner::updateAnimation(std::chrono::nanoseconds frameTime)
 void ApplicationRunner::updateParticles(std::chrono::nanoseconds frameTime)
 {
     // The editor previews the emitters of the scene it edits; a paused game holds its own.
-    m_particles->setPaused((m_playScene || m_editorClient) && gameplayPaused());
+    m_particles->setPaused(((m_playScene || m_editorClient) && gameplayPaused()) || unfocusedPause());
     if (physics::PhysicsWorld* const physics = m_physics.get())
     {
         m_particles->setGravity(physics->settings().gravity);
@@ -4006,14 +4040,19 @@ struct Session
     bool fullscreen = false;
     bool exclusiveFullscreen = false;
     bool borderless = false;
+    bool alwaysOnTop = false;
     if (config.useProjectWindowSettings && launchSettings)
     {
         const asset::WindowSettings& settings = launchSettings->window;
         platform::setTouchEmulation(settings.emulateMouseFromTouch, settings.emulateTouchFromMouse);
         effective.title = launchSettings->name;
-        effective.width = settings.width;
-        effective.height = settings.height;
+        // The size the window opens at: that of the viewport, unless the project gives the window one of its own.
+        effective.width = settings.widthOverride > 0 ? settings.widthOverride : settings.width;
+        effective.height = settings.heightOverride > 0 ? settings.heightOverride : settings.height;
         effective.maxFrameRate = settings.maxFrameRate;
+        alwaysOnTop = settings.alwaysOnTop;
+        effective.fixedUpdateRate = std::max(launchSettings->physics.ticksPerSecond, 1u);
+        effective.maxFixedStepsPerFrame = std::max(launchSettings->physics.maxStepsPerFrame, 1u);
         fullscreen = settings.fullscreen;
         exclusiveFullscreen = settings.exclusiveFullscreen;
         borderless = settings.borderless;
@@ -4092,6 +4131,7 @@ struct Session
         .openGl = effective.enableRendering && api == render::RenderApi::OpenGl,
         .fullscreen = fullscreen,
         .borderless = borderless,
+        .alwaysOnTop = alwaysOnTop,
     });
     if (!createdWindow)
     {
@@ -4101,6 +4141,8 @@ struct Session
     }
     session.window.emplace(std::move(*createdWindow));
     platform::Window* const window = &*session.window;
+    // A game may let the screen saver and the sleep of a phone come; the editor keeps the screen on.
+    platform::keepScreenOn(!config.useProjectWindowSettings || !launchSettings || launchSettings->window.keepScreenOn);
     if (exclusiveFullscreen)
     {
         window->setMode(platform::WindowMode::Fullscreen);

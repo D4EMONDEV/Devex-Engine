@@ -109,6 +109,31 @@ void addRibbon(render::RenderWorld& world, const std::vector<RibbonPoint>& point
 
 } // namespace
 
+void snapToPixels(render::RenderWorld& world, float pixelsHigh)
+{
+    if (world.camera.projection != render::Projection::Orthographic || !(pixelsHigh > 0.0f))
+    {
+        return;
+    }
+    const float pixel = 2.0f * world.camera.orthographicSize / pixelsHigh;
+    const auto snap = [pixel](math::Mat4& transform) {
+        transform[3].x = std::round(transform[3].x / pixel) * pixel;
+        transform[3].y = std::round(transform[3].y / pixel) * pixel;
+    };
+    // The camera where it stands in the world, then what it sees.
+    math::Mat4 camera = math::inverse(world.camera.view);
+    snap(camera);
+    world.camera.view = math::inverse(camera);
+    for (render::RenderSprite& sprite : world.sprites)
+    {
+        snap(sprite.transform);
+    }
+    for (render::RenderTilemap& tilemap : world.tilemaps)
+    {
+        snap(tilemap.transform);
+    }
+}
+
 void extractSprites(scene::Scene& scene, AssetManager& assets, const asset::SortingSettings& sorting,
                     render::RenderWorld& world)
 {
