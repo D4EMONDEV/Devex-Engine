@@ -3971,6 +3971,8 @@ struct Session
             return EXIT_FAILURE;
         }
         package = std::move(*opened);
+        // The settings as this platform sees them: those the project gives another value here.
+        package->applySettingOverrides(asset::runningFeatures(platform::isMobile()));
         launchSettings = package->project();
         DEVEX_LOG_INFO("Game {}: {} assets", launchSettings->name, package->assetCount());
 

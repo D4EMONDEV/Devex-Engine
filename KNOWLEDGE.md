@@ -2218,6 +2218,13 @@ namespace devex::ui {
   (`ApplicationRunner::startExport`), la ligne de commande depuis un vrai moteur : `prepareAndroidExport` prend alors
   le moteur de l'éditeur (`findEngineBuilds(...).front()`) comme `managedEngine`, pour le .NET et les vues des
   composants C++. Tester l'export depuis la ligne de commande seule ne le couvre pas.
+- Réglages par chemin (registre comme Godot) : `asset::projectSettings()` dans `asset/ProjectSettings.cpp`, un
+  `SettingInfo` par réglage avec `read`/`write` sur les champs de `Project` ; un nouveau réglage s'ajoute là, sa page
+  vient seule (`knownPages` de `tools/SettingsWindows.cpp` place les pages, `layoutPages`, `buildSettingRows`,
+  `syncSettingRows`, `answerSettingRows`). `generic = true` l'écrit en `[setting]` ; `Project::customSettings` et
+  `settingOverrides` ; `PackageReader::applySettingOverrides(runningFeatures())` au lancement d'un jeu exporté. C# :
+  `ProjectSettings` (Devex.Managed), fonction native `projectSetting`. Project Settings écrit ce qu'il modifie par
+  `copyEdited` : un champ de `Project` que la fenêtre modifie doit y être.
 - `vcvars64.bat` crée puis efface un fichier dans son dossier courant : les compilations lancées par Devex partent du
   dossier de build ou de la racine du projet, jamais de `code/`, dont l'éditeur surveille la date pour recompiler.
 - Réflexions de l'écran (SSR) : `Camera::screenReflections` (0 par défaut, intensité), ses pas, ses

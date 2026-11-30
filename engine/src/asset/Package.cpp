@@ -425,4 +425,9 @@ std::size_t PackageReader::assetCount() const noexcept
     return m_records.size();
 }
 
+void PackageReader::applySettingOverrides(std::span<const std::string_view> features)
+{
+    asset::applySettingOverrides(m_project, features);
+}
+
 } // namespace devex::asset

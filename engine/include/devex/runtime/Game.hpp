@@ -84,7 +84,8 @@ class GameRegistry;
 // 69: the rendering of phones, in Project, gained the scale of the scene, and RenderWorld its renderScale.
 // 70: WindowConfig and RendererConfig gained OpenGL.
 // 71: ShaderData gained its GLSL for OpenGL.
-inline constexpr std::uint32_t gameApiVersion = 71;
+// 72: Project gained the settings it adds and their values by platform.
+inline constexpr std::uint32_t gameApiVersion = 72;
 
 enum class SystemPhase : std::uint8_t
 {

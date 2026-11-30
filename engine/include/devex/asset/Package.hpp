@@ -124,6 +124,8 @@ public:
     // The icon of the game, when it has one.
     [[nodiscard]] core::Result<std::optional<PackageIcon>> icon() const;
     [[nodiscard]] std::size_t assetCount() const noexcept;
+    // The settings of the game as the platform with those features sees them, which project() gives from then on.
+    void applySettingOverrides(std::span<const std::string_view> features);
 
 private:
     struct DEVEX_API Blob

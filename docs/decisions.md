@@ -6309,6 +6309,35 @@ outils, mais aussi le moteur Android construit à côté de l'éditeur, depuis l
 - Écarté : arm64 et l'émulateur seulement, un peu plus léger, mais le 32 bits serait resté à construire soi-même ; et
   rien dans les releases, avec un guide pour construire le moteur Android.
 
+## La personnalisation comme Godot — plan décidé le 2026-11-29
+
+L'utilisateur, en essayant la 0.13.1 : Devex n'est pas aussi personnalisable que Godot, dans Project Settings comme dans
+Editor Settings. Décidé avec lui :
+
+- **Un registre de réglages comme Godot** (`devex/asset/ProjectSettings.hpp`) : chaque réglage du moteur a un chemin
+  (`display/window/size/mode`), un genre, une valeur dans un nouveau projet, une bulle d'aide. Ses deux premières parties
+  nomment sa page (Display > Window), la troisième sa carte quand il en a quatre. Les pages de l'onglet General sont faites
+  à partir du registre : chaque ligne a un bouton qui la ramène à sa valeur par défaut, et un « + » qui lui donne une autre
+  valeur sur une plateforme (`pc`, `mobile`, `web`, `windows`, `linux`, `android`), comme les `.mobile` de Godot. Un jeu
+  exporté applique celles de sa plateforme en ouvrant son paquet.
+- **Les réglages du projet** : un chemin que le moteur ne connaît pas est un réglage du projet, ajouté par la barre en haut
+  de l'onglet General (chemin, genre, Add), comme Add de Godot. Le code les lit par leur chemin : `ProjectSettings.GetInt`
+  et les autres en C#, `asset::settingInteger` et les autres en C++ (avec `context.assets.source()->project()`).
+- **Dans le fichier** : les réglages qui avaient déjà leur section la gardent (`[window]`, `[physics]`…), pour ne pas
+  changer les projets existants ; les nouveaux réglages du moteur, ceux du projet et les valeurs par plateforme s'écrivent
+  en `[setting path=… value=…]` et `[setting_override path=… feature=… value=…]`, seulement quand ils diffèrent d'un
+  nouveau projet. Un réel entier s'écrirait comme un entier : il dit `kind="number"`.
+- **L'étirement comme Godot**, pour la 2D et le pixel art : taille de base, mode (désactivé, éléments 2D, image entière),
+  proportions et mise à l'échelle entière. Les Canvas d'interface gardent leur propre mode, dans cette taille de base.
+- **Des bus audio comme Godot** à la place des 8 groupes : nombre libre, volume, couper et solo, chaîne d'effets, bus de
+  sortie. Les groupes existants deviennent les premiers bus, et le code qui règle leur volume marche toujours.
+- **La traduction de l'éditeur en dernier**, une fois les pages stables.
+- Écarté : ajouter les réglages un par un dans les pages écrites à la main, sans retour à la valeur par défaut ni valeurs par
+  plateforme générales ; des effets sur les 8 groupes fixes ; l'étirement réduit à une case « pixel art ».
+
+En chemin, un bug trouvé : Project Settings n'enregistrait ni la description, ni la version, ni la méthode de rendu, ni
+les réglages mobiles, ni les langues. La copie que la fenêtre modifie est maintenant recopiée en entier (`copyEdited`).
+
 ## Le web et Android comme Godot les exporte — décidé le 2026-11-29
 
 Trouvé en essayant la 0.13.1 installée, et décidé avec l'utilisateur :

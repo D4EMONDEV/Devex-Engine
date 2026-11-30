@@ -227,6 +227,7 @@ target_sources(devex_asset
         src/asset/Package.cpp
         src/asset/Primitives.cpp
         src/asset/Project.cpp
+        src/asset/ProjectSettings.cpp
         src/asset/Addon.cpp
         src/asset/ShaderData.cpp
         src/asset/ShaderGraphData.cpp

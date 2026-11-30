@@ -1721,6 +1721,14 @@ Devex.ProfileScope: Void Dispose()
 Devex.Profiler: Boolean IsEnabled
 Devex.Profiler: Devex.ProfileScope Scope(System.String)
 Devex.Profiler: public static Boolean get_IsEnabled()
+Devex.ProjectSettings: Boolean GetBool(System.String, Boolean)
+Devex.ProjectSettings: Boolean Has(System.String)
+Devex.ProjectSettings: Devex.Vec2 GetVec2(System.String, Devex.Vec2)
+Devex.ProjectSettings: Devex.Vec3 GetVec3(System.String, Devex.Vec3)
+Devex.ProjectSettings: Devex.Vec4 GetVec4(System.String, Devex.Vec4)
+Devex.ProjectSettings: Int32 GetInt(System.String, Int32)
+Devex.ProjectSettings: Single GetFloat(System.String, Single)
+Devex.ProjectSettings: System.String GetString(System.String, System.String)
 Devex.Quat: Devex.Quat AngleAxis(Single, Devex.Vec3)
 Devex.Quat: Devex.Quat Identity
 Devex.Quat: Devex.Quat op_Multiply(Devex.Quat, Devex.Quat)
@@ -3247,6 +3255,7 @@ type Devex.PostProcessVolume
 type Devex.Prefabs
 type Devex.ProfileScope
 type Devex.Profiler
+type Devex.ProjectSettings
 type Devex.Quat
 type Devex.RayHit
 type Devex.RayHit2D

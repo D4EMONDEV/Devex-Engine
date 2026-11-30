@@ -67,12 +67,43 @@ constexpr std::array<ExportToolField, 4> exportToolFields{{
      "Not found: install emsdk, then run emsdk install 7.0.0 and emsdk activate 7.0.0. Only games with C++ need it.",
      "This folder is not an Emscripten SDK"},
 }};
-// The pages of the project, by the numbers their cards use; those of General are listed by projectTree.
-constexpr std::array<std::string_view, 12> projectPages{
-    "Config", "Window",    "Physics",      "Collision", "Sorting",
+// The pages of the project at fixed places, by the numbers their cards use: those of the General tab the window builds by
+// hand, and those of the other tabs, from 6 to 9. The pages the settings by path add come after them.
+constexpr std::array<std::string_view, 12> fixedProjectPages{
+    "Config", "Window",    "3D",           "Collision", "Sorting",
     "Audio",  "Input Map", "Localization", "Globals",   "Addons", "Run", "Renderer"};
+constexpr std::size_t physics3dPage = 2;
+constexpr std::size_t audioPage = 5;
 constexpr std::size_t runPage = 10;
 constexpr std::size_t rendererPage = 11;
+constexpr std::size_t noPage = static_cast<std::size_t>(-1);
+
+// Where the pages of the General tab stand, as Godot orders its categories: their path, category and name, and their
+// number when it is fixed. A page without one is made when a setting is on it.
+struct KnownPage
+{
+    std::string_view key;
+    std::string_view group;
+    std::string_view name;
+    std::size_t index = noPage;
+};
+constexpr std::array<KnownPage, 15> knownPages{{
+    {"application/config", "Application", "Config", 0},
+    {"application/run", "Application", "Run", runPage},
+    {"application/boot_splash", "Application", "Boot Splash"},
+    {"display/window", "Display", "Window", 1},
+    {"input_devices/pointing", "Input Devices", "Pointing"},
+    {"physics/common", "Physics", "Common"},
+    {"physics/2d", "Physics", "2D"},
+    {"physics/3d", "Physics", "3D", physics3dPage},
+    {"audio/general", "", "Audio", audioPage},
+    {"rendering/renderer", "Rendering", "Renderer", rendererPage},
+    {"rendering/textures", "Rendering", "Textures"},
+    {"rendering/2d", "Rendering", "2D"},
+    {"rendering/environment", "Rendering", "Environment"},
+    {"layer_names/collision", "Layer Names", "Collision", 3},
+    {"layer_names/sorting", "Layer Names", "Sorting", 4},
+}};
 
 // The toggles of Project Settings > Rendering > Android, in the order they show.
 struct AndroidRenderingField
@@ -95,21 +126,52 @@ constexpr std::array androidRenderingFields{
     AndroidRenderingField{"Light Shadows", &asset::PlatformRendering::lightShadows, "The shadows of the spot and point lights; the sun keeps its own"},
 };
 
-// A category of the list on the left and its pages; without a name, a page that stands alone.
-struct PageTree
+// The pages of the editor settings and their categories.
+[[nodiscard]] const std::vector<std::string>& editorPageNames()
 {
-    std::string_view group;
-    std::array<int, 2> pages{-1, -1};
-};
-constexpr std::array<PageTree, 6> projectTree{PageTree{"Application", {0, static_cast<int>(runPage)}}, PageTree{"Display", {1, -1}},
-                                              PageTree{"", {2, -1}}, PageTree{"", {5, -1}}, PageTree{"Rendering", {static_cast<int>(rendererPage), -1}}, PageTree{"Layer Names", {3, 4}}};
-constexpr std::array<PageTree, 6> editorTree{PageTree{"Interface", {0, 1}}, PageTree{"", {2, -1}}, PageTree{"", {3, -1}}, PageTree{"", {4, -1}},
-                                             PageTree{"", {5, -1}}, PageTree{"", {6, -1}}};
+    static const std::vector<std::string> names(editorPages.begin(), editorPages.end());
+    return names;
+}
+
+[[nodiscard]] const std::vector<PageTree>& editorPageTree()
+{
+    static const std::vector<PageTree> tree{{"Interface", {0, 1}}, {"", {2}}, {"", {3}}, {"", {4}}, {"", {5}}, {"", {6}}};
+    return tree;
+}
 
 // The pages of the first tab of the project settings, the others being tabs of their own.
 [[nodiscard]] constexpr bool isGeneralPage(std::size_t page) noexcept
 {
-    return page < 6 || page == runPage || page == rendererPage;
+    return page < 6 || page >= runPage;
+}
+
+// The parts of the path of a setting.
+[[nodiscard]] std::vector<std::string_view> pathParts(std::string_view path)
+{
+    std::vector<std::string_view> parts;
+    std::size_t start = 0;
+    while (start <= path.size())
+    {
+        std::size_t end = path.find('/', start);
+        end = end == std::string_view::npos ? path.size() : end;
+        parts.push_back(path.substr(start, end - start));
+        start = end + 1;
+    }
+    return parts;
+}
+
+// The page of a setting: its first two parts, or its first alone when it has two, as "game" for "game/difficulty".
+[[nodiscard]] std::string pageKeyOf(std::string_view path)
+{
+    const std::vector<std::string_view> parts = pathParts(path);
+    return parts.size() <= 2 ? std::string(parts.front()) : std::format("{}/{}", parts[0], parts[1]);
+}
+
+// The card of a setting on its page: the third part of a path of four, nothing for the others.
+[[nodiscard]] std::string cardOf(std::string_view path)
+{
+    const std::vector<std::string_view> parts = pathParts(path);
+    return parts.size() >= 4 ? asset::settingLabel(parts[2]) : std::string{};
 }
 
 [[nodiscard]] math::Vec4 linearOf(math::Vec3 srgb)
@@ -125,13 +187,32 @@ constexpr std::array<PageTree, 6> editorTree{PageTree{"Interface", {0, 1}}, Page
 }
 
 // Whether the settings the window edits differ between two states of the project.
+// What the window edits of a project, which it writes and compares. The export settings stay those of the Export window.
+void copyEdited(const asset::Project& from, asset::Project& to)
+{
+    to.name = from.name;
+    to.description = from.description;
+    to.version = from.version;
+    to.startupScene = from.startupScene;
+    to.renderingMethod = from.renderingMethod;
+    to.androidRendering = from.androidRendering;
+    to.physics = from.physics;
+    to.window = from.window;
+    to.audio = from.audio;
+    to.input = from.input;
+    to.sorting = from.sorting;
+    to.localization = from.localization;
+    to.globals = from.globals;
+    to.addons = from.addons;
+    to.customSettings = from.customSettings;
+    to.settingOverrides = from.settingOverrides;
+}
+
 [[nodiscard]] bool differs(const asset::Project& first, const asset::Project& second)
 {
-    return first.name != second.name || first.startupScene != second.startupScene ||
-           first.physics != second.physics || first.window != second.window ||
-           first.audio != second.audio || first.input != second.input ||
-           first.sorting != second.sorting || first.globals != second.globals ||
-           first.addons != second.addons;
+    asset::Project edited = second;
+    copyEdited(first, edited);
+    return edited != second;
 }
 
 } // namespace
@@ -308,11 +389,11 @@ void SettingsUi::setFont(float size) noexcept
     headerHeight = std::round(font * 2.25f);
 }
 
-void SettingsUi::buildFrame(EditorUiKit& kit, std::span<const std::string_view> names)
+void SettingsUi::buildFrame(EditorUiKit& kit, std::span<const std::string> names, std::span<const PageTree> tree, bool projectWindow)
 {
     built = true;
     builtFont = font;
-    projectTabs = names.size() == projectPages.size();
+    projectTabs = projectWindow;
     filterDirty = true;
     const float margin = std::round(font * 0.8f);
     const float listWidth = std::round(font * 14.0f);
@@ -373,38 +454,35 @@ void SettingsUi::buildFrame(EditorUiKit& kit, std::span<const std::string_view> 
     const float gutter = std::min(line, 28.0f);
     const auto pageRow = [&](std::size_t page, int group) {
         Page& made = pages[page];
-        made.name = std::string(names[page]);
+        made.name = names[page];
         made.group = group;
         made.button = button(kit, list, {}, names[page], "row", -1, line, scene::TextAlign::Left);
         scene().get<scene::UiLayout>(made.button.entity).padding.x = gutter + (group >= 0 ? font * 0.9f : 0.0f);
     };
     pages.resize(names.size());
     pageGroups.clear();
-    const auto listTree = [&](std::span<const PageTree> tree) {
-        for (const PageTree& entry : tree)
+    for (const PageTree& entry : tree)
+    {
+        const int group = entry.group.empty() ? -1 : static_cast<int>(pageGroups.size());
+        if (group >= 0)
         {
-            const int group = entry.group.empty() ? -1 : static_cast<int>(pageGroups.size());
-            if (group >= 0)
+            const Entity row = add(list, "Category", wide(line), "row");
+            scene().add<scene::UiImage>(row);
+            scene().add<scene::UiButton>(row);
+            scene().add<scene::UiFoldout>(row, scene::UiFoldout{.expanded = true, .arrowColor = linearColor(themeColors().textDim)});
+            text(row, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {gutter, 0.0f}, .offsetMax = {0.0f, 0.0f}}, entry.group, "text");
+            pageGroups.push_back({.row = row});
+        }
+        for (const std::size_t page : entry.pages)
+        {
+            if (page < names.size())
             {
-                const Entity row = add(list, "Category", wide(line), "row");
-                scene().add<scene::UiImage>(row);
-                scene().add<scene::UiButton>(row);
-                scene().add<scene::UiFoldout>(row, scene::UiFoldout{.expanded = true, .arrowColor = linearColor(themeColors().textDim)});
-                text(row, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {gutter, 0.0f}, .offsetMax = {0.0f, 0.0f}}, std::string(entry.group), "text");
-                pageGroups.push_back({.row = row});
-            }
-            for (const int page : entry.pages)
-            {
-                if (page >= 0)
-                {
-                    pageRow(static_cast<std::size_t>(page), group);
-                }
+                pageRow(page, group);
             }
         }
-    };
+    }
     if (projectTabs)
     {
-        listTree(projectTree);
         // The pages of the other tabs show in the list while a search goes through them.
         for (std::size_t page = 0; page < names.size(); ++page)
         {
@@ -413,10 +491,6 @@ void SettingsUi::buildFrame(EditorUiKit& kit, std::span<const std::string_view> 
                 pageRow(page, -1);
             }
         }
-    }
-    else
-    {
-        listTree(editorTree);
     }
     scene().get<UiRect>(list).offsetMax.y = pad + static_cast<float>(names.size() + pageGroups.size()) * (line + gap);
     heading = text(root,
@@ -662,7 +736,7 @@ struct EditorSettingsUi : SettingsUi
 
 void EditorSettingsUi::build(EditorUiKit& kit)
 {
-    buildFrame(kit, editorPages);
+    buildFrame(kit, editorPageNames(), editorPageTree(), false);
     const float width = kit.textWidth(EditorUiKit::regularFont(), "Reset to Defaults", font) + font * 3.6f;
     reset = button(kit, top, Icon::Refresh, "Reset to Defaults", "button", width, line);
     placeRight(scene(), reset.entity, 0.0f, width);
@@ -1353,75 +1427,735 @@ std::string ProjectSettingsUi::signatureOf() const
                 addon.license + "|" + addon.description + "|" + addon.error + "|";
     for (const auto& command : addonCommands)
         text += command.addon + "|" + command.name + "|";
+    // The settings the project adds, and the values settings take on platforms, each a row of its own.
+    for (const asset::CustomSetting& custom : project.customSettings)
+        text += std::format("setting:{}:{}|", custom.path, static_cast<int>(asset::kindOfValue(custom.value)));
+    for (const asset::SettingOverride& entry : project.settingOverrides)
+        text += std::format("override:{}:{}|", entry.path, entry.feature);
     return text;
+}
+
+// ---- The settings by path ----
+
+namespace {
+
+// The numbers of a value: those of a vector, or the number itself, the rest 0 and alpha 1.
+[[nodiscard]] math::Vec4 componentsOf(const serialization::TextValue& value)
+{
+    math::Vec4 made{0.0f, 0.0f, 0.0f, 1.0f};
+    if (const std::optional<double> alone = serialization::asNumber(value))
+    {
+        made.x = static_cast<float>(*alone);
+        return made;
+    }
+    for (const char* name : {"vec2", "vec3", "vec4"})
+    {
+        if (const serialization::TextCall* const call = serialization::asCall(value, name))
+        {
+            for (std::size_t index = 0; index < call->arguments.size() && index < 4; ++index)
+            {
+                made[static_cast<math::Vec4::length_type>(index)] =
+                    static_cast<float>(serialization::asNumber(call->arguments[index]).value_or(0.0));
+            }
+        }
+    }
+    return made;
+}
+
+[[nodiscard]] serialization::TextValue vectorValue(std::string_view name, std::span<const float> values)
+{
+    std::vector<serialization::TextValue> arguments;
+    for (const float value : values)
+    {
+        arguments.push_back(serialization::shortestNumber(value));
+    }
+    return serialization::makeCall(std::string(name), std::move(arguments));
+}
+
+// The texture of a value, as asset("uuid"); none for an empty text.
+[[nodiscard]] asset::AssetId textureOf(const serialization::TextValue& value)
+{
+    const serialization::TextCall* const call = serialization::asCall(value, "asset");
+    const std::string* const uuid = call != nullptr && call->arguments.size() == 1 ? serialization::asString(call->arguments.front()) : nullptr;
+    const std::optional<core::Uuid> parsed = uuid != nullptr ? core::Uuid::parse(*uuid) : std::nullopt;
+    return parsed ? asset::AssetId{*parsed} : asset::AssetId{};
+}
+
+[[nodiscard]] serialization::TextValue textureValue(asset::AssetId id)
+{
+    return id.isValid() ? serialization::makeCall("asset", {serialization::TextValue(id.uuid.toString())})
+                        : serialization::TextValue(std::string{});
+}
+
+// What a setting of the project of a kind holds when it is added.
+[[nodiscard]] serialization::TextValue newSettingValue(asset::SettingKind kind)
+{
+    switch (kind)
+    {
+    case asset::SettingKind::Bool:
+        return serialization::TextValue(false);
+    case asset::SettingKind::Integer:
+        return serialization::TextValue(std::int64_t{0});
+    case asset::SettingKind::Number:
+        return serialization::TextValue(0.0);
+    case asset::SettingKind::Vector2:
+        return vectorValue("vec2", std::array{0.0f, 0.0f});
+    case asset::SettingKind::Vector3:
+        return vectorValue("vec3", std::array{0.0f, 0.0f, 0.0f});
+    case asset::SettingKind::Color:
+        return vectorValue("vec4", std::array{1.0f, 1.0f, 1.0f, 1.0f});
+    default:
+        return serialization::TextValue(std::string{});
+    }
+}
+
+// The kinds a setting of the project can be added with, and what the dropdown calls them.
+constexpr std::array<std::pair<asset::SettingKind, std::string_view>, 7> addableKinds{{{asset::SettingKind::Bool, "Bool"},
+                                                                                     {asset::SettingKind::Integer, "Integer"},
+                                                                                     {asset::SettingKind::Number, "Number"},
+                                                                                     {asset::SettingKind::Text, "Text"},
+                                                                                     {asset::SettingKind::Vector2, "Vector2"},
+                                                                                     {asset::SettingKind::Vector3, "Vector3"},
+                                                                                     {asset::SettingKind::Color, "Color"}}};
+
+} // namespace
+
+std::string ProjectSettingsUi::layoutPages()
+{
+    pageNames.assign(fixedProjectPages.begin(), fixedProjectPages.end());
+    pageKeys.clear();
+    pageTree.clear();
+    std::vector<std::string> keys;
+    for (const asset::SettingInfo& setting : asset::projectSettings())
+    {
+        keys.push_back(pageKeyOf(setting.path));
+    }
+    for (const asset::CustomSetting& custom : project.customSettings)
+    {
+        keys.push_back(pageKeyOf(custom.path));
+    }
+    const auto groupOf = [&](const std::string& group) -> PageTree& {
+        if (!group.empty())
+        {
+            for (PageTree& entry : pageTree)
+            {
+                if (entry.group == group)
+                {
+                    return entry;
+                }
+            }
+        }
+        pageTree.push_back({.group = group});
+        return pageTree.back();
+    };
+    // The pages the engine knows, at their place: those at fixed places always, the others when a setting is on them.
+    for (const KnownPage& known : knownPages)
+    {
+        std::size_t index = known.index;
+        if (index == noPage)
+        {
+            if (std::ranges::find(keys, known.key) == keys.end())
+            {
+                continue;
+            }
+            index = pageNames.size();
+            pageNames.emplace_back(known.name);
+        }
+        pageKeys.emplace_back(std::string(known.key), index);
+        groupOf(std::string(known.group)).pages.push_back(index);
+    }
+    // Then those of the settings the project adds, under their categories.
+    for (const std::string& key : keys)
+    {
+        if (pageOf(key) != noPage)
+        {
+            continue;
+        }
+        const std::vector<std::string_view> parts = pathParts(key);
+        const std::size_t index = pageNames.size();
+        pageNames.push_back(asset::settingLabel(parts.back()));
+        pageKeys.emplace_back(key, index);
+        groupOf(parts.size() >= 2 ? asset::settingLabel(parts.front()) : std::string{}).pages.push_back(index);
+    }
+    std::string described;
+    for (const std::string& name : pageNames)
+    {
+        described += name + "|";
+    }
+    for (const PageTree& entry : pageTree)
+    {
+        described += entry.group + ":";
+        for (const std::size_t page : entry.pages)
+        {
+            described += std::format("{},", page);
+        }
+    }
+    return described;
+}
+
+std::size_t ProjectSettingsUi::pageOf(std::string_view key) const
+{
+    const auto found = std::ranges::find(pageKeys, key, &std::pair<std::string, std::size_t>::first);
+    return found != pageKeys.end() ? found->second : noPage;
+}
+
+ProjectSettingsUi::SettingEditor ProjectSettingsUi::settingEditor(EditorUiKit& kit, Entity parent, const asset::SettingInfo* info,
+                                                                  asset::SettingKind kind)
+{
+    SettingEditor made{.kind = kind};
+    switch (kind)
+    {
+    case asset::SettingKind::Bool:
+        made.parts.push_back(toggle(parent));
+        break;
+    case asset::SettingKind::Integer:
+    case asset::SettingKind::Number: {
+        const bool whole = kind == asset::SettingKind::Integer;
+        scene::UiNumberField settings{.dragSpeed = whole ? 0.5f : 0.01f, .decimals = whole ? 0 : 3};
+        if (info != nullptr)
+        {
+            if (info->minimum < info->maximum)
+            {
+                settings.minValue = static_cast<float>(info->minimum);
+                settings.maxValue = static_cast<float>(info->maximum);
+            }
+            if (info->step > 0.0)
+            {
+                settings.step = static_cast<float>(info->step);
+                settings.dragSpeed = std::max(static_cast<float>(info->step) * 0.5f, settings.dragSpeed * 0.1f);
+            }
+            settings.decimals = whole ? 0 : info->decimals;
+            if (!info->format.empty())
+            {
+                settings.format = std::string(info->format);
+            }
+        }
+        made.parts = numbers(parent, single, settings);
+        break;
+    }
+    case asset::SettingKind::Text:
+        made.parts.push_back(textField(parent));
+        break;
+    case asset::SettingKind::Choice:
+    case asset::SettingKind::Scene:
+        made.parts.push_back(choice(parent));
+        break;
+    case asset::SettingKind::Texture: {
+        made.parts.push_back(choice(parent));
+        const math::Vec4 accent = linearColor(themeColors().accent);
+        // Textures come from FileSystem too.
+        scene().add<scene::UiDropTarget>(made.parts.front(), scene::UiDropTarget{.accepts = {"asset:texture"},
+                                                                                 .highlightColor = math::Vec4{accent.x, accent.y, accent.z, 0.35f}});
+        break;
+    }
+    case asset::SettingKind::Vector2: {
+        static constexpr std::array<std::string_view, 2> letters{"x", "y"};
+        made.parts = numbers(parent, letters, {.dragSpeed = info != nullptr && info->step > 0.0 ? static_cast<float>(info->step) : 0.05f,
+                                               .decimals = info != nullptr ? info->decimals : 3});
+        break;
+    }
+    case asset::SettingKind::Vector3: {
+        static constexpr std::array<std::string_view, 3> letters{"x", "y", "z"};
+        made.parts = numbers(parent, letters, {.dragSpeed = info != nullptr && info->step > 0.0 ? static_cast<float>(info->step) : 0.05f,
+                                               .decimals = info != nullptr ? info->decimals : 3});
+        break;
+    }
+    case asset::SettingKind::Color:
+        made.parts.push_back(swatch(kit, parent, true));
+        break;
+    }
+    return made;
+}
+
+void ProjectSettingsUi::buildSettingRows(EditorUiKit& kit)
+{
+    settingRows.clear();
+    const float tool = closeButtonSize();
+    // The cards by page and name, by their places among the sections, which grow as cards are added.
+    std::vector<std::pair<std::string, std::size_t>> cards;
+    const auto cardOn = [&](std::size_t page, const std::string& name) {
+        const std::string key = std::format("{}|{}", page, name);
+        for (const auto& [known, index] : cards)
+        {
+            if (known == key)
+            {
+                return index;
+            }
+        }
+        static_cast<void>(pageCard(kit, page, name));
+        cards.emplace_back(key, sections.size() - 1);
+        return sections.size() - 1;
+    };
+    // Three buttons at the end of a row, from its right: removing it, giving it a value on a platform, bringing it back.
+    const auto rowButton = [&](Entity row, Icon glyph, int slot) {
+        return toolButton(kit, row, glyph, rightButton(tool, static_cast<float>(slot) * (tool + gap)));
+    };
+    const auto shorten = [&](Entity editor) { scene().get<UiRect>(editor).offsetMax.x = -3.0f * (tool + gap); };
+    const auto addRow = [&](const std::string& path, const asset::SettingInfo* info, asset::SettingKind kind) {
+        const std::size_t page = pageOf(pageKeyOf(path));
+        if (page == noPage)
+        {
+            return;
+        }
+        const std::size_t card = cardOn(page, cardOf(path));
+        const std::string label = asset::settingLabel(path);
+        SettingRow made{.path = path, .info = info};
+        const FormRow row = formRow(sections[card], label);
+        shorten(row.editor);
+        made.editor = settingEditor(kit, row.editor, info, kind);
+        made.remove = rowButton(row.row, Icon::Trash, 0);
+        made.addOverride = rowButton(row.row, Icon::Plus, 1);
+        made.revert = rowButton(row.row, Icon::Undo, 2);
+        tooltip(made.remove.entity, "Remove this setting of the project");
+        tooltip(made.addOverride.entity, "Give it another value on some platforms");
+        tooltip(made.revert.entity, "Bring it back to its value in a new project");
+        if (info != nullptr)
+        {
+            tooltip(row.row, std::format("{}\n{}{}", path, info->tooltip, info->restart ? " Changes apply the next time the game starts." : ""));
+        }
+        else
+        {
+            tooltip(row.row, std::format("{}\nA setting of the project, which its code reads by this path.", path));
+        }
+        // Its values on platforms, under it.
+        for (const asset::SettingOverride& entry : project.settingOverrides)
+        {
+            if (entry.path != path)
+            {
+                continue;
+            }
+            const FormRow sub = formRow(sections[card], std::format("On {}", asset::featureLabel(entry.feature)));
+            if (const Entity box = scene().parent(sub.label); box.isValid())
+            {
+                scene().get<UiRect>(box).offsetMin.x += font * 1.2f;
+            }
+            scene().get<UiRect>(sub.label).style = "dim";
+            shorten(sub.editor);
+            OverrideRow made_{.feature = entry.feature};
+            made_.editor = settingEditor(kit, sub.editor, info, kind);
+            made_.remove = rowButton(sub.row, Icon::Close, 0);
+            tooltip(made_.remove.entity, std::format("The same value on {} as elsewhere", asset::featureLabel(entry.feature)));
+            tooltip(sub.row, std::format("{}, on {}", path, asset::featureLabel(entry.feature)));
+            made.overrides.push_back(std::move(made_));
+        }
+        settingRows.push_back(std::move(made));
+    };
+    for (const asset::SettingInfo& setting : asset::projectSettings())
+    {
+        addRow(std::string(setting.path), &setting, setting.kind);
+    }
+    for (const asset::CustomSetting& custom : project.customSettings)
+    {
+        addRow(custom.path, nullptr, asset::kindOfValue(custom.value));
+    }
+    overrideMenu = pageMenu("Platform menu", font * 12.0f);
+    overrideItems.clear();
+    for (const std::string_view feature : asset::settingFeatures())
+    {
+        overrideItems.emplace_back(feature, menuItem(kit, overrideMenu, Icon::Monitor, std::format("On {}", asset::featureLabel(feature))));
+    }
+    fitMenu(overrideMenu, font * 12.0f);
+}
+
+void ProjectSettingsUi::buildNewSetting(EditorUiKit& kit)
+{
+    // Beside the filter, on the General tab: a path, a kind, and the button that adds the setting, as Godot's Add.
+    const float kindWidth = std::round(font * 7.0f);
+    const float addWidth = std::round(font * 6.0f);
+    const float pathWidth = std::round(font * 16.0f);
+    const float barWidth = pathWidth + kindWidth + addWidth + gap * 2.0f;
+    scene().get<UiRect>(filter).offsetMax.x = -barWidth - gap * 2.0f;
+    newSettingBar = add(top, "New Setting", UiRect{.anchorMin = {1.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {-barWidth, 0.0f}, .offsetMax = {0.0f, 0.0f}});
+    scene().add<scene::UiLayout>(newSettingBar, scene::UiLayout{.kind = scene::UiLayoutKind::Row, .spacing = gap, .align = scene::TextAlign::Left});
+    newSettingPath = field(newSettingBar, fixed({pathWidth, line}), "", "game/my_setting");
+    tooltip(newSettingPath, "The path of a setting the project adds, of two parts or more, which its code reads by it: game/difficulty");
+    newSettingKind = choice(add(newSettingBar, "Kind", fixed({kindWidth, line})));
+    std::vector<std::string> kinds;
+    for (const auto& [kind, name] : addableKinds)
+    {
+        kinds.emplace_back(name);
+    }
+    setChoice(newSettingKind, std::move(kinds), 0);
+    addSetting = button(kit, newSettingBar, Icon::Plus, "Add", "button", addWidth, line);
+    newSettingStatus = text(top, UiRect{.anchorMin = {1.0f, 1.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {-barWidth, 0.0f},
+                                        .offsetMax = {0.0f, font * 1.4f}},
+                            "", "warning", false, scene::TextAlign::Left, std::round(font * 0.85f));
+}
+
+void ProjectSettingsUi::syncSettingRows(ToolsState& state)
+{
+    // What the dropdowns of textures and scenes list.
+    std::vector<std::string> textureNames{"(none)"};
+    textureChoices = {asset::AssetId{}};
+    for (const asset::AssetInfo& info : state.database->assets(asset::AssetType::Texture))
+    {
+        textureNames.push_back(info.name);
+        textureChoices.push_back(info.id);
+    }
+    std::vector<std::string> sceneNames{"(the first scene)"};
+    sceneChoices = {std::string{}};
+    for (const asset::AssetInfo& info : state.database->assets(asset::AssetType::Scene))
+    {
+        if (const std::optional<asset::SourceFile> source = state.database->sourceOf(info.id))
+        {
+            sceneNames.push_back(source->path);
+            sceneChoices.push_back(source->path);
+        }
+    }
+    const auto show = [&](const SettingEditor& editor, const asset::SettingInfo* info, const serialization::TextValue& value) {
+        if (editor.parts.empty())
+        {
+            return;
+        }
+        const Entity first = editor.parts.front();
+        switch (editor.kind)
+        {
+        case asset::SettingKind::Bool:
+            setToggle(first, serialization::asBool(value).value_or(false));
+            break;
+        case asset::SettingKind::Integer:
+        case asset::SettingKind::Number: {
+            const float number = static_cast<float>(serialization::asNumber(value).value_or(0.0));
+            setNumber(first, number);
+            if (info != nullptr && !info->zeroText.empty())
+            {
+                scene().get<scene::UiNumberField>(first).format = number == 0.0f ? std::string(info->zeroText) : std::string(info->format);
+            }
+            break;
+        }
+        case asset::SettingKind::Text: {
+            const std::string* const text = serialization::asString(value);
+            setText(first, text != nullptr ? *text : std::string{});
+            break;
+        }
+        case asset::SettingKind::Choice: {
+            std::vector<std::string> labels;
+            std::int32_t index = -1;
+            if (info != nullptr)
+            {
+                const std::string* const word = serialization::asString(value);
+                for (std::size_t choice = 0; choice < info->choices.size(); ++choice)
+                {
+                    labels.emplace_back(choice < info->choiceLabels.size() ? info->choiceLabels[choice] : info->choices[choice]);
+                    if (word != nullptr && *word == info->choices[choice])
+                    {
+                        index = static_cast<std::int32_t>(choice);
+                    }
+                }
+            }
+            setChoice(first, std::move(labels), index);
+            break;
+        }
+        case asset::SettingKind::Texture: {
+            const asset::AssetId id = textureOf(value);
+            const auto found = std::ranges::find(textureChoices, id);
+            setChoice(first, textureNames, found != textureChoices.end() ? static_cast<std::int32_t>(found - textureChoices.begin()) : -1);
+            scene().get<scene::UiDropdown>(first).placeholder = assetLabel(state, id);
+            break;
+        }
+        case asset::SettingKind::Scene: {
+            const std::string* const path = serialization::asString(value);
+            const auto found = std::ranges::find(sceneChoices, path != nullptr ? *path : std::string{});
+            setChoice(first, sceneNames, found != sceneChoices.end() ? static_cast<std::int32_t>(found - sceneChoices.begin()) : -1);
+            scene().get<scene::UiDropdown>(first).placeholder = std::format("{} (missing)", path != nullptr ? *path : std::string{});
+            break;
+        }
+        case asset::SettingKind::Vector2:
+        case asset::SettingKind::Vector3: {
+            const math::Vec4 numbers = componentsOf(value);
+            for (std::size_t index = 0; index < editor.parts.size(); ++index)
+            {
+                setNumber(editor.parts[index], numbers[static_cast<math::Vec4::length_type>(index)]);
+            }
+            break;
+        }
+        case asset::SettingKind::Color: {
+            const math::Vec4 color = componentsOf(value);
+            math::Vec4 linear = linearOf(math::Vec3{color.x, color.y, color.z});
+            linear.w = color.w;
+            setSwatch(first, linear, true);
+            break;
+        }
+        }
+    };
+    for (const SettingRow& row : settingRows)
+    {
+        if (const std::optional<serialization::TextValue> value = asset::projectSettingValue(project, row.path))
+        {
+            show(row.editor, row.info, *value);
+        }
+        scene().get<UiRect>(row.revert.entity).visible = row.info != nullptr && row.info->revertable && !asset::isDefaultSetting(project, *row.info);
+        scene().get<UiRect>(row.remove.entity).visible = row.info == nullptr;
+        scene().get<UiRect>(row.addOverride.entity).visible = row.info == nullptr || row.info->overridable;
+        for (const OverrideRow& entry : row.overrides)
+        {
+            const auto found = std::ranges::find_if(project.settingOverrides, [&](const asset::SettingOverride& kept) {
+                return kept.path == row.path && kept.feature == entry.feature;
+            });
+            if (found != project.settingOverrides.end())
+            {
+                show(entry.editor, row.info, found->value);
+            }
+        }
+    }
+    // The colour the picker edits, as it is now.
+    if (editedColor && colorPopupOpen())
+    {
+        if (const std::optional<serialization::TextValue> value = editedColorValue())
+        {
+            const math::Vec4 color = componentsOf(*value);
+            math::Vec4 linear = linearOf(math::Vec3{color.x, color.y, color.z});
+            linear.w = color.w;
+            syncColorPopup(linear, true);
+        }
+    }
+    // Adding a setting is for the General tab.
+    const bool searching = scene().get<scene::UiText>(filter).text.find_first_not_of(" \t") != std::string::npos;
+    scene().get<UiRect>(newSettingBar).visible = isGeneralPage(selected) || searching;
+}
+
+std::optional<serialization::TextValue> ProjectSettingsUi::editedColorValue() const
+{
+    if (!editedColor || editedColor->first >= settingRows.size())
+    {
+        return std::nullopt;
+    }
+    const SettingRow& row = settingRows[editedColor->first];
+    if (editedColor->second < 0)
+    {
+        return asset::projectSettingValue(project, row.path);
+    }
+    const std::size_t index = static_cast<std::size_t>(editedColor->second);
+    if (index >= row.overrides.size())
+    {
+        return std::nullopt;
+    }
+    const auto found = std::ranges::find_if(project.settingOverrides, [&](const asset::SettingOverride& kept) {
+        return kept.path == row.path && kept.feature == row.overrides[index].feature;
+    });
+    return found != project.settingOverrides.end() ? std::optional(found->value) : std::nullopt;
+}
+
+void ProjectSettingsUi::answerSettingRows(ToolsState& state)
+{
+    static_cast<void>(state);
+    ui::UiWorld& world = panel.world();
+    // What an editor was changed to, as a value of its kind.
+    const auto read = [&](const SettingEditor& editor, const asset::SettingInfo* info, std::size_t row,
+                          int overrideIndex) -> std::optional<serialization::TextValue> {
+        if (editor.parts.empty())
+        {
+            return std::nullopt;
+        }
+        const Entity first = editor.parts.front();
+        const auto chosenIndex = [&]() -> std::optional<std::size_t> {
+            if (!world.wasChanged(first))
+            {
+                return std::nullopt;
+            }
+            const std::int32_t index = scene().get<scene::UiDropdown>(first).selected;
+            return index >= 0 ? std::optional(static_cast<std::size_t>(index)) : std::nullopt;
+        };
+        switch (editor.kind)
+        {
+        case asset::SettingKind::Bool:
+            return world.wasChanged(first) ? std::optional(serialization::TextValue(scene().get<scene::UiToggle>(first).value)) : std::nullopt;
+        case asset::SettingKind::Integer:
+            return world.wasChanged(first)
+                       ? std::optional(serialization::TextValue(static_cast<std::int64_t>(std::lround(scene().get<scene::UiNumberField>(first).value))))
+                       : std::nullopt;
+        case asset::SettingKind::Number:
+            return world.wasChanged(first) ? std::optional(serialization::shortestNumber(scene().get<scene::UiNumberField>(first).value))
+                                           : std::nullopt;
+        case asset::SettingKind::Text:
+            return endedField.isValid() && endedField == first ? std::optional(serialization::TextValue(scene().get<scene::UiText>(first).text))
+                                                               : std::nullopt;
+        case asset::SettingKind::Choice:
+            if (const std::optional<std::size_t> index = chosenIndex(); index && info != nullptr && *index < info->choices.size())
+            {
+                return serialization::TextValue(std::string(info->choices[*index]));
+            }
+            return std::nullopt;
+        case asset::SettingKind::Texture:
+            if (const std::optional<std::size_t> index = chosenIndex(); index && *index < textureChoices.size())
+            {
+                return textureValue(textureChoices[*index]);
+            }
+            if (world.wasDropped(first) && world.dropped() != nullptr)
+            {
+                if (const std::optional<core::Uuid> uuid = core::Uuid::parse(world.dropped()->data))
+                {
+                    return textureValue(asset::AssetId{*uuid});
+                }
+            }
+            return std::nullopt;
+        case asset::SettingKind::Scene:
+            if (const std::optional<std::size_t> index = chosenIndex(); index && *index < sceneChoices.size())
+            {
+                return serialization::TextValue(sceneChoices[*index]);
+            }
+            return std::nullopt;
+        case asset::SettingKind::Vector2:
+        case asset::SettingKind::Vector3: {
+            bool changed = false;
+            std::vector<float> values;
+            for (const Entity part : editor.parts)
+            {
+                changed = changed || world.wasChanged(part);
+                values.push_back(scene().get<scene::UiNumberField>(part).value);
+            }
+            return changed ? std::optional(vectorValue(editor.kind == asset::SettingKind::Vector2 ? "vec2" : "vec3", values)) : std::nullopt;
+        }
+        case asset::SettingKind::Color:
+            if (world.wasClicked(first))
+            {
+                editedColor = std::pair(row, overrideIndex);
+                openColorPopup(first);
+            }
+            return std::nullopt;
+        }
+        return std::nullopt;
+    };
+
+    std::optional<std::size_t> removed;
+    for (std::size_t index = 0; index < settingRows.size(); ++index)
+    {
+        SettingRow& row = settingRows[index];
+        if (const std::optional<serialization::TextValue> value = read(row.editor, row.info, index, -1))
+        {
+            static_cast<void>(asset::setProjectSetting(project, row.path, *value));
+        }
+        if (world.wasClicked(row.revert.entity) && row.info != nullptr)
+        {
+            asset::resetProjectSetting(project, *row.info);
+        }
+        if (world.wasClicked(row.remove.entity) && row.info == nullptr)
+        {
+            removed = index;
+        }
+        if (world.wasClicked(row.addOverride.entity))
+        {
+            overrideFor = index;
+            const ui::LaidOutRect* const placed =
+                world.canvases().empty() ? nullptr : world.canvases().front().layout.find(row.addOverride.entity);
+            world.openPopup(scene(), overrideMenu, placed != nullptr ? std::optional(math::Vec2{placed->min.x, placed->max.y}) : std::nullopt);
+        }
+        for (std::size_t sub = 0; sub < row.overrides.size(); ++sub)
+        {
+            const OverrideRow& entry = row.overrides[sub];
+            const auto found = std::ranges::find_if(project.settingOverrides, [&](const asset::SettingOverride& kept) {
+                return kept.path == row.path && kept.feature == entry.feature;
+            });
+            if (found == project.settingOverrides.end())
+            {
+                continue;
+            }
+            if (const std::optional<serialization::TextValue> value = read(entry.editor, row.info, index, static_cast<int>(sub)))
+            {
+                found->value = *value;
+            }
+            if (world.wasClicked(entry.remove.entity))
+            {
+                project.settingOverrides.erase(found);
+            }
+        }
+    }
+    // The colour the picker changed.
+    if (editedColor)
+    {
+        if (const std::optional<serialization::TextValue> current = editedColorValue())
+        {
+            const math::Vec4 color = componentsOf(*current);
+            math::Vec4 linear = linearOf(math::Vec3{color.x, color.y, color.z});
+            linear.w = color.w;
+            if (const std::optional<math::Vec4> chosen = answerColorPopup(linear))
+            {
+                const math::Vec3 srgb = srgbOf(*chosen);
+                const serialization::TextValue value = vectorValue("vec4", std::array{srgb.x, srgb.y, srgb.z, chosen->w});
+                const SettingRow& row = settingRows[editedColor->first];
+                if (editedColor->second < 0)
+                {
+                    static_cast<void>(asset::setProjectSetting(project, row.path, value));
+                }
+                else if (static_cast<std::size_t>(editedColor->second) < row.overrides.size())
+                {
+                    const std::string& feature = row.overrides[static_cast<std::size_t>(editedColor->second)].feature;
+                    for (asset::SettingOverride& kept : project.settingOverrides)
+                    {
+                        if (kept.path == row.path && kept.feature == feature)
+                        {
+                            kept.value = value;
+                        }
+                    }
+                }
+            }
+        }
+        if (!colorPopupOpen())
+        {
+            editedColor.reset();
+        }
+    }
+    // A value on a platform, from the value it has elsewhere.
+    for (const auto& [feature, item] : overrideItems)
+    {
+        if (world.wasClicked(item.entity) && overrideFor < settingRows.size())
+        {
+            const SettingRow& row = settingRows[overrideFor];
+            const bool known = std::ranges::any_of(project.settingOverrides, [&](const asset::SettingOverride& kept) {
+                return kept.path == row.path && kept.feature == feature;
+            });
+            if (!known)
+            {
+                if (const std::optional<serialization::TextValue> value = asset::projectSettingValue(project, row.path))
+                {
+                    project.settingOverrides.push_back({.path = row.path, .feature = std::string(feature), .value = *value});
+                }
+            }
+            world.closePopup(scene(), overrideMenu);
+        }
+    }
+    if (removed)
+    {
+        const std::string path = settingRows[*removed].path;
+        std::erase_if(project.customSettings, [&](const asset::CustomSetting& custom) { return custom.path == path; });
+        std::erase_if(project.settingOverrides, [&](const asset::SettingOverride& entry) { return entry.path == path; });
+    }
+
+    // A setting the project adds.
+    const bool entered = endedField.isValid() && endedField == newSettingPath && world.wasSubmitted(newSettingPath);
+    if (world.wasClicked(addSetting.entity) || entered)
+    {
+        const std::string path = scene().get<scene::UiText>(newSettingPath).text;
+        const std::int32_t kindIndex = scene().get<scene::UiDropdown>(newSettingKind).selected;
+        std::string problem;
+        if (!asset::validSettingPath(path))
+        {
+            problem = "Two parts or more, of letters, digits and underscores: game/difficulty";
+        }
+        else if (asset::projectSettingValue(project, path))
+        {
+            problem = "A setting has this path already";
+        }
+        else
+        {
+            const asset::SettingKind kind = addableKinds[static_cast<std::size_t>(std::clamp(kindIndex, 0, static_cast<std::int32_t>(addableKinds.size()) - 1))].first;
+            project.customSettings.push_back({.path = path, .value = newSettingValue(kind)});
+            scene().get<scene::UiText>(newSettingPath).text.clear();
+            // Its page, once the frame shows it.
+            pendingPage = pageKeyOf(path);
+        }
+        scene().get<scene::UiText>(newSettingStatus).text = problem;
+    }
 }
 
 void ProjectSettingsUi::buildCards(ToolsState& state, EditorUiKit& kit)
 {
     static_cast<void>(state);
     const ThemeColors& colors = themeColors();
-    const math::Vec4 accent = linearColor(colors.accent);
     const float tool = closeButtonSize();
 
-    // Application.
-    Section& application = pageCard(kit, 0, "");
-    name = textField(formRow(application, "Name").editor, "Name of the game");
-    const FormRow descriptionRow = formRow(application, "Description");
-    description = textField(descriptionRow.editor, "What the game is");
-    tooltip(descriptionRow.row, "What a Linux desktop says of the game in its list of applications");
-    version = textField(formRow(application, "Version").editor, "1.0");
-    const FormRow iconRow = formRow(application, "Icon");
-    icon = choice(iconRow.editor);
-    scene().add<scene::UiDropTarget>(icon, scene::UiDropTarget{.accepts = {"asset:texture"}, .highlightColor = math::Vec4{accent.x, accent.y, accent.z, 0.35f}});
-    tooltip(iconRow.row, "An image of the project, square and 256 pixels or more: the icon of the window and of the exported game");
-    const FormRow desktopRow = formRow(application, "Linux Desktop Entry");
-    desktopEntry = toggle(desktopRow.editor);
-    tooltip(desktopRow.row, "On Linux, the exported game lists itself among the applications when it starts: the dock "
-                            "shows its name and icon. The export also gives the entry to install by hand.");
-    const FormRow backRow = formRow(application, "Android Quit On Back");
-    quitOnBack = toggle(backRow.editor);
-    tooltip(backRow.row, "On Android, the Back button quits the game, unless an input action uses the Back key");
-    const FormRow mouseRow = formRow(application, "Emulate Mouse From Touch");
-    mouseFromTouch = toggle(mouseRow.editor);
-    tooltip(mouseRow.row, "The first finger on a touch screen is also the left button of the mouse, for games and interfaces "
-                          "made for the mouse");
-    const FormRow touchRow = formRow(application, "Emulate Touch From Mouse");
-    touchFromMouse = toggle(touchRow.editor);
-    tooltip(touchRow.row, "The mouse is also a finger, to try a game made for touch, and its on-screen controls, on the desktop");
-    Section& run = pageCard(kit, runPage, "");
-    const FormRow startupRow = formRow(run, "Startup Scene");
-    startup = choice(startupRow.editor);
-    tooltip(startupRow.row, "The scene the game opens with: without one, the first scene of the project");
-
-    // Window.
-    Section& window = pageCard(kit, 1, "Size");
-    const FormRow sizeRow = formRow(window, "Size");
-    const std::array<std::string_view, 2> sides{"w", "h"};
-    size = numbers(sizeRow.editor, sides, {.minValue = 64.0f, .maxValue = 16384.0f, .step = 1.0f, .dragSpeed = 1.0f, .decimals = 0});
-    tooltip(sizeRow.row, "The size of the window, in points: the system scales it on high-density displays");
-    const FormRow modeRow = formRow(window, "Mode");
-    windowMode = choice(modeRow.editor);
-    tooltip(modeRow.row, "Borderless Fullscreen covers the display and shares it with other windows. Exclusive Fullscreen has it to itself, and going back to the desktop takes a moment.");
-    const FormRow resizableRow = formRow(window, "Resizable");
-    resizable = toggle(resizableRow.editor);
-    tooltip(resizableRow.row, "Whether the player can change the size of the window with its edges");
-    const FormRow borderlessRow = formRow(window, "Borderless");
-    borderless = toggle(borderlessRow.editor);
-    tooltip(borderlessRow.row, "A window without a frame or a title bar, at its size");
-    Section& sync = pageCard(kit, 1, "V-Sync");
-    const FormRow vsyncRow = formRow(sync, "V-Sync Mode");
-    vsyncMode = choice(vsyncRow.editor);
-    tooltip(vsyncRow.row, "Enabled waits for the display: no tearing, lower power. Adaptive does too, unless the game is late, then it tears rather than waits. "
-                          "Mailbox does not wait and never tears, showing the latest frame. Disabled waits for nothing.");
-    const FormRow rateRow = formRow(sync, "Frame Rate Limit");
-    frameRate = numbers(rateRow.editor, single, {.minValue = 0.0f, .maxValue = 1000.0f, .step = 1.0f, .dragSpeed = 0.5f, .decimals = 0}).front();
-    tooltip(rateRow.row, "The most frames a second the game draws; 0 leaves it unlimited");
-    note(&sync, "Changes apply the next time the game starts.");
-    Section& rendering = pageCard(kit, rendererPage, "");
-    const FormRow methodRow = formRow(rendering, "Rendering Method");
-    renderingMethod = choice(methodRow.editor);
-    tooltip(methodRow.row, "Forward+ has every effect. Compatibility leaves out what does not run everywhere, for the same picture on every system.");
-    note(&rendering, "Compatibility turns off ambient occlusion, screen reflections and volumetric fog, here as in the game. The web needs it.", "dim", 2.0f);
+    // The settings by path, of the engine and of the project, on their pages, before the cards made by hand.
+    buildSettingRows(kit);
     Section& android = pageCard(kit, rendererPage, "Mobile");
     static_assert(androidRenderingFields.size() == std::tuple_size_v<decltype(androidRendering)>);
     for (std::size_t i = 0; i < androidRenderingFields.size(); ++i)
@@ -1443,12 +2177,6 @@ void ProjectSettingsUi::buildCards(ToolsState& state, EditorUiKit& kit)
          "Render Scale of its screen; a browser draws the pixels of the page rather than all those of the screen. The editor and "
          "computers keep everything.",
          "dim", 2.0f);
-
-    // Physics.
-    Section& physics = pageCard(kit, 2, "");
-    const std::array<std::string_view, 3> axes{"x", "y", "z"};
-    gravity = numbers(formRow(physics, "Gravity").editor, axes, {.dragSpeed = 0.05f, .decimals = 2});
-    note(&physics, "Changes apply the next time the game starts.");
 
     // Collision layers: their names, then which of the named ones touch, as a triangle.
     Section& names = pageCard(kit, 3, "Layer Names");
@@ -1545,11 +2273,7 @@ void ProjectSettingsUi::buildCards(ToolsState& state, EditorUiKit& kit)
     note(&sorting, "Sprites name their layer: a sprite whose layer is renamed or removed draws in Default until it names a layer again.", "dim", 2.0f);
 
     // Audio.
-    Section& master = pageCard(kit, 5, "Master");
-    const FormRow masterRow = formRow(master, "Master Volume");
-    masterVolume = numbers(masterRow.editor, single, {.minValue = 0.0f, .maxValue = 1.0f, .dragSpeed = 0.005f, .decimals = 2}).front();
-    tooltip(masterRow.row, "The volume of every sound of the game");
-    Section& groups = pageCard(kit, 5, "Groups");
+    Section& groups = pageCard(kit, audioPage, "Groups");
     note(&groups, "AudioSource components and one-shot sounds play in a group, whose volume code can change.", "dim", 2.0f);
     const float volumeWidth = std::round(font * 6.0f);
     for (std::size_t index = 0; index < asset::audioGroupCount; ++index)
@@ -1585,58 +2309,12 @@ void ProjectSettingsUi::buildCards(ToolsState& state, EditorUiKit& kit)
 void ProjectSettingsUi::sync(ToolsState& state, EditorUiKit& kit)
 {
     static_cast<void>(kit);
-    // Application.
-    setText(name, project.name);
-    std::vector<std::string> scenes{"(the first scene)"};
-    startupScenes = {std::string{}};
-    for (const asset::AssetInfo& info : state.database->assets(asset::AssetType::Scene))
-    {
-        if (const std::optional<asset::SourceFile> source = state.database->sourceOf(info.id))
-        {
-            scenes.push_back(source->path);
-            startupScenes.push_back(source->path);
-        }
-    }
-    const auto chosenScene = std::ranges::find(startupScenes, project.startupScene);
-    setChoice(startup, std::move(scenes),
-              chosenScene != startupScenes.end() ? static_cast<std::int32_t>(chosenScene - startupScenes.begin()) : -1);
-    scene().get<scene::UiDropdown>(startup).placeholder = std::format("{} (missing)", project.startupScene);
-    std::vector<std::string> textures{"(none)"};
-    icons = {asset::AssetId{}};
-    for (const asset::AssetInfo& info : state.database->assets(asset::AssetType::Texture))
-    {
-        textures.push_back(info.name);
-        icons.push_back(info.id);
-    }
-    const auto chosenIcon = std::ranges::find(icons, project.window.icon);
-    setChoice(icon, std::move(textures), chosenIcon != icons.end() ? static_cast<std::int32_t>(chosenIcon - icons.begin()) : -1);
-    scene().get<scene::UiDropdown>(icon).placeholder = assetLabel(state, project.window.icon);
-    setToggle(desktopEntry, project.window.desktopEntry);
-    setToggle(quitOnBack, project.window.quitOnBack);
-    setToggle(mouseFromTouch, project.window.emulateMouseFromTouch);
-    setToggle(touchFromMouse, project.window.emulateTouchFromMouse);
-
-    // Window and physics.
-    setNumber(size[0], static_cast<float>(project.window.width));
-    setNumber(size[1], static_cast<float>(project.window.height));
-    setChoice(windowMode, {"Windowed", "Borderless Fullscreen", "Exclusive Fullscreen"},
-              !project.window.fullscreen ? 0 : project.window.exclusiveFullscreen ? 2 : 1);
-    setToggle(resizable, project.window.resizable);
-    setToggle(borderless, project.window.borderless);
-    setChoice(vsyncMode, {"Disabled", "Enabled", "Adaptive", "Mailbox"}, static_cast<std::int32_t>(project.window.vsyncMode));
-    setChoice(renderingMethod, {"Forward+", "Compatibility"}, project.renderingMethod == asset::RenderingMethod::Compatibility ? 1 : 0);
+    syncSettingRows(state);
     for (std::size_t i = 0; i < androidRenderingFields.size(); ++i)
     {
         setToggle(androidRendering[i], project.androidRendering.*androidRenderingFields[i].member);
     }
     setNumber(renderScale, std::round(project.androidRendering.renderScale * 100.0f));
-    setNumber(frameRate, static_cast<float>(project.window.maxFrameRate));
-    scene::UiNumberField& rate = scene().get<scene::UiNumberField>(frameRate);
-    rate.format = rate.value < 0.5f ? "Unlimited" : "{} fps";
-    for (std::size_t axis = 0; axis < gravity.size(); ++axis)
-    {
-        setNumber(gravity[axis], project.physics.gravity[static_cast<math::Vec3::length_type>(axis)]);
-    }
     for (std::size_t index = 0; index < layerNames.size(); ++index)
     {
         setText(layerNames[index], project.physics.layerNames[index]);
@@ -1658,8 +2336,6 @@ void ProjectSettingsUi::sync(ToolsState& state, EditorUiKit& kit)
         enable(row.up, index > 0);
         enable(row.down, index + 1 < layers.size());
     }
-    setNumber(masterVolume, project.audio.masterVolume);
-
     // Localization: the languages of the tables, with those chosen even when no table has them.
     const std::vector<std::string> languages = projectLanguages(state);
     const auto listed = [&](std::vector<std::string>& codes, const std::string& chosen) {
@@ -1709,70 +2385,7 @@ void ProjectSettingsUi::answer(ToolsState& state, EditorUiKit& kit)
         return index >= 0 ? std::optional(static_cast<std::size_t>(index)) : std::nullopt;
     };
 
-    // Application.
-    if (const std::string* const written = typedText(name))
-    {
-        project.name = *written;
-    }
-    if (const std::optional<std::size_t> index = chosen(startup); index && *index < startupScenes.size())
-    {
-        project.startupScene = startupScenes[*index];
-    }
-    if (const std::optional<std::size_t> index = chosen(icon); index && *index < icons.size())
-    {
-        project.window.icon = icons[*index];
-    }
-    if (world.wasDropped(icon) && world.dropped() != nullptr)
-    {
-        if (const std::optional<core::Uuid> uuid = core::Uuid::parse(world.dropped()->data))
-        {
-            project.window.icon = asset::AssetId{*uuid};
-        }
-    }
-    if (world.wasChanged(desktopEntry))
-    {
-        project.window.desktopEntry = scene().get<scene::UiToggle>(desktopEntry).value;
-    }
-    if (world.wasChanged(quitOnBack))
-    {
-        project.window.quitOnBack = scene().get<scene::UiToggle>(quitOnBack).value;
-    }
-    if (world.wasChanged(mouseFromTouch))
-    {
-        project.window.emulateMouseFromTouch = scene().get<scene::UiToggle>(mouseFromTouch).value;
-    }
-    if (world.wasChanged(touchFromMouse))
-    {
-        project.window.emulateTouchFromMouse = scene().get<scene::UiToggle>(touchFromMouse).value;
-    }
-
-    // Window and physics.
-    const auto whole = [](float value) { return static_cast<std::uint32_t>(std::max(std::lround(value), 0L)); };
-    if (world.wasChanged(size[0]))
-    {
-        project.window.width = whole(number(size[0]));
-    }
-    if (world.wasChanged(size[1]))
-    {
-        project.window.height = whole(number(size[1]));
-    }
-    if (const std::optional<std::size_t> mode = chosen(windowMode))
-    {
-        project.window.fullscreen = *mode != 0;
-        project.window.exclusiveFullscreen = *mode == 2;
-    }
-    if (world.wasChanged(resizable))
-    {
-        project.window.resizable = scene().get<scene::UiToggle>(resizable).value;
-    }
-    if (world.wasChanged(borderless))
-    {
-        project.window.borderless = scene().get<scene::UiToggle>(borderless).value;
-    }
-    if (const std::optional<std::size_t> mode = chosen(vsyncMode))
-    {
-        project.window.vsyncMode = static_cast<asset::VSyncMode>(*mode);
-    }
+    answerSettingRows(state);
     for (std::size_t i = 0; i < androidRenderingFields.size(); ++i)
     {
         if (world.wasChanged(androidRendering[i]))
@@ -1787,29 +2400,6 @@ void ProjectSettingsUi::answer(ToolsState& state, EditorUiKit& kit)
     if (world.wasClicked(mobilePreset.entity))
     {
         project.androidRendering = asset::PlatformRendering::mobile();
-    }
-    if (const std::optional<std::size_t> method = chosen(renderingMethod))
-    {
-        project.renderingMethod = *method == 1 ? asset::RenderingMethod::Compatibility : asset::RenderingMethod::ForwardPlus;
-    }
-    if (const std::string* const typed = typedText(description))
-    {
-        project.description = *typed;
-    }
-    if (const std::string* const typed = typedText(version))
-    {
-        project.version = *typed;
-    }
-    if (world.wasChanged(frameRate))
-    {
-        project.window.maxFrameRate = whole(number(frameRate));
-    }
-    for (std::size_t axis = 0; axis < gravity.size(); ++axis)
-    {
-        if (world.wasChanged(gravity[axis]))
-        {
-            project.physics.gravity[static_cast<math::Vec3::length_type>(axis)] = number(gravity[axis]);
-        }
     }
     for (std::size_t index = 0; index < layerNames.size(); ++index)
     {
@@ -1879,10 +2469,6 @@ void ProjectSettingsUi::answer(ToolsState& state, EditorUiKit& kit)
     }
 
     // Audio.
-    if (world.wasChanged(masterVolume))
-    {
-        project.audio.masterVolume = number(masterVolume);
-    }
     for (std::size_t index = 0; index < asset::audioGroupCount; ++index)
     {
         if (const std::string* const written = typedText(groupNames[index]))
@@ -1929,15 +2515,7 @@ void ProjectSettingsUi::save(ToolsState& state)
     project.sorting.layers = std::move(kept);
     // What the window does not edit stays as it is.
     asset::Project written = saved;
-    written.name = project.name;
-    written.startupScene = project.startupScene;
-    written.physics = project.physics;
-    written.window = project.window;
-    written.audio = project.audio;
-    written.input = project.input;
-    written.sorting = project.sorting;
-    written.globals = project.globals;
-    written.addons = project.addons;
+    copyEdited(project, written);
     if (core::Result<void> updated = state.database->updateProject(written); !updated)
     {
         DEVEX_LOG_ERROR("Cannot save the project: {}", updated.error());
@@ -1951,11 +2529,22 @@ void ProjectSettingsUi::update(ToolsState& state, EditorUiKit& kit, core::Durati
     const ThemeColors& colors = themeColors();
     kit.refreshTheme(colors);
     setFont(state.theme.fontSize);
-    if (!built || builtFont != font)
+    // The copy follows the project while nothing waits to be written, and starts again with another one.
+    if (!dirty || project.file != state.database->project().file)
+    {
+        project = state.database->project();
+        dirty = false;
+    }
+    // The frame is made again for another size of text, and when a setting of the project brings a page or takes one away.
+    if (std::string laidOut = layoutPages(); !built || builtFont != font || laidOut != pagesBuiltFor)
     {
         clearAll();
-        buildFrame(kit, projectPages);
+        buildFrame(kit, pageNames, pageTree, true);
+        pagesBuiltFor = std::move(laidOut);
+        selected = std::min(selected, pageNames.size() - 1);
+        buildNewSetting(kit);
         buildEventDialog(*this, kit);
+        editedColor.reset();
         // Textures come from FileSystem, to be the icon of the game.
         panel.setDragIn([](const EditorDrag& payload) -> std::optional<std::pair<std::string, std::string>> {
             if (payload.is(assetPayload, sizeof(AssetPayload)))
@@ -1968,14 +2557,19 @@ void ProjectSettingsUi::update(ToolsState& state, EditorUiKit& kit, core::Durati
         });
     }
     styleTooltips(colors);
-
-    // The copy follows the project while nothing waits to be written, and starts again with another one.
-    const asset::Project& saved = state.database->project();
-    if (!dirty || project.file != saved.file)
+    // The page of a setting just added, now that the frame lists it.
+    if (!pendingPage.empty())
     {
-        project = saved;
-        dirty = false;
+        if (const std::size_t page = pageOf(pendingPage); page != noPage)
+        {
+            selected = page;
+            scene().get<scene::UiText>(filter).text.clear();
+            filterDirty = true;
+        }
+        pendingPage.clear();
     }
+
+    const asset::Project& saved = state.database->project();
     if (std::chrono::steady_clock::now() >= nextAddonScan)
     {
         addonPackages = asset::installedAddons(saved);

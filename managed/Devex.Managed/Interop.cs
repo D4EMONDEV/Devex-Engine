@@ -277,6 +277,7 @@ internal unsafe struct NativeApi
     public delegate* unmanaged<int> TouchCount;
     public delegate* unmanaged<int, ulong*, float*, int*, int> TouchAt;
     public delegate* unmanaged<nuint, int*, int, int> ComponentFieldOffsets;
+    public delegate* unmanaged<byte*, double*, byte**, int> ProjectSetting;
 }
 
 /// <summary>An event an animation passed, as the engine gives it: its name lives until the next frame.</summary>
@@ -314,7 +315,7 @@ internal unsafe struct BootstrapArguments
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe class Bootstrap
 {
-    internal const int Version = 39;
+    internal const int Version = 40;
 
     internal static NativeApi Native;
     private static byte[]? _description;

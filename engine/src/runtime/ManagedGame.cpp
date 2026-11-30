@@ -390,6 +390,7 @@ struct NativeApi
     int (*touchCount)();
     int (*touchAt)(int index, std::uint64_t* id, float* values, int* state);
     int (*componentFieldOffsets)(std::size_t typeIndex, std::int32_t* offsets, int capacity);
+    int (*projectSetting)(const char* path, double* numbers, const char** text);
 };
 
 // The functions the engine calls, in the order of Devex.Managed's ManagedApi.
@@ -405,7 +406,7 @@ struct ManagedApi
 };
 
 // Devex.Managed's Bootstrap.Version: both sides change it with the function tables.
-constexpr int bootstrapVersion = 39;
+constexpr int bootstrapVersion = 40;
 
 struct BootstrapArguments
 {
@@ -2595,6 +2596,38 @@ const char* apiFallbackLanguage()
     return localization() != nullptr ? localization()->fallbackLanguage().c_str() : "en";
 }
 
+// A setting of the project by its path: its kind as asset::SettingKind, its numbers (up to four, a boolean as 0 or 1) and,
+// for a text, a choice, a scene or a texture, its text, which lives until the next call; -1 when there is none.
+int apiProjectSetting(const char* path, double* numbers, const char** text)
+{
+    const asset::AssetSource* const assets = currentFrame() != nullptr ? currentFrame()->assets : nullptr;
+    if (assets == nullptr || path == nullptr || numbers == nullptr || text == nullptr)
+    {
+        return -1;
+    }
+    const std::optional<serialization::TextValue> value = asset::projectSettingValue(assets->project(), path);
+    if (!value)
+    {
+        return -1;
+    }
+    const asset::SettingInfo* const setting = asset::findProjectSetting(path);
+    const asset::SettingKind kind = setting != nullptr ? setting->kind : asset::kindOfValue(*value);
+    const math::Vec4 vector = asset::settingVector(assets->project(), path);
+    for (std::size_t index = 0; index < 4; ++index)
+    {
+        numbers[index] = vector[static_cast<math::Vec4::length_type>(index)];
+    }
+    if (kind == asset::SettingKind::Bool || kind == asset::SettingKind::Integer || kind == asset::SettingKind::Number)
+    {
+        numbers[0] = asset::settingNumber(assets->project(), path);
+    }
+    *text = kind == asset::SettingKind::Text || kind == asset::SettingKind::Choice || kind == asset::SettingKind::Scene ||
+                    kind == asset::SettingKind::Texture
+                ? keepMessage(asset::settingText(assets->project(), path))
+                : nullptr;
+    return static_cast<int>(kind);
+}
+
 // Null when no table has the key: C# keeps the key itself.
 const char* apiTranslate(const char* key)
 {
@@ -3377,6 +3410,7 @@ int apiRaycastSolid(const math::Vec3* origin, const math::Vec3* direction, float
         .touchCount = &apiTouchCount,
         .touchAt = &apiTouchAt,
         .componentFieldOffsets = &apiComponentFieldOffsets,
+        .projectSetting = &apiProjectSetting,
     };
 }
 

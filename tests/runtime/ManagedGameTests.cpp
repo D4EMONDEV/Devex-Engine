@@ -296,7 +296,7 @@ TEST_CASE("C# addon commands edit a scene without running the game and reload cl
 TEST_CASE("The C# runtime registers components and runs them", "[runtime][managed]")
 {
     const std::unique_ptr<ManagedGame> game = startRuntime();
-    CHECK(game->componentTypes().size() == 32);
+    CHECK(game->componentTypes().size() == 33);
 
     devex::scene::ComponentRegistry& registry = devex::scene::componentRegistry();
     const devex::scene::ComponentType* const mover = registry.find("Mover");
@@ -1034,6 +1034,87 @@ TEST_CASE("C# code reads the input actions of the project and binds them to othe
     game->runPhase(frame, SystemPhase::Update);
     CHECK_FALSE(value("gameplay_active", bool{}));
     CHECK_FALSE(actions.isContextActive("Gameplay"));
+    game->unloadAssembly();
+}
+
+namespace {
+
+// The settings of a project, without assets.
+class SettingsOnly final : public devex::asset::AssetSource
+{
+public:
+    explicit SettingsOnly(devex::asset::Project project)
+        : m_project(std::move(project))
+    {
+    }
+
+    [[nodiscard]] const devex::asset::Project& project() const noexcept override
+    {
+        return m_project;
+    }
+
+    [[nodiscard]] const devex::asset::AssetInfo* find(devex::asset::AssetId /*asset*/) const override
+    {
+        return nullptr;
+    }
+
+    [[nodiscard]] std::vector<devex::asset::AssetInfo> assets(std::optional<devex::asset::AssetType> /*type*/) const override
+    {
+        return {};
+    }
+
+    [[nodiscard]] std::optional<devex::asset::AssetId> findByPath(std::string_view /*resourcePath*/) const override
+    {
+        return std::nullopt;
+    }
+
+    [[nodiscard]] devex::core::Result<std::vector<std::byte>> loadArtifact(devex::asset::AssetId /*asset*/) const override
+    {
+        return devex::core::makeError(devex::core::ErrorCode::NotFound, "no assets");
+    }
+
+    [[nodiscard]] devex::core::Result<std::string> sceneText(devex::asset::AssetId /*asset*/) const override
+    {
+        return devex::core::makeError(devex::core::ErrorCode::NotFound, "no scenes");
+    }
+
+private:
+    devex::asset::Project m_project;
+};
+
+} // namespace
+
+TEST_CASE("C# code reads the settings of the project by their paths", "[runtime][managed][settings]")
+{
+    const std::unique_ptr<ManagedGame> game = startRuntime();
+    const devex::scene::ComponentType* const reader = devex::scene::componentRegistry().find("SettingsReader");
+    REQUIRE(reader != nullptr);
+    Scene scene;
+    const Entity entity = scene.createEntity("Reader");
+    REQUIRE(reader->emplace(scene, entity) != nullptr);
+    const auto value = [&]<typename T>(const char* name, T) -> T& {
+        return field<T>(*reader, const_cast<void*>(reader->find(scene, entity)), name);
+    };
+
+    using devex::serialization::TextValue;
+    devex::asset::Project project;
+    project.window.resizable = false;
+    REQUIRE(devex::asset::setProjectSetting(project, "game/difficulty", TextValue(std::int64_t{3})));
+    REQUIRE(devex::asset::setProjectSetting(project, "game/speed", TextValue(2.5)));
+    REQUIRE(devex::asset::setProjectSetting(project, "game/title", TextValue(std::string("La Grotte"))));
+    REQUIRE(devex::asset::setProjectSetting(project, "game/tint",
+                                            devex::serialization::makeCall("vec4", {TextValue(1.0), TextValue(0.25), TextValue(0.0), TextValue(1.0)})));
+    const SettingsOnly source(std::move(project));
+
+    ManagedGame::Frame frame{.scene = &scene, .assets = &source};
+    game->runPhase(frame, SystemPhase::Update);
+    CHECK_FALSE(value("resizable", bool{}));
+    CHECK(value("difficulty", std::int32_t{}) == 3);
+    CHECK(value("speed", float{}) == 2.5f);
+    CHECK(value("title", std::string{}) == "La Grotte");
+    CHECK(value("tint_green", float{}) == 0.25f);
+    CHECK_FALSE(value("has_missing", bool{}));
+    CHECK(value("missing_fallback", std::int32_t{}) == 7);
     game->unloadAssembly();
 }
 

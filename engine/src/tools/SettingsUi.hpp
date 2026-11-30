@@ -48,6 +48,13 @@ void numberCursor(ToolsState& state, UiPanel& panel);
 // A number without a letter, as the rows of settings show one.
 inline constexpr std::array<std::string_view, 1> singleNumber{""};
 
+// A category of the list on the left of a window of settings and its pages; without a name, a page that stands alone.
+struct PageTree
+{
+    std::string group;
+    std::vector<std::size_t> pages;
+};
+
 // A window of settings: its sections at the left, a filter above them that finds a setting by its name
 // in all of them, and the cards of the section chosen at the right.
 struct SettingsUi : FormUi
@@ -94,8 +101,9 @@ struct SettingsUi : FormUi
 
     // Forgets everything, to make the window again at another size of text.
     void clearAll();
-    // The filter, the list of sections and the room of the cards, made once for a size of text.
-    void buildFrame(EditorUiKit& kit, std::span<const std::string_view> names);
+    // The filter, the list of sections and the room of the cards, made once for a size of text and a list of pages. The
+    // project window has tabs: the pages of the General tab are those of the tree.
+    void buildFrame(EditorUiKit& kit, std::span<const std::string> names, std::span<const PageTree> tree, bool projectWindow);
     // A card of a section.
     Section& pageCard(EditorUiKit& kit, std::size_t page, std::string name);
     // Which cards and lines show: those of the section chosen, or those whose name holds what the
@@ -190,32 +198,72 @@ struct ProjectSettingsUi : SettingsUi
     // The copy differs from the project and waits to be written.
     bool dirty = false;
 
-    // Application.
-    scene::Entity name;
-    scene::Entity description;
-    scene::Entity version;
-    scene::Entity startup;
-    std::vector<std::string> startupScenes;
-    scene::Entity icon;
-    std::vector<asset::AssetId> icons;
-    scene::Entity desktopEntry;
-    scene::Entity quitOnBack;
-    scene::Entity mouseFromTouch;
-    scene::Entity touchFromMouse;
-    // Window.
-    std::vector<scene::Entity> size;
-    scene::Entity windowMode;
-    scene::Entity resizable;
-    scene::Entity borderless;
-    scene::Entity vsyncMode;
-    scene::Entity renderingMethod;
+    // The pages of the window: those at fixed places, then those the settings of the engine and of the project are on, and
+    // the page of each path ("application/config", or "game" for "game/difficulty").
+    std::vector<std::string> pageNames;
+    std::vector<PageTree> pageTree;
+    std::vector<std::pair<std::string, std::size_t>> pageKeys;
+    // The pages the frame was made for: it is made again when they change.
+    std::string pagesBuiltFor;
+    // Lays the pages out for the settings of the copy, and says what they are.
+    [[nodiscard]] std::string layoutPages();
+    [[nodiscard]] std::size_t pageOf(std::string_view key) const;
+
+    // A setting by its path, of the engine or of the project, with the values it takes on some platforms.
+    struct SettingEditor
+    {
+        asset::SettingKind kind = asset::SettingKind::Bool;
+        // Its toggle, field, dropdown or swatch, or its numbers.
+        std::vector<scene::Entity> parts;
+    };
+    struct OverrideRow
+    {
+        std::string feature;
+        SettingEditor editor;
+        PanelButton remove;
+    };
+    struct SettingRow
+    {
+        std::string path;
+        // Null for a setting of the project.
+        const asset::SettingInfo* info = nullptr;
+        SettingEditor editor;
+        PanelButton revert;
+        PanelButton addOverride;
+        PanelButton remove;
+        std::vector<OverrideRow> overrides;
+    };
+    std::vector<SettingRow> settingRows;
+    // What the dropdowns of textures and scenes list, in their order.
+    std::vector<asset::AssetId> textureChoices;
+    std::vector<std::string> sceneChoices;
+    // The menu that gives a setting another value on a platform, its entries, and the row it opened for.
+    scene::Entity overrideMenu;
+    std::vector<std::pair<std::string_view, PanelButton>> overrideItems;
+    std::size_t overrideFor = 0;
+    // Adding a setting of the project: its path, its kind, the button, and what is wrong with them.
+    scene::Entity newSettingBar;
+    scene::Entity newSettingPath;
+    scene::Entity newSettingKind;
+    PanelButton addSetting;
+    scene::Entity newSettingStatus;
+    // The page of a setting just added, which the window opens once it shows it.
+    std::string pendingPage;
+    // The colour the picker edits: its row, and which of its values on platforms, -1 for the setting itself.
+    std::optional<std::pair<std::size_t, int>> editedColor;
+    [[nodiscard]] std::optional<serialization::TextValue> editedColorValue() const;
+    [[nodiscard]] SettingEditor settingEditor(EditorUiKit& kit, scene::Entity parent, const asset::SettingInfo* info,
+                                              asset::SettingKind kind);
+    void buildSettingRows(EditorUiKit& kit);
+    void buildNewSetting(EditorUiKit& kit);
+    void syncSettingRows(ToolsState& state);
+    void answerSettingRows(ToolsState& state);
+
     // What Android turns off, one toggle each, and the preset that turns everything heavy off.
     std::array<scene::Entity, 9> androidRendering{};
     scene::Entity renderScale;
     PanelButton mobilePreset;
-    scene::Entity frameRate;
     // Physics.
-    std::vector<scene::Entity> gravity;
     std::array<scene::Entity, asset::physicsLayerCount> layerNames{};
     struct Cell
     {
@@ -234,8 +282,6 @@ struct ProjectSettingsUi : SettingsUi
     };
     std::vector<SortingRow> sortingRows;
     PanelButton addSortingLayer;
-    // Audio.
-    scene::Entity masterVolume;
     // The languages of the translations: the fallback one, and the one played in from the editor.
     scene::Entity fallbackLanguage;
     scene::Entity testLanguage;

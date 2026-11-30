@@ -392,6 +392,70 @@ void readWindowAndExport(const serialization::TextDocument& document, Project& p
     }
 }
 
+// A value of a setting as it was written: the parts of a vector are real numbers, and so is a number that says so, even
+// whole.
+[[nodiscard]] serialization::TextValue settingValueOf(const serialization::TextSection& section, const serialization::TextValue& value)
+{
+    const std::string* const kind = serialization::stringAttribute(section, "kind");
+    if (kind != nullptr && *kind == "number" && std::holds_alternative<std::int64_t>(value))
+    {
+        return serialization::TextValue(static_cast<double>(std::get<std::int64_t>(value)));
+    }
+    for (const char* name : {"vec2", "vec3", "vec4"})
+    {
+        if (const serialization::TextCall* const call = serialization::asCall(value, name))
+        {
+            std::vector<serialization::TextValue> parts;
+            for (const serialization::TextValue& part : call->arguments)
+            {
+                const std::optional<double> number = serialization::asNumber(part);
+                parts.push_back(number ? serialization::TextValue(*number) : part);
+            }
+            return serialization::makeCall(name, std::move(parts));
+        }
+    }
+    return value;
+}
+
+// The settings kept by their paths: a setting of the engine takes its value when it fits, a path the engine does not know
+// is a setting of the project, and an override keeps its value for the feature it names.
+void readSettings(const serialization::TextDocument& document, Project& project)
+{
+    for (const serialization::TextSection& section : document.sections)
+    {
+        const std::string* const path = serialization::stringAttribute(section, "path");
+        const serialization::TextValue* const written = section.findAttribute("value");
+        if (path == nullptr || written == nullptr || !validSettingPath(*path))
+        {
+            continue;
+        }
+        const serialization::TextValue read = settingValueOf(section, *written);
+        const serialization::TextValue* const value = &read;
+        if (section.type == "setting")
+        {
+            if (const SettingInfo* const setting = findProjectSetting(*path))
+            {
+                if (settingValueFits(*setting, *value))
+                {
+                    static_cast<void>(setting->write(project, *value));
+                }
+            }
+            else if (std::ranges::find(project.customSettings, *path, &CustomSetting::path) == project.customSettings.end())
+            {
+                project.customSettings.push_back({.path = *path, .value = *value});
+            }
+        }
+        else if (section.type == "setting_override")
+        {
+            const std::string* const feature = serialization::stringAttribute(section, "feature");
+            if (feature != nullptr && std::ranges::find(settingFeatures(), std::string_view(*feature)) != settingFeatures().end())
+            {
+                project.settingOverrides.push_back({.path = *path, .feature = *feature, .value = *value});
+            }
+        }
+    }
+}
+
 } // namespace
 
 std::string_view toString(InputActionKind kind) noexcept
@@ -678,6 +742,7 @@ core::Result<Project> parseProject(std::string_view text, const std::filesystem:
         project.addons.push_back(
             {*addonId, enabled != nullptr && serialization::asBool(*enabled).value_or(false)});
     }
+    readSettings(*document, project);
     return project;
 }
 
@@ -1075,6 +1140,43 @@ std::string writeProjectText(const Project& project)
                                       : binding.input + " " + std::string(toString(binding.direction)));
         }
         actionSection.properties.push_back({"bindings", serialization::makeCall("list", std::move(bindings))});
+    }
+
+    // The settings kept by their paths: those of the engine that differ from a new project, those the project adds, and
+    // the values they take on some platforms.
+    for (const SettingInfo& setting : projectSettings())
+    {
+        if (setting.generic && !isDefaultSetting(project, setting))
+        {
+            serialization::TextSection& entry = document.sections.emplace_back();
+            entry.type = "setting";
+            entry.attributes.push_back({"path", serialization::TextValue(std::string(setting.path))});
+            entry.attributes.push_back({"value", setting.read(project)});
+        }
+    }
+    for (const CustomSetting& custom : project.customSettings)
+    {
+        serialization::TextSection& entry = document.sections.emplace_back();
+        entry.type = "setting";
+        entry.attributes.push_back({"path", serialization::TextValue(custom.path)});
+        entry.attributes.push_back({"value", custom.value});
+        // A real number that is whole reads back as one: it says it is not.
+        if (std::holds_alternative<double>(custom.value))
+        {
+            entry.attributes.push_back({"kind", serialization::TextValue(std::string("number"))});
+        }
+    }
+    for (const SettingOverride& entry : project.settingOverrides)
+    {
+        serialization::TextSection& overrideSection = document.sections.emplace_back();
+        overrideSection.type = "setting_override";
+        overrideSection.attributes.push_back({"path", serialization::TextValue(entry.path)});
+        overrideSection.attributes.push_back({"feature", serialization::TextValue(entry.feature)});
+        overrideSection.attributes.push_back({"value", entry.value});
+        if (std::holds_alternative<double>(entry.value))
+        {
+            overrideSection.attributes.push_back({"kind", serialization::TextValue(std::string("number"))});
+        }
     }
     return serialization::writeText(document);
 }

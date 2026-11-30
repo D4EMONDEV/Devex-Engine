@@ -92,8 +92,8 @@ void ProjectSettingsUi::buildGlobals(EditorUiKit& kit)
 
 void ProjectSettingsUi::syncGlobals()
 {
-    globalPaths.assign(startupScenes.begin() + (startupScenes.empty() ? 0 : 1),
-                       startupScenes.end());
+    // The scenes of the project, without the first entry, which stands for none.
+    globalPaths.assign(sceneChoices.begin() + (sceneChoices.empty() ? 0 : 1), sceneChoices.end());
     for (std::size_t i = 0; i < globalRows.size() && i < project.globals.size(); ++i)
     {
         const auto& global = project.globals[i];

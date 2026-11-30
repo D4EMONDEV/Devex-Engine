@@ -3,6 +3,7 @@
 #include <devex/core/Export.hpp>
 
 #include <devex/asset/AssetId.hpp>
+#include <devex/asset/ProjectSettings.hpp>
 #include <devex/core/Error.hpp>
 #include <devex/math/Math.hpp>
 
@@ -388,6 +389,11 @@ struct DEVEX_API Project
     LocalizationSettings localization;
     std::vector<GlobalScene> globals;
     std::vector<AddonSetting> addons;
+    // The settings the project adds for its code, and the values settings take on some platforms (ProjectSettings.hpp).
+    std::vector<CustomSetting> customSettings;
+    std::vector<SettingOverride> settingOverrides;
+
+    bool operator==(const Project&) const = default;
 
     [[nodiscard]] std::filesystem::path assetsDirectory() const
     {

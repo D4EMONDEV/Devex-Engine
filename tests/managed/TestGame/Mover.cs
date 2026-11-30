@@ -176,6 +176,29 @@ public class Jukebox : Component
     }
 }
 
+// Reads settings of the project by their paths: one of the engine and those the project adds.
+public class SettingsReader : Component
+{
+    public bool Resizable;
+    public int Difficulty;
+    public float Speed;
+    public string Title = "";
+    public float TintGreen;
+    public bool HasMissing;
+    public int MissingFallback;
+
+    public override void Update(float delta)
+    {
+        Resizable = ProjectSettings.GetBool("display/window/size/resizable");
+        Difficulty = ProjectSettings.GetInt("game/difficulty");
+        Speed = ProjectSettings.GetFloat("game/speed");
+        Title = ProjectSettings.GetString("game/title");
+        TintGreen = ProjectSettings.GetVec4("game/tint").Y;
+        HasMissing = ProjectSettings.Has("game/missing");
+        MissingFallback = ProjectSettings.GetInt("game/missing", 7);
+    }
+}
+
 // Reads the input actions of the project, binds a key and turns a context off.
 public class Pilot : Component
 {
