@@ -148,6 +148,8 @@ public class Jukebox : Component
     public bool Stopped;
     public float MusicVolume;
     public float MasterVolume;
+    public bool VoiceMuted;
+    public bool LimiterOn = true;
     public string Error = "";
 
     public override void Start()
@@ -158,6 +160,11 @@ public class Jukebox : Component
         Audio.SetGroupVolume(Audio.Master, 0.5f);
         MusicVolume = Audio.GetGroupVolume("Music");
         MasterVolume = Audio.GetGroupVolume(Audio.Master);
+        // The buses of the mixer, as Godot's AudioServer: one silenced, an effect of Master turned off.
+        Audio.SetBusMuted("Voice", true);
+        VoiceMuted = Audio.IsBusMuted("Voice");
+        Audio.SetBusEffectEnabled(Audio.Master, 0, false);
+        LimiterOn = Audio.IsBusEffectEnabled(Audio.Master, 0);
         try
         {
             Audio.SetGroupVolume("Nothing", 1.0f);

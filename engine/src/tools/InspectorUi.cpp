@@ -1232,7 +1232,10 @@ void InspectorUi::fillChoices(const ToolsState& state, const scene::Scene& edite
         else
         {
             const asset::AudioSettings settings = state.database != nullptr ? state.database->project().audio : asset::AudioSettings{};
-            names.assign(settings.groupNames.begin(), settings.groupNames.end());
+            for (const asset::AudioBus& bus : settings.buses)
+            {
+                names.push_back(bus.name);
+            }
         }
         for (std::uint32_t index = 0; index < names.size(); ++index)
         {

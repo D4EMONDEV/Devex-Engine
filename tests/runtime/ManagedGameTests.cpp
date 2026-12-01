@@ -1680,7 +1680,8 @@ TEST_CASE("C# components play sounds and change the volumes of the groups", "[ru
     }).value();
     std::unique_ptr<devex::audio::AudioEngine> engine = devex::audio::AudioEngine::create({.device = false}).value();
     devex::asset::AudioSettings settings;
-    settings.groupNames[1] = "Music";
+    settings.buses[1].name = "Music";
+    settings.masterEffects.push_back(devex::asset::makeAudioEffect(devex::asset::AudioEffectKind::Limiter));
     engine->configure(settings);
     devex::audio::AudioWorld audio(*engine, [&](devex::asset::AssetId) { return clip; });
 
@@ -1704,6 +1705,10 @@ TEST_CASE("C# components play sounds and change the volumes of the groups", "[ru
     CHECK(field<float>(*jukebox, state(), "music_volume") == Catch::Approx(0.25f));
     CHECK(field<float>(*jukebox, state(), "master_volume") == Catch::Approx(0.5f));
     CHECK(field<std::string>(*jukebox, state(), "error").find("Nothing") != std::string::npos);
+    CHECK(engine->busMute(2));
+    CHECK(field<bool>(*jukebox, state(), "voice_muted"));
+    CHECK_FALSE(engine->busEffectEnabled(devex::audio::AudioEngine::masterBus, 0));
+    CHECK_FALSE(field<bool>(*jukebox, state(), "limiter_on"));
 
     frame.delta = devex::core::Duration(1.0 / 60.0);
     game->runPhase(frame, SystemPhase::Update);

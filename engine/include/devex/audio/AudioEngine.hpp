@@ -14,7 +14,8 @@
 #include <string_view>
 
 // Sound, played with miniaudio: one engine per application mixes every sound into the output
-// device, through the groups of the project (Effects, Music, Voice...), each with its volume.
+// device, through the buses of the project (Effects, Music, Voice...), as Godot's: each with its volume
+// and its effects, sending on to another bus or to Master. Code calls the buses groups, as older Devex did.
 namespace devex::audio {
 
 class DEVEX_API AudioEngine
@@ -43,8 +44,17 @@ public:
     [[nodiscard]] std::uint32_t sampleRate() const noexcept;
     [[nodiscard]] std::uint32_t channels() const noexcept;
 
-    // Takes the groups and volumes of a project. A sound keeps its group by index.
+    // Takes the buses, effects and volumes of a project. A sound keeps its bus by index.
     void configure(const asset::AudioSettings& settings);
+    // The buses as they mix now, with what code changed.
+    [[nodiscard]] const asset::AudioSettings& settings() const noexcept;
+    // Silences a bus, or lets it be heard again; Master is masterBus.
+    static constexpr std::uint32_t masterBus = ~std::uint32_t{0};
+    void setBusMute(std::uint32_t bus, bool mute);
+    [[nodiscard]] bool busMute(std::uint32_t bus) const noexcept;
+    // Turns an effect of a bus on or off, by its place in the chain.
+    void setBusEffectEnabled(std::uint32_t bus, std::size_t effect, bool enabled);
+    [[nodiscard]] bool busEffectEnabled(std::uint32_t bus, std::size_t effect) const noexcept;
     // The group of that name, "Master" excluded.
     [[nodiscard]] std::optional<std::uint32_t> findGroup(std::string_view name) const noexcept;
     void setGroupVolume(std::uint32_t group, float volume);

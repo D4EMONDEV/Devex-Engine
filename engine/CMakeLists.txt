@@ -226,6 +226,7 @@ target_sources(devex_asset
         src/asset/ModelData.cpp
         src/asset/Package.cpp
         src/asset/Primitives.cpp
+        src/asset/AudioBus.cpp
         src/asset/Project.cpp
         src/asset/ProjectSettings.cpp
         src/asset/Addon.cpp
@@ -263,6 +264,7 @@ target_sources(devex_asset
             include/devex/asset/ModelData.hpp
             include/devex/asset/Package.hpp
             include/devex/asset/Primitives.hpp
+            include/devex/asset/AudioBus.hpp
             include/devex/asset/Project.hpp
             include/devex/asset/ShaderData.hpp
             include/devex/asset/ShaderGraphData.hpp
@@ -902,6 +904,8 @@ add_library(Devex::Audio ALIAS devex_audio)
 target_sources(devex_audio
     PRIVATE
         src/audio/AudioEngine.cpp
+        src/audio/Effects.cpp
+        src/audio/Effects.hpp
         src/audio/AudioWorld.cpp
         src/audio/Clip.cpp
         src/audio/Miniaudio.cpp
@@ -1102,6 +1106,7 @@ target_sources(devex_tools
         src/tools/Icons.hpp
         src/tools/InputSettings.cpp
         src/tools/GlobalSettings.cpp
+        src/tools/MixerSettings.cpp
         src/tools/AddonSettings.cpp
         src/tools/InspectorPages.cpp
         src/tools/InspectorPanel.cpp

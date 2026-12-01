@@ -3,6 +3,7 @@
 #include <devex/core/Export.hpp>
 
 #include <devex/asset/AssetId.hpp>
+#include <devex/asset/AudioBus.hpp>
 #include <devex/asset/ProjectSettings.hpp>
 #include <devex/core/Error.hpp>
 #include <devex/math/Math.hpp>
@@ -22,7 +23,6 @@ inline constexpr std::string_view projectExtension = ".dvxproj";
 inline constexpr std::string_view resourceScheme = "res://";
 
 inline constexpr std::size_t physicsLayerCount = 16;
-inline constexpr std::size_t audioGroupCount = 8;
 
 // The physics of a project: gravity, and the collision layers that bodies belong to.
 struct DEVEX_API PhysicsSettings
@@ -60,18 +60,17 @@ struct DEVEX_API PhysicsSettings
     bool operator==(const PhysicsSettings&) const = default;
 };
 
-// The mixer of a project: the master volume, and the groups that sounds play in, such as Music, each
-// with its volume, which game code changes (an options menu).
+// The mixer of a project, as Godot's: Master, its volume and its effects, then the buses that sounds play in, such as
+// Music, by their numbers. The groups of older projects are the first buses: code that sets their volume still does.
 struct DEVEX_API AudioSettings
 {
     float masterVolume = 1.0f;
-    // Groups with an empty name are unused, except the first one.
-    std::array<std::string, audioGroupCount> groupNames{"Effects", "Music", "Voice"};
-    std::array<float, audioGroupCount> groupVolumes = [] {
-        std::array<float, audioGroupCount> volumes{};
-        volumes.fill(1.0f);
-        return volumes;
-    }();
+    std::vector<AudioEffect> masterEffects;
+    // A bus with an empty name is unused, except the first one; at most audioBusLimit.
+    std::vector<AudioBus> buses{AudioBus{.name = "Effects"}, AudioBus{.name = "Music"}, AudioBus{.name = "Voice"}};
+
+    // The bus a new project has at that number: an unused one past the first three.
+    [[nodiscard]] static AudioBus defaultBus(std::size_t index);
 
     bool operator==(const AudioSettings&) const = default;
 };

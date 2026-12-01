@@ -289,8 +289,36 @@ struct ProjectSettingsUi : SettingsUi
     scene::Entity testLanguage;
     std::vector<std::string> fallbackCodes;
     std::vector<std::string> testCodes;
-    std::array<scene::Entity, asset::audioGroupCount> groupNames{};
-    std::array<scene::Entity, asset::audioGroupCount> groupVolumes{};
+    // The mixer, as Godot's: a card for Master and one for each bus, their effects one after the other.
+    struct EffectRow
+    {
+        scene::Entity enabled;
+        PanelButton up;
+        PanelButton down;
+        PanelButton remove;
+        std::vector<scene::Entity> values;
+    };
+    struct BusCard
+    {
+        // None for Master.
+        scene::Entity name;
+        scene::Entity volume;
+        scene::Entity mute;
+        scene::Entity solo;
+        scene::Entity bypass;
+        scene::Entity send;
+        PanelButton remove;
+        // The buses it may send to: Master, then those before it.
+        std::vector<std::string> sendNames;
+        std::vector<EffectRow> effects;
+        scene::Entity addEffect;
+    };
+    BusCard masterCard;
+    std::vector<BusCard> busCards;
+    PanelButton addBus;
+    void buildAudio(EditorUiKit& kit);
+    void syncAudio();
+    void answerAudio();
     InputMapUi input;
     struct GlobalRow
     {

@@ -662,6 +662,45 @@ public static unsafe class Audio
             throw new ArgumentException($"no audio group {group}");
         }
     }
+
+    /// <summary>Whether an audio bus of the project is silenced, as Godot's AudioServer.IsBusMute.</summary>
+    public static bool IsBusMuted(string bus)
+    {
+        using var text = new Utf8Buffer(bus);
+        int muted = Bootstrap.Native.BusMute(text.Pointer);
+        return muted >= 0 ? muted != 0 : throw new ArgumentException($"no audio bus {bus}");
+    }
+
+    /// <summary>Silences an audio bus, and what sends its sounds to it, or lets it be heard again, until the game ends.</summary>
+    public static void SetBusMuted(string bus, bool muted)
+    {
+        using var text = new Utf8Buffer(bus);
+        if (Bootstrap.Native.SetBusMute(text.Pointer, muted ? 1 : 0) == 0)
+        {
+            throw new ArgumentException($"no audio bus {bus} that can be muted");
+        }
+    }
+
+    /// <summary>Whether an effect of an audio bus, or of <see cref="Master"/>, by its place in the chain, changes the sounds.</summary>
+    public static bool IsBusEffectEnabled(string bus, int effect)
+    {
+        using var text = new Utf8Buffer(bus);
+        int enabled = Bootstrap.Native.BusEffectEnabled(text.Pointer, effect);
+        return enabled >= 0 ? enabled != 0 : throw new ArgumentException($"no effect {effect} on the audio bus {bus}");
+    }
+
+    /// <summary>
+    /// Turns an effect of an audio bus on or off until the game ends, as a muffled sound under water: off, the sounds go
+    /// through it as they are.
+    /// </summary>
+    public static void SetBusEffectEnabled(string bus, int effect, bool enabled)
+    {
+        using var text = new Utf8Buffer(bus);
+        if (Bootstrap.Native.SetBusEffectEnabled(text.Pointer, effect, enabled ? 1 : 0) == 0)
+        {
+            throw new ArgumentException($"no effect {effect} on the audio bus {bus}");
+        }
+    }
 }
 
 /// <summary>

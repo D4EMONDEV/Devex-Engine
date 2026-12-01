@@ -159,12 +159,16 @@ The sounds of the game: those of the AudioSource components of entities, sounds 
 | `const string Master = "Master"` | The name of the volume of every group together. |
 | `static double ClipLength(AssetId clip)` | The length of a clip in seconds; 0 for a clip that cannot be loaded. |
 | `static float GetGroupVolume(string group)` | The volume of an audio group of the project, or of all of them with `Audio.Master`. |
+| `static bool IsBusEffectEnabled(string bus, int effect)` | Whether an effect of an audio bus, or of `Audio.Master`, by its place in the chain, changes the sounds. |
+| `static bool IsBusMuted(string bus)` | Whether an audio bus of the project is silenced, as Godot's AudioServer.IsBusMute. |
 | `static bool IsPlaying(Entity entity)` |  |
 | `static void Pause(Entity entity)` |  |
 | `static void Play(Entity entity)` | Plays the clip of the AudioSource of the entity from its start. |
 | `static void PlayOneShot(AssetId clip, Vec3 position, float volume = 1f, uint group = 0)` | Plays a clip once at a position of the world, in an audio group. |
 | `static void PlayOneShot(AssetId clip, float volume = 1f, uint group = 0)` | Plays a clip once, everywhere at the same volume, as music or the sounds of an interface. |
 | `static void Resume(Entity entity)` | Goes on from where Pause stopped. |
+| `static void SetBusEffectEnabled(string bus, int effect, bool enabled)` | Turns an effect of an audio bus on or off until the game ends, as a muffled sound under water: off, the sounds go through it as they are. |
+| `static void SetBusMuted(string bus, bool muted)` | Silences an audio bus, and what sends its sounds to it, or lets it be heard again, until the game ends. |
 | `static void SetGroupVolume(string group, float volume)` | Changes the volume of an audio group until the game ends, as a settings menu does: 1 leaves the sounds as they are, 0 silences them. |
 | `static void Stop(Entity entity)` |  |
 

@@ -347,15 +347,82 @@ TEST_CASE("Groups, pauses and one-shot sounds", "[audio]")
     stage.world.update(stage.scene, devex::core::Duration(0.4));
     CHECK(stage.world.soundCount() == 0);
 
-    // Groups are found by name, as the project names them.
+    // Groups are found by name, as the project names its buses.
     devex::asset::AudioSettings settings;
-    settings.groupNames[3] = "Ambience";
-    settings.groupVolumes[3] = 0.5f;
+    settings.buses.push_back({.name = "Ambience", .volume = 0.5f});
     stage.engine->configure(settings);
     CHECK(stage.engine->findGroup("Music") == 1u);
     CHECK(stage.engine->findGroup("Ambience") == 3u);
     CHECK_FALSE(stage.engine->findGroup("Master").has_value());
     CHECK(stage.engine->groupVolume(3) == 0.5f);
+}
+
+TEST_CASE("Buses change their sounds through their effects, and send them on", "[audio]")
+{
+    using devex::asset::AudioEffectKind;
+    Stage stage;
+    // A streamed tone that loops, in the Music bus.
+    const Entity music = stage.addSource({.clip = streamedId, .loop = true, .spatial = false, .group = 1});
+    stage.world.update(stage.scene, devex::core::Duration(0.0));
+    const float plain = mix(*stage.engine, 0.1).total();
+    REQUIRE(plain > 0.3f);
+    // The mixer finishes what it had started before a change shows.
+    const auto heard = [&](const devex::asset::AudioSettings& settings) {
+        stage.engine->configure(settings);
+        static_cast<void>(mix(*stage.engine, 0.05));
+        return mix(*stage.engine, 0.1).total();
+    };
+
+    // An amplifier 20 dB lower: a tenth as loud.
+    devex::asset::AudioSettings settings;
+    devex::asset::AudioEffect quieter = devex::asset::makeAudioEffect(AudioEffectKind::Amplify);
+    quieter.values[0] = -20.0f;
+    settings.buses[1].effects.push_back(quieter);
+    CHECK(heard(settings) == Catch::Approx(plain * 0.1f).margin(plain * 0.02f));
+    // Turned off from code, or bypassed, the sounds go through as they are.
+    stage.engine->setBusEffectEnabled(1, 0, false);
+    static_cast<void>(mix(*stage.engine, 0.05));
+    CHECK(mix(*stage.engine, 0.1).total() == Catch::Approx(plain).margin(plain * 0.05f));
+    CHECK_FALSE(stage.engine->busEffectEnabled(1, 0));
+    settings.buses[1].bypassEffects = true;
+    CHECK(heard(settings) == Catch::Approx(plain).margin(plain * 0.05f));
+    settings.buses[1].bypassEffects = false;
+
+    // Muted, or another bus solo, the bus is silent; sent to a muted bus, its sounds are too.
+    settings.buses[1].effects.clear();
+    settings.buses[1].mute = true;
+    CHECK(heard(settings) < 0.001f);
+    settings.buses[1].mute = false;
+    settings.buses[2].solo = true;
+    CHECK(heard(settings) < 0.001f);
+    settings.buses[2].solo = false;
+    settings.buses[1].send = "Effects";
+    settings.buses[0].mute = true;
+    CHECK(heard(settings) < 0.001f);
+    settings.buses[0].mute = false;
+    CHECK(heard(settings) == Catch::Approx(plain).margin(plain * 0.05f));
+
+    // A low-pass filter far under the tone takes most of it away; Master's effects take every bus.
+    devex::asset::AudioEffect muffled = devex::asset::makeAudioEffect(AudioEffectKind::LowPassFilter);
+    muffled.values[0] = 60.0f;
+    settings.buses[1].effects = {muffled};
+    CHECK(heard(settings) < plain * 0.3f);
+    settings.buses[1].effects.clear();
+    devex::asset::AudioEffect silent = devex::asset::makeAudioEffect(AudioEffectKind::Amplify);
+    silent.values[0] = -80.0f;
+    settings.masterEffects = {silent};
+    CHECK(heard(settings) < 0.001f);
+
+    // A reverb goes on after the sound stops.
+    settings.masterEffects.clear();
+    devex::asset::AudioEffect room = devex::asset::makeAudioEffect(AudioEffectKind::Reverb);
+    room.values[3] = 0.0f;
+    settings.buses[1].effects = {room};
+    CHECK(heard(settings) > plain * 0.5f);
+    stage.world.stop(music);
+    stage.world.update(stage.scene, devex::core::Duration(0.1));
+    static_cast<void>(mix(*stage.engine, 0.02));
+    CHECK(mix(*stage.engine, 0.1).total() > 0.01f);
 }
 
 TEST_CASE("The editor previews clips outside the game", "[audio]")
@@ -379,9 +446,10 @@ TEST_CASE("Projects keep their audio groups", "[audio][asset]")
     devex::asset::Project project;
     project.name = "Loud";
     project.audio.masterVolume = 0.8f;
-    project.audio.groupNames[1] = "Soundtrack";
-    project.audio.groupVolumes[1] = 0.25f;
-    project.audio.groupNames[4] = "Footsteps";
+    project.audio.buses[1].name = "Soundtrack";
+    project.audio.buses[1].volume = 0.25f;
+    project.audio.buses.resize(5);
+    project.audio.buses[4].name = "Footsteps";
     const std::string text = devex::asset::writeProjectText(project);
     const devex::core::Result<devex::asset::Project> loaded =
         devex::asset::parseProject(text, std::filesystem::path("D:/games/loud/loud.dvxproj"));

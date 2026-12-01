@@ -392,6 +392,10 @@ struct NativeApi
     int (*touchAt)(int index, std::uint64_t* id, float* values, int* state);
     int (*componentFieldOffsets)(std::size_t typeIndex, std::int32_t* offsets, int capacity);
     int (*projectSetting)(const char* path, double* numbers, const char** text);
+    int (*busMute)(const char* bus);
+    int (*setBusMute)(const char* bus, int mute);
+    int (*busEffectEnabled)(const char* bus, int effect);
+    int (*setBusEffectEnabled)(const char* bus, int effect, int enabled);
 };
 
 // The functions the engine calls, in the order of Devex.Managed's ManagedApi.
@@ -407,7 +411,7 @@ struct ManagedApi
 };
 
 // Devex.Managed's Bootstrap.Version: both sides change it with the function tables.
-constexpr int bootstrapVersion = 40;
+constexpr int bootstrapVersion = 41;
 
 struct BootstrapArguments
 {
@@ -1434,6 +1438,70 @@ float apiGroupVolume(const char* group)
     }
     const std::optional<std::uint32_t> index = engine.findGroup(group);
     return index ? engine.groupVolume(*index) : -1.0f;
+}
+
+// The bus of a name, Master as AudioEngine::masterBus; none for a name the project does not have.
+[[nodiscard]] std::optional<std::uint32_t> busOf(const char* bus)
+{
+    if (audioWorld() == nullptr || bus == nullptr)
+    {
+        return std::nullopt;
+    }
+    return isMaster(bus) ? std::optional(audio::AudioEngine::masterBus) : audioWorld()->engine().findGroup(bus);
+}
+
+// -1 for a bus the project does not have; Master is never muted, its volume is.
+int apiBusMute(const char* bus)
+{
+    const std::optional<std::uint32_t> found = busOf(bus);
+    if (!found)
+    {
+        return audioWorld() == nullptr ? 0 : -1;
+    }
+    return *found != audio::AudioEngine::masterBus && audioWorld()->engine().busMute(*found) ? 1 : 0;
+}
+
+int apiSetBusMute(const char* bus, int mute)
+{
+    const std::optional<std::uint32_t> found = busOf(bus);
+    if (!found || *found == audio::AudioEngine::masterBus)
+    {
+        return audioWorld() == nullptr ? 1 : 0;
+    }
+    audioWorld()->engine().setBusMute(*found, mute != 0);
+    return 1;
+}
+
+// -1 for a bus the project does not have, or an effect it has not.
+int apiBusEffectEnabled(const char* bus, int effect)
+{
+    const std::optional<std::uint32_t> found = busOf(bus);
+    if (!found)
+    {
+        return audioWorld() == nullptr ? 0 : -1;
+    }
+    const asset::AudioSettings& settings = audioWorld()->engine().settings();
+    const std::size_t count = *found == audio::AudioEngine::masterBus ? settings.masterEffects.size()
+                              : *found < settings.buses.size()          ? settings.buses[*found].effects.size()
+                                                                        : 0;
+    if (effect < 0 || static_cast<std::size_t>(effect) >= count)
+    {
+        return -1;
+    }
+    return audioWorld()->engine().busEffectEnabled(*found, static_cast<std::size_t>(effect)) ? 1 : 0;
+}
+
+int apiSetBusEffectEnabled(const char* bus, int effect, int enabled)
+{
+    if (apiBusEffectEnabled(bus, effect) < 0)
+    {
+        return 0;
+    }
+    if (audioWorld() != nullptr)
+    {
+        audioWorld()->engine().setBusEffectEnabled(*busOf(bus), static_cast<std::size_t>(effect), enabled != 0);
+    }
+    return 1;
 }
 
 int apiSetGroupVolume(const char* group, float volume)
@@ -3451,6 +3519,10 @@ int apiRaycastSolid(const math::Vec3* origin, const math::Vec3* direction, float
         .touchAt = &apiTouchAt,
         .componentFieldOffsets = &apiComponentFieldOffsets,
         .projectSetting = &apiProjectSetting,
+        .busMute = &apiBusMute,
+        .setBusMute = &apiSetBusMute,
+        .busEffectEnabled = &apiBusEffectEnabled,
+        .setBusEffectEnabled = &apiSetBusEffectEnabled,
     };
 }
 

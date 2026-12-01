@@ -124,6 +124,28 @@ void readPhysics(const serialization::TextDocument& document, PhysicsSettings& p
     return number ? std::optional(static_cast<float>(*number)) : std::nullopt;
 }
 
+// The bus of that number, the buses before it made as a new project has them; null past the last a project may have.
+[[nodiscard]] AudioBus* busAt(AudioSettings& audio, std::int64_t index)
+{
+    if (index < 0 || index >= static_cast<std::int64_t>(audioBusLimit))
+    {
+        return nullptr;
+    }
+    while (audio.buses.size() <= static_cast<std::size_t>(index))
+    {
+        audio.buses.push_back(AudioSettings::defaultBus(audio.buses.size()));
+    }
+    return &audio.buses[static_cast<std::size_t>(index)];
+}
+
+[[nodiscard]] bool flagAttribute(const serialization::TextSection& section, std::string_view key, bool fallback)
+{
+    const serialization::TextValue* const value = section.findAttribute(key);
+    return value != nullptr ? serialization::asBool(*value).value_or(fallback) : fallback;
+}
+
+// The buses of the mixer, by their numbers, which older projects called groups, and the effects of each, in order: those
+// of Master are those of the group -1.
 void readAudio(const serialization::TextDocument& document, AudioSettings& audio)
 {
     for (const serialization::TextSection& section : document.sections)
@@ -131,29 +153,72 @@ void readAudio(const serialization::TextDocument& document, AudioSettings& audio
         if (section.type == "audio")
         {
             audio.masterVolume = std::max(0.0f, numberAttribute(section, "master_volume").value_or(audio.masterVolume));
+            continue;
         }
-        else if (section.type == "audio_group")
+        if (section.type != "audio_group" && section.type != "audio_effect")
         {
-            const serialization::TextValue* const indexValue = section.findAttribute("index");
-            const std::optional<std::int64_t> index = indexValue != nullptr ? serialization::asInteger(*indexValue) : std::nullopt;
-            if (!index || *index < 0 || *index >= static_cast<std::int64_t>(audioGroupCount))
+            continue;
+        }
+        const serialization::TextValue* const indexValue = section.findAttribute(section.type == "audio_group" ? "index" : "group");
+        const std::optional<std::int64_t> index = indexValue != nullptr ? serialization::asInteger(*indexValue) : std::nullopt;
+        if (!index)
+        {
+            continue;
+        }
+        if (section.type == "audio_group")
+        {
+            AudioBus* const bus = busAt(audio, *index);
+            if (bus == nullptr)
             {
                 continue;
             }
-            const auto group = static_cast<std::size_t>(*index);
             if (const serialization::TextValue* const name = section.findAttribute("name"))
             {
                 if (const std::string* const text = serialization::asString(*name))
                 {
-                    audio.groupNames[group] = *text;
+                    bus->name = *text;
                 }
             }
-            audio.groupVolumes[group] = std::max(0.0f, numberAttribute(section, "volume").value_or(audio.groupVolumes[group]));
+            bus->volume = std::max(0.0f, numberAttribute(section, "volume").value_or(bus->volume));
+            bus->mute = flagAttribute(section, "mute", false);
+            bus->solo = flagAttribute(section, "solo", false);
+            bus->bypassEffects = flagAttribute(section, "bypass", false);
+            if (const serialization::TextValue* const send = section.findAttribute("send"))
+            {
+                if (const std::string* const text = serialization::asString(*send))
+                {
+                    bus->send = *text;
+                }
+            }
+            continue;
         }
+        const serialization::TextValue* const kindValue = section.findAttribute("kind");
+        const std::string* const kindName = kindValue != nullptr ? serialization::asString(*kindValue) : nullptr;
+        const std::optional<AudioEffectKind> kind = kindName != nullptr ? audioEffectFromName(*kindName) : std::nullopt;
+        std::vector<AudioEffect>* const effects = *index == -1 ? &audio.masterEffects : nullptr;
+        AudioBus* const bus = *index == -1 ? nullptr : busAt(audio, *index);
+        if (!kind || (effects == nullptr && bus == nullptr))
+        {
+            continue;
+        }
+        AudioEffect effect = makeAudioEffect(*kind);
+        effect.enabled = flagAttribute(section, "enabled", true);
+        for (const AudioEffectParameter& parameter : audioEffectParameters(*kind))
+        {
+            if (const std::optional<float> value = numberAttribute(section, parameter.name))
+            {
+                setAudioEffectValue(effect, parameter.name, *value);
+            }
+        }
+        (effects != nullptr ? *effects : bus->effects).push_back(effect);
     }
-    if (audio.groupNames[0].empty())
+    if (audio.buses.empty())
     {
-        audio.groupNames[0] = "Effects";
+        audio.buses.push_back(AudioSettings::defaultBus(0));
+    }
+    if (audio.buses[0].name.empty())
+    {
+        audio.buses[0].name = "Effects";
     }
 }
 
@@ -529,6 +594,12 @@ std::int32_t SortingSettings::rank(std::string_view layer) const noexcept
     const std::int32_t defaultPosition = std::max(position("Default"), 0);
     const std::int32_t found = layer.empty() ? -1 : position(layer);
     return found < 0 ? 0 : found - defaultPosition;
+}
+
+AudioBus AudioSettings::defaultBus(std::size_t index)
+{
+    const AudioSettings fresh;
+    return index < fresh.buses.size() ? fresh.buses[index] : AudioBus{};
 }
 
 bool PhysicsSettings::collides(std::uint32_t a, std::uint32_t b) const noexcept
@@ -945,18 +1016,59 @@ std::string writeProjectText(const Project& project)
         audio.type = "audio";
         audio.attributes.push_back({"master_volume", serialization::TextValue(static_cast<double>(project.audio.masterVolume))});
     }
-    for (std::size_t index = 0; index < audioGroupCount; ++index)
+    // The buses that differ from those of a new project, as the groups of older projects were written, then the effects.
+    const auto effectSection = [&](std::int64_t group, const AudioEffect& effect) {
+        serialization::TextSection& written = document.sections.emplace_back();
+        written.type = "audio_effect";
+        written.attributes.push_back({"group", serialization::TextValue(group)});
+        written.attributes.push_back({"kind", serialization::TextValue(std::string(audioEffectName(effect.kind)))});
+        if (!effect.enabled)
+        {
+            written.attributes.push_back({"enabled", serialization::TextValue(false)});
+        }
+        const std::span<const AudioEffectParameter> parameters = audioEffectParameters(effect.kind);
+        for (std::size_t index = 0; index < parameters.size(); ++index)
+        {
+            written.attributes.push_back({std::string(parameters[index].name), serialization::shortestNumber(effect.values[index])});
+        }
+    };
+    for (std::size_t index = 0; index < project.audio.buses.size() && index < audioBusLimit; ++index)
     {
-        if (project.audio.groupNames[index] == audioDefaults.groupNames[index] &&
-            project.audio.groupVolumes[index] == audioDefaults.groupVolumes[index])
+        AudioBus bus = project.audio.buses[index];
+        bus.effects.clear();
+        if (bus == AudioSettings::defaultBus(index))
         {
             continue;
         }
         serialization::TextSection& group = document.sections.emplace_back();
         group.type = "audio_group";
         group.attributes.push_back({"index", serialization::TextValue(static_cast<std::int64_t>(index))});
-        group.attributes.push_back({"name", serialization::TextValue(project.audio.groupNames[index])});
-        group.attributes.push_back({"volume", serialization::TextValue(static_cast<double>(project.audio.groupVolumes[index]))});
+        group.attributes.push_back({"name", serialization::TextValue(bus.name)});
+        group.attributes.push_back({"volume", serialization::TextValue(static_cast<double>(bus.volume))});
+        const std::array<std::pair<std::string_view, bool>, 3> flags{
+            {{"mute", bus.mute}, {"solo", bus.solo}, {"bypass", bus.bypassEffects}}};
+        for (const auto& [key, flag] : flags)
+        {
+            if (flag)
+            {
+                group.attributes.push_back({std::string(key), serialization::TextValue(true)});
+            }
+        }
+        if (!bus.send.empty())
+        {
+            group.attributes.push_back({"send", serialization::TextValue(bus.send)});
+        }
+    }
+    for (const AudioEffect& effect : project.audio.masterEffects)
+    {
+        effectSection(-1, effect);
+    }
+    for (std::size_t index = 0; index < project.audio.buses.size() && index < audioBusLimit; ++index)
+    {
+        for (const AudioEffect& effect : project.audio.buses[index].effects)
+        {
+            effectSection(static_cast<std::int64_t>(index), effect);
+        }
     }
 
     if (project.window != WindowSettings{})

@@ -400,8 +400,8 @@ TEST_CASE("Games play the sounds of their scene with the audio settings of the p
         REQUIRE(writer.has_value());
         devex::asset::Project settings{.name = "Sound game"};
         settings.audio.masterVolume = 0.8f;
-        settings.audio.groupNames[1] = "Music";
-        settings.audio.groupVolumes[1] = 0.5f;
+        settings.audio.buses[1].name = "Music";
+        settings.audio.buses[1].volume = 0.5f;
         writer->setProject(settings);
         std::vector<std::byte> wav = sineWav();
         const devex::core::Result<devex::audio::ClipInfo> info = devex::audio::probeClip(wav);

@@ -6373,6 +6373,26 @@ les réglages mobiles, ni les langues. La copie que la fenêtre modifie est main
   en répondant à la fenêtre, comme Godot qui attend avant sa première image ; l'image va dans l'export. Le web garde la
   page de chargement du navigateur.
 
+### Les bus audio, tels qu'ils sont faits (2026-11-30)
+
+- **Les groupes deviennent les bus, par leur numéro** : `AudioSettings::buses` remplace les 8 groupes fixes, jusqu'à 32
+  bus. Un `AudioSource` garde son bus par son numéro, comme il gardait son groupe : retirer un bus du milieu le laisse
+  inutilisé (sans nom) plutôt que de décaler les autres. Le fichier garde `[audio_group index=… name=… volume=…]`, avec
+  `mute`, `solo`, `bypass` et `send` quand ils servent, et `[audio_effect group=… kind=…]` dans l'ordre de la chaîne
+  (`group=-1` pour Master) : les projets plus anciens se lisent tels quels.
+- **Comme le mixeur de Godot** : chaque bus a son volume, couper, solo, contourner les effets, et envoie vers Master ou un
+  bus avant lui (jamais après, ce qui empêche les boucles, comme Godot). Master a ses effets, son volume reste Master
+  Volume. Les effets reprennent les noms et valeurs de Godot : Amplify, les filtres (passe-bas, passe-haut, passe-bande,
+  coupe-bande, plateaux), EQ à 6 bandes, Delay, Reverb (Freeverb), Compressor, Limiter, Distortion et Panner.
+- **Dans miniaudio** : chaque bus est un groupe de sons suivi de nœuds d'effets écrits dans Devex (`audio/Effects.cpp`),
+  dont les valeurs changent pendant que le son joue ; un nœud n'est refait que si son genre change, pour que les traînes
+  continuent.
+- **Le code** : `Audio.SetGroupVolume` marche toujours ; `Audio.SetBusMuted`, `IsBusMuted`, `SetBusEffectEnabled` et
+  `IsBusEffectEnabled` s'y ajoutent, comme `AudioServer` de Godot.
+- **L'éditeur** : la page Audio de Project Settings montre Master puis une carte par bus. Écarté pour l'instant : un
+  panneau de mixeur en bas avec des vumètres, comme celui de Godot ; Chorus, Phaser, Pitch Shift, Spectrum Analyzer et
+  Record.
+
 ## Le web et Android comme Godot les exporte — décidé le 2026-11-29
 
 Trouvé en essayant la 0.13.1 installée, et décidé avec l'utilisateur :

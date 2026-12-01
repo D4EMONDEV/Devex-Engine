@@ -176,6 +176,7 @@ devex_add_tests(asset
         asset/MeshDataTests.cpp
         asset/MetaFileTests.cpp
         asset/PackageTests.cpp
+        asset/AudioBusTests.cpp
         asset/ProjectSettingsTests.cpp
         asset/ShaderGraphTests.cpp
         asset/AnimationEventTests.cpp

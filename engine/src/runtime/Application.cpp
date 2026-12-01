@@ -2851,7 +2851,7 @@ void ApplicationRunner::destroyGameData()
     if (m_services.audio != nullptr && isEditor())
     {
         m_services.audio->setPlayerMasterVolume(1.0f);
-        for (std::uint32_t group = 0; group < asset::audioGroupCount; ++group)
+        for (std::uint32_t group = 0; group < asset::audioBusLimit; ++group)
         {
             m_services.audio->setPlayerGroupVolume(group, 1.0f);
         }
@@ -2869,7 +2869,7 @@ void ApplicationRunner::applyPlayerSettings()
     if (m_services.audio != nullptr)
     {
         m_services.audio->setPlayerMasterVolume(m_settings->volume(PlayerSettings::master));
-        for (std::uint32_t group = 0; group < asset::audioGroupCount; ++group)
+        for (std::uint32_t group = 0; group < asset::audioBusLimit; ++group)
         {
             m_services.audio->setPlayerGroupVolume(group, 1.0f);
         }

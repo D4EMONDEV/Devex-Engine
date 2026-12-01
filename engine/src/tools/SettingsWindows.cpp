@@ -1427,6 +1427,17 @@ std::string ProjectSettingsUi::signatureOf() const
     }
     text += inputMapSignature(project.input);
     text += std::format("globals:{}|", project.globals.size());
+    // The buses and the kinds of their effects, each a card and rows of its own.
+    text += std::format("audio:{}", project.audio.buses.size());
+    for (const asset::AudioEffect& effect : project.audio.masterEffects)
+        text += std::format(",{}", asset::audioEffectName(effect.kind));
+    for (const asset::AudioBus& bus : project.audio.buses)
+    {
+        text += '/';
+        for (const asset::AudioEffect& effect : bus.effects)
+            text += std::format(",{}", asset::audioEffectName(effect.kind));
+    }
+    text += '|';
     text += addonResult;
     for (const auto& addon : addonPackages)
         text += addon.id + "|" + addon.name + "|" + addon.version + "|" + addon.author + "|" +
@@ -2157,7 +2168,6 @@ void ProjectSettingsUi::answerSettingRows(ToolsState& state)
 void ProjectSettingsUi::buildCards(ToolsState& state, EditorUiKit& kit)
 {
     static_cast<void>(state);
-    const ThemeColors& colors = themeColors();
     const float tool = closeButtonSize();
 
     // The settings by path, of the engine and of the project, on their pages, before the cards made by hand.
@@ -2278,21 +2288,8 @@ void ProjectSettingsUi::buildCards(ToolsState& state, EditorUiKit& kit)
     addSortingLayer = action(kit, actions(&sorting), Icon::Plus, "Add Layer");
     note(&sorting, "Sprites name their layer: a sprite whose layer is renamed or removed draws in Default until it names a layer again.", "dim", 2.0f);
 
-    // Audio.
-    Section& groups = pageCard(kit, audioPage, "Groups");
-    note(&groups, "AudioSource components and one-shot sounds play in a group, whose volume code can change.", "dim", 2.0f);
-    const float volumeWidth = std::round(font * 6.0f);
-    for (std::size_t index = 0; index < asset::audioGroupCount; ++index)
-    {
-        const FormRow row = formRow(groups, std::format("Group {}", index));
-        groupNames[index] = field(row.editor, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {0.0f, 0.0f},
-                                                      .offsetMax = {-volumeWidth - font * 0.4f, 0.0f}},
-                                  "", "unused");
-        groupVolumes[index] = numberBox(row.editor, "", colors.textDim, {.minValue = 0.0f, .maxValue = 1.0f, .dragSpeed = 0.005f, .decimals = 2});
-        placeRight(scene(), groupVolumes[index], 0.0f, volumeWidth);
-        tooltip(groupVolumes[index], "The volume of the group");
-    }
-    note(&groups, "Volumes apply at once, and each time the game starts.");
+    // Audio: the mixer, as Godot's.
+    buildAudio(kit);
 
     buildInputMap(*this, kit, 6);
 
@@ -2367,18 +2364,13 @@ void ProjectSettingsUi::sync(ToolsState& state, EditorUiKit& kit)
     testCodes.insert(testCodes.begin(), std::string{});
     const auto test = std::ranges::find(testCodes, project.localization.testLanguage);
     setChoice(testLanguage, named(testCodes), test != testCodes.end() ? static_cast<std::int32_t>(test - testCodes.begin()) : 0);
-    for (std::size_t index = 0; index < asset::audioGroupCount; ++index)
-    {
-        setText(groupNames[index], project.audio.groupNames[index]);
-        setNumber(groupVolumes[index], project.audio.groupVolumes[index]);
-    }
+    syncAudio();
     syncInputMap(*this, state, kit);
 }
 
 void ProjectSettingsUi::answer(ToolsState& state, EditorUiKit& kit)
 {
     const ui::UiWorld& world = panel.world();
-    const auto number = [&](Entity entity) { return scene().get<scene::UiNumberField>(entity).value; };
     const auto typedText = [&](Entity entity) -> const std::string* {
         return endedField.isValid() && endedField == entity ? &scene().get<scene::UiText>(entity).text : nullptr;
     };
@@ -2475,17 +2467,7 @@ void ProjectSettingsUi::answer(ToolsState& state, EditorUiKit& kit)
     }
 
     // Audio.
-    for (std::size_t index = 0; index < asset::audioGroupCount; ++index)
-    {
-        if (const std::string* const written = typedText(groupNames[index]))
-        {
-            project.audio.groupNames[index] = *written;
-        }
-        if (world.wasChanged(groupVolumes[index]))
-        {
-            project.audio.groupVolumes[index] = number(groupVolumes[index]);
-        }
-    }
+    answerAudio();
     answerInputMap(*this, state, kit);
     dirty = differs(project, state.database->project());
 }
