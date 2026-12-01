@@ -533,6 +533,8 @@ void SceneTreeUi::fillRows(ToolsState& state, EditorUiKit& kit, const scene::Sce
         scene().add<scene::UiFoldout>(row.arrow);
         row.icon = icon(kit, row.row, UiRect{.anchorMin = {0.0f, 0.5f}, .anchorMax = {0.0f, 0.5f}}, Icon::Box, {});
         row.name = text(row.row, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {0.0f, 1.0f}}, "", "text");
+        // The name of an entity, which the language of the editor leaves as it is.
+        scene().get<scene::UiText>(row.name).translate = false;
         row.field = field(row.row, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .visible = false}, "", "Name");
         // The buttons at the end of the row, placed by hand from its right edge.
         const auto endButton = [&](Icon glyph, int slot) {

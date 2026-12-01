@@ -1152,6 +1152,8 @@ void FileSystemUi::update(ToolsState& state, EditorUiKit& kit, scene::Scene& edi
         scene().get<scene::UiImage>(row.icon).preserveAspect = true;
         tooltip(row.row, "");
         row.label = text(row.row, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {0.0f, 1.0f}}, "", "text");
+        // The name of a file, which the language of the editor leaves as it is.
+        scene().get<scene::UiText>(row.label).translate = false;
         row.detail = text(row.row, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {0.0f, 1.0f}}, "", "dim");
         row.status = icon(kit, row.row, UiRect{.anchorMin = {1.0f, 0.5f}, .anchorMax = {1.0f, 0.5f}}, Icon::Loader, "icon_warning");
         tooltip(row.status, "");

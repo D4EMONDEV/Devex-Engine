@@ -1,4 +1,7 @@
 #include "Theme.hpp"
+#include "EditorLanguage.hpp"
+
+#include <devex/platform/Platform.hpp>
 
 #include <devex/core/Log.hpp>
 #include <devex/core/Path.hpp>
@@ -21,6 +24,7 @@
 #include <devex/scene/UiComponents.hpp>
 
 #include <algorithm>
+#include <utility>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -251,6 +255,13 @@ ThemeSettings readThemeSettings(const serialization::TextSection& section)
     {
         settings.updateContinuously = serialization::asBool(*value).value_or(false);
     }
+    if (const TextValue* const value = section.findAttribute("editor_language"))
+    {
+        if (const std::string* const text = serialization::asString(*value); text != nullptr && !text->empty())
+        {
+            settings.editorLanguage = *text;
+        }
+    }
     return settings;
 }
 
@@ -268,6 +279,7 @@ serialization::TextSection writeThemeSettings(const ThemeSettings& settings)
         {"code_font_size", TextValue(static_cast<double>(settings.codeFontSize))},
         {"update_continuously", TextValue(settings.updateContinuously)},
         {"autosave_minutes", TextValue(std::int64_t{settings.autosaveMinutes})},
+        {"editor_language", TextValue(settings.editorLanguage)},
     };
     return section;
 }
@@ -384,6 +396,12 @@ void applyTheme(const ThemeSettings& settings, float displayScale)
 {
     g_colors = deriveThemeColors(settings);
     g_metrics = deriveThemeMetrics(settings, displayScale);
+    // The language shows from the start of the editor, as Godot's: the panels are sized for it once.
+    static bool languageChosen = false;
+    if (!std::exchange(languageChosen, true))
+    {
+        setEditorLanguage(settings.editorLanguage, platform::systemLanguages());
+    }
 }
 
 const ThemeColors& themeColors() noexcept

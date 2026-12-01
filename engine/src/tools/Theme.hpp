@@ -61,6 +61,9 @@ struct DEVEX_API ThemeSettings
     bool updateContinuously = false;
     // How often unsaved work is copied, in case the editor crashes; 0 never.
     int autosaveMinutes = 5;
+    // The language of the editor, as Godot's Editor Language: a code of editorLanguages, or "auto" for that of the
+    // system. It shows when the editor starts.
+    std::string editorLanguage = "auto";
 
     // The colors and contrast of a preset, with the other settings left as they are.
     void applyPreset(ThemePreset newPreset) noexcept;

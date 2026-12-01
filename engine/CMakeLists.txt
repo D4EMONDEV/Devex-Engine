@@ -1106,6 +1106,9 @@ target_sources(devex_tools
         src/tools/Icons.hpp
         src/tools/InputSettings.cpp
         src/tools/GlobalSettings.cpp
+        src/tools/EditorLanguage.cpp
+        src/tools/EditorLanguage.hpp
+        src/tools/EditorTranslations.cpp
         src/tools/MixerSettings.cpp
         src/tools/PlayPlacement.cpp
         src/tools/Shortcuts.cpp

@@ -182,6 +182,9 @@ private:
 // Sleeps for the given duration with sub-millisecond precision.
 DEVEX_API void sleepPrecise(std::chrono::nanoseconds duration);
 
+// The languages of the user, the first preferred, as "fr_FR": Platform::preferredLanguages, without a Platform.
+[[nodiscard]] DEVEX_API std::vector<std::string> systemLanguages();
+
 // Directory containing the executable, available without a Platform, as for command-line tools.
 // On Android, the folder where the activity extracted the files of the engine.
 [[nodiscard]] DEVEX_API std::filesystem::path executableDirectory();

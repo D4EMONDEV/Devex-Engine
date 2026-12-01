@@ -1,4 +1,5 @@
 #include "EditorUi.hpp"
+#include "EditorLanguage.hpp"
 #include "NativeWindow.hpp"
 
 #include <devex/asset/TextureData.hpp>
@@ -385,6 +386,8 @@ ui::DrawContext EditorUiKit::drawContext()
             },
         .sharp = [this](asset::AssetId id, math::Extent2D size) { return sharpIcon(id, size); },
         .defaultFont = regularFont(),
+        // The texts of the panels in the language of the editor.
+        .localization = &editorLocalization(),
         .glyphs = m_glyphs.get(),
     };
 }
@@ -419,7 +422,8 @@ float EditorUiKit::textWidth(asset::AssetId font, std::string_view text, float s
     {
         widths.clear();
     }
-    const float width = ui::measureText(*data, text, ui::TextStyle{.size = size, .wrap = false}).x;
+    // As the panel shows it, in the language of the editor.
+    const float width = ui::measureText(*data, editorText(text), ui::TextStyle{.size = size, .wrap = false}).x;
     widths.emplace(std::string(text), width);
     return width;
 }

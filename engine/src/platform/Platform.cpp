@@ -833,6 +833,11 @@ void Platform::wake()
 
 std::vector<std::string> Platform::preferredLanguages() const
 {
+    return systemLanguages();
+}
+
+std::vector<std::string> systemLanguages()
+{
     std::vector<std::string> languages;
     int count = 0;
     SDL_Locale** const locales = SDL_GetPreferredLocales(&count);

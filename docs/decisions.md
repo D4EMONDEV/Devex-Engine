@@ -6408,6 +6408,21 @@ les réglages mobiles, ni les langues. La copie que la fenêtre modifie est main
   centre, à une position, agrandie), comme Run > Window Placement de Godot, et enregistrer les scènes avant de jouer
   (celles qui ont un fichier).
 
+### La langue de l'éditeur (2026-12-01)
+
+- **Comme Editor Language de Godot** : Display > Editor Language, Auto par défaut, qui suit la langue du système ;
+  English ou Français. Elle s'applique au démarrage de l'éditeur, comme dans Godot, pour que les panneaux soient
+  mesurés une fois dans leur langue.
+- **Traduire sans toucher aux appels** : le code garde ses textes en anglais ; la table `tools/EditorTranslations.cpp`
+  donne leur français, et les listes de dessin des panneaux affichent la traduction de chaque texte qui en a une, avec la
+  `Localization` des jeux (`DrawContext::localization`), les mesures des panneaux de même. Un texte sans traduction
+  reste en anglais. Les noms des entités et des fichiers ne sont jamais traduits.
+- **Ce qui est traduit** : les menus, les panneaux, les réglages du projet et de l'éditeur, le mixeur, les raccourcis,
+  le catalogue de création, les dialogues et l'export, environ 730 textes. Restent en anglais pour l'instant : les
+  bulles d'aide des réglages du registre, les noms des champs des composants dans l'inspecteur et leurs descriptions.
+- Écarté : un fichier de traduction à côté de l'éditeur, qui pourrait manquer à une installation ; passer chaque texte
+  par une fonction de traduction à chaque appel, des milliers d'endroits.
+
 ## Le web et Android comme Godot les exporte — décidé le 2026-11-29
 
 Trouvé en essayant la 0.13.1 installée, et décidé avec l'utilisateur :

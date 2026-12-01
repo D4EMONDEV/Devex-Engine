@@ -3,6 +3,7 @@
 // them, and the cards of the section chosen, whose rows edit the settings as the inspector edits
 // components. The theme applies as it is changed; the project is written once an edit ends.
 #include "SettingsUi.hpp"
+#include "EditorLanguage.hpp"
 
 #include "EditorModal.hpp"
 #include "NativeWindow.hpp"
@@ -684,6 +685,7 @@ struct EditorSettingsUi : SettingsUi
     Entity updateContinuously;
     Entity autosaveMinutes;
     Entity checkForUpdates;
+    Entity editorLanguage;
     Button reset;
     // Editor Settings > Export: a folder per tool, and what is found.
     struct ToolFields
@@ -799,6 +801,10 @@ void EditorSettingsUi::build(EditorUiKit& kit)
     fontSize = numbers(formRow(display, "Font Size").editor, single, points).front();
     codeFontSize = numbers(formRow(display, "Code Font Size").editor, single, points).front();
     note(&display, "Code Font Size is that of the text editor and the output.", "dim");
+    const FormRow languageRow = formRow(display, "Editor Language");
+    editorLanguage = choice(languageRow.editor);
+    tooltip(languageRow.row, "The language of the editor; Auto follows that of the system");
+    note(&display, "The language shows the next time the editor starts.", "dim");
     {
         layoutSection = sections.size();
         Section& layouts = pageCard(kit, 1, "Layouts");
@@ -1114,6 +1120,20 @@ void EditorSettingsUi::update(ToolsState& state, EditorUiKit& kit, core::Duratio
     setNumber(codeFontSize, theme.codeFontSize);
     setToggle(updateContinuously, theme.updateContinuously);
     setNumber(autosaveMinutes, static_cast<float>(theme.autosaveMinutes));
+    {
+        // Auto, then the languages the editor speaks, each named in itself.
+        std::vector<std::string> spoken{"Auto"};
+        std::int32_t chosenLanguage = 0;
+        for (const EditorLanguageInfo& language : editorLanguages())
+        {
+            if (theme.editorLanguage == language.code)
+            {
+                chosenLanguage = static_cast<std::int32_t>(spoken.size());
+            }
+            spoken.emplace_back(language.name);
+        }
+        setChoice(editorLanguage, std::move(spoken), chosenLanguage);
+    }
     setToggle(checkForUpdates, state.updates.check);
     const platform::ExportToolPaths chosenTools = platform::exportToolPaths();
     for (std::size_t i = 0; i < exportToolFields.size(); ++i)
@@ -1443,6 +1463,14 @@ void EditorSettingsUi::update(ToolsState& state, EditorUiKit& kit, core::Duratio
         state.updates.check = scene().get<scene::UiToggle>(checkForUpdates).value;
         state.scriptSettingsUnsaved = true;
     }
+    if (world.wasChanged(editorLanguage))
+    {
+        const std::int32_t index = scene().get<scene::UiDropdown>(editorLanguage).selected;
+        const std::span<const EditorLanguageInfo> spoken = editorLanguages();
+        theme.editorLanguage = index > 0 && static_cast<std::size_t>(index) <= spoken.size()
+                                   ? std::string(spoken[static_cast<std::size_t>(index) - 1].code)
+                                   : std::string("auto");
+    }
     if (world.wasChanged(autosaveMinutes))
     {
         theme.autosaveMinutes = static_cast<int>(std::round(scene().get<scene::UiNumberField>(autosaveMinutes).value));
@@ -1609,6 +1637,7 @@ void EditorSettingsUi::update(ToolsState& state, EditorUiKit& kit, core::Duratio
             theme.codeFontSize = defaults.codeFontSize;
             theme.updateContinuously = defaults.updateContinuously;
             theme.autosaveMinutes = defaults.autosaveMinutes;
+            theme.editorLanguage = defaults.editorLanguage;
         }
     }
 
