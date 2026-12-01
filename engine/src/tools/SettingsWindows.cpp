@@ -38,13 +38,14 @@ namespace {
 
 constexpr std::array<std::string_view, 1> single = singleNumber;
 constexpr std::array interfaceScales{0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f};
-constexpr std::array<std::string_view, 7> editorPages{"Theme", "Display", "Viewport",
-                                                      "Script Editors", "Compilation", "Network", "Export"};
+constexpr std::array<std::string_view, 8> editorPages{"Theme",   "Display", "Viewport", "Script Editors",
+                                                      "Compilation", "Network", "Export",   "Shortcuts"};
 constexpr std::size_t viewportPage = 2;
 constexpr std::size_t scriptsPage = 3;
 constexpr std::size_t compilationPage = 4;
 constexpr std::size_t networkPage = 5;
 constexpr std::size_t exportPage = 6;
+constexpr std::size_t shortcutsPage = 7;
 
 // The tools of the exports for Android and the web, as Editor Settings > Export lists them.
 struct ExportToolField
@@ -135,7 +136,7 @@ constexpr std::array androidRenderingFields{
 
 [[nodiscard]] const std::vector<PageTree>& editorPageTree()
 {
-    static const std::vector<PageTree> tree{{"Interface", {0, 1}}, {"", {2}}, {"", {3}}, {"", {4}}, {"", {5}}, {"", {6}}};
+    static const std::vector<PageTree> tree{{"Interface", {0, 1}}, {"", {2}}, {"", {3}}, {"", {4}}, {"", {5}}, {"", {6}}, {"", {7}}};
     return tree;
 }
 
@@ -729,10 +730,42 @@ struct EditorSettingsUi : SettingsUi
     Button restartServers;
     Entity wrapLines;
     Entity playMode;
+    Entity playPlacement;
+    std::vector<Entity> playPosition;
+    Entity saveBeforePlay;
     Entity terminalMode;
     std::array<Entity, viewportNumbers.size()> viewportNumberFields{};
     std::array<Entity, viewportColors.size()> viewportColorFields{};
     std::array<Entity, viewportToggles.size()> viewportToggleFields{};
+    std::array<Entity, navigationNumbers.size()> navigationNumberFields{};
+    std::array<Entity, navigationToggles.size()> navigationToggleFields{};
+    // The text editor: the width of a tab and what it shows.
+    Entity tabSize;
+    Entity lineNumbers;
+    Entity codeFolding;
+    Entity autoIndent;
+    Entity highlightCurrentLine;
+    // Editor Settings > Shortcuts: the keys of each action, which a click waits for, its own keys again, or none.
+    struct ShortcutRow
+    {
+        Button bind;
+        Button reset;
+        Button clear;
+    };
+    std::array<ShortcutRow, shortcutCount> shortcutRows{};
+    // Editor Settings > Display > Layouts: the name to save the panels under, and a line for each layout saved.
+    struct LayoutRow
+    {
+        Entity row;
+        Entity name;
+        Button apply;
+        Button remove;
+    };
+    Entity layoutName;
+    Button saveLayout;
+    std::array<LayoutRow, savedLayoutLimit> layoutRows{};
+    std::size_t layoutSection = 0;
+    std::optional<Shortcut> capturing;
     // The colour the picker edits: 0 the base, 1 the accent, then the viewport colours.
     std::optional<int> editedColor;
 
@@ -766,6 +799,32 @@ void EditorSettingsUi::build(EditorUiKit& kit)
     fontSize = numbers(formRow(display, "Font Size").editor, single, points).front();
     codeFontSize = numbers(formRow(display, "Code Font Size").editor, single, points).front();
     note(&display, "Code Font Size is that of the text editor and the output.", "dim");
+    {
+        layoutSection = sections.size();
+        Section& layouts = pageCard(kit, 1, "Layouts");
+        const FormRow nameRow = formRow(layouts, "Save Panels As");
+        const float saveWidth = std::round(font * 7.0f);
+        layoutName = field(nameRow.editor, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {0.0f, 0.0f},
+                                                   .offsetMax = {-saveWidth - gap, 0.0f}},
+                           "", "Layout name");
+        saveLayout = button(kit, nameRow.editor, Icon::Save, "Save", "button", saveWidth, line - 4.0f);
+        placeRight(scene(), saveLayout.entity, 0.0f, saveWidth);
+        tooltip(saveLayout.entity, "Keeps where the panels are, under this name: a layout of the same name is replaced");
+        const float tool = closeButtonSize();
+        for (LayoutRow& made : layoutRows)
+        {
+            const FormRow row = formRow(layouts, "");
+            made.row = row.row;
+            made.name = text(row.editor, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {0.0f, 0.0f},
+                                                .offsetMax = {-tool * 2.0f - gap * 2.0f, 0.0f}},
+                             "", "dim");
+            made.apply = toolButton(kit, row.editor, Icon::LayoutDashboard, rightButton(tool, tool + gap));
+            made.remove = toolButton(kit, row.editor, Icon::Trash, rightButton(tool, 0.0f));
+            tooltip(made.apply.entity, "Puts the panels where this layout keeps them");
+            tooltip(made.remove.entity, "Forgets this layout");
+        }
+        note(&layouts, "Editor > Editor Layout puts the panels back as a layout keeps them, in every project.", "dim", 2.0f);
+    }
     Section& performance = pageCard(kit, 1, "Performance");
     const FormRow updateRow = formRow(performance, "Update Continuously");
     updateContinuously = toggle(updateRow.editor);
@@ -804,6 +863,34 @@ void EditorSettingsUi::build(EditorUiKit& kit)
          "usually installed, and what is found shows dimmed. A folder chosen here passes before all.",
          "dim", 3.0f);
     describedTools.reset();
+
+    // The keys of the actions, by the categories of Godot's list.
+    {
+        const float tool = closeButtonSize();
+        const float bindWidth = std::round(font * 13.0f);
+        std::string_view category;
+        for (std::size_t i = 0; i < shortcutCount; ++i)
+        {
+            const ShortcutInfo& info = shortcutInfos()[i];
+            if (i == 0 || info.category != category)
+            {
+                category = info.category;
+                static_cast<void>(pageCard(kit, shortcutsPage, std::string(category)));
+            }
+            const FormRow row = formRow(sections.back(), std::string(info.label));
+            ShortcutRow& made = shortcutRows[i];
+            made.bind = button(kit, row.editor, std::nullopt, "None", "button", bindWidth, line - 4.0f);
+            placeRight(scene(), made.bind.entity, tool * 2.0f + gap * 2.0f, bindWidth);
+            made.reset = toolButton(kit, row.editor, Icon::Undo, rightButton(tool, tool + gap));
+            made.clear = toolButton(kit, row.editor, Icon::Trash, rightButton(tool, 0.0f));
+            tooltip(made.bind.entity, "Click, then press the keys; Escape leaves them as they are");
+            tooltip(made.reset.entity, "Back to its own keys");
+            tooltip(made.clear.entity, "No keys");
+        }
+        note(&sections.back(), "A letter follows the layout of the keyboard, as the other shortcuts of the editor do: Ctrl+Z "
+                               "undoes on a French keyboard too.",
+             "dim", 2.0f);
+    }
 
     Section& handles = pageCard(kit, viewportPage, "Handles and Lines");
     for (std::size_t i = 0; i < 4; ++i)
@@ -853,6 +940,25 @@ void EditorSettingsUi::build(EditorUiKit& kit)
          "These preferences are saved for the editor and do not change the game's rendering or "
          "physics.",
          "dim", 3.0f);
+    Section& navigation = pageCard(kit, viewportPage, "Navigation");
+    for (std::size_t i = 0; i < navigationNumbers.size(); ++i)
+    {
+        const auto& field = navigationNumbers[i];
+        const bool speed = field.member == &ViewportSettings::freelookBaseSpeed;
+        navigationNumberFields[i] = numbers(formRow(navigation, std::string(field.label)).editor, single,
+                                            {.minValue = field.minimum,
+                                             .maxValue = field.maximum,
+                                             .dragSpeed = speed ? 0.1f : 0.01f,
+                                             .decimals = speed ? 1 : 2,
+                                             .format = speed ? "{} m/s" : "{}"})
+                                        .front();
+    }
+    for (std::size_t i = 0; i < navigationToggles.size(); ++i)
+        navigationToggleFields[i] = toggle(formRow(navigation, std::string(navigationToggles[i].label)).editor);
+    note(&navigation,
+         "The right button flies with W A S D, from the base speed, which the wheel changes while flying. The middle "
+         "button pans, the left one with Alt orbits, and the wheel zooms.",
+         "dim", 3.0f);
 
     constexpr std::array<std::string_view, 3> categories{"C#", "C++", "Devex Files"};
     Section& detection = pageCard(kit, scriptsPage, "Installed Editors");
@@ -893,6 +999,14 @@ void EditorSettingsUi::build(EditorUiKit& kit)
     wrapLines = toggle(formRow(writing, "Wrap Lines").editor);
     note(&writing, "Cuts the lines too long for the text editor at its right edge, between words when it can, instead of scrolling across.", "dim",
          3.0f);
+    tabSize = numbers(formRow(writing, "Tab Size").editor, single,
+                      scene::UiNumberField{.minValue = 1.0f, .maxValue = 16.0f, .step = 1.0f, .dragSpeed = 0.05f, .decimals = 0, .format = "{} spaces"})
+                  .front();
+    lineNumbers = toggle(formRow(writing, "Line Numbers").editor);
+    codeFolding = toggle(formRow(writing, "Code Folding").editor);
+    autoIndent = toggle(formRow(writing, "Auto Indent").editor);
+    highlightCurrentLine = toggle(formRow(writing, "Highlight Current Line").editor);
+    note(&writing, "Tab writes as many spaces as Tab Size, which is also how wide a tab of a file is drawn.", "dim", 2.0f);
     for (std::size_t i = 0; i < servers.size(); ++i)
     {
         Section& language =
@@ -930,6 +1044,15 @@ void EditorSettingsUi::build(EditorUiKit& kit)
          "Inside Editor keeps the embedded game view and live inspection. Play uses a temporary "
          "scene copy in either mode, including unsaved changes.",
          "dim", 4.0f);
+    const FormRow placementRow = formRow(play, "Window Placement");
+    playPlacement = choice(placementRow.editor);
+    tooltip(placementRow.row, "Where the window of the game goes, on the screen of the editor, when it plays in its own process");
+    constexpr std::array<std::string_view, 2> corner{"X", "Y"};
+    playPosition = numbers(formRow(play, "Window Position").editor, corner,
+                           scene::UiNumberField{.minValue = -10000.0f, .maxValue = 10000.0f, .step = 1.0f, .dragSpeed = 1.0f, .decimals = 0});
+    const FormRow saveRow = formRow(play, "Save Before Play");
+    saveBeforePlay = toggle(saveRow.editor);
+    tooltip(saveRow.row, "Play saves the scenes that have a file first, as Godot's Save Before Running");
 #ifdef _WIN32
     Section& terminal = pageCard(kit, compilationPage, "Terminal");
     terminalMode = choice(formRow(terminal, "Terminal").editor);
@@ -1037,6 +1160,15 @@ void EditorSettingsUi::update(ToolsState& state, EditorUiKit& kit, core::Duratio
         setSwatch(viewportColorFields[i], linearOf(viewport.*viewportColors[i].member), false);
     for (std::size_t i = 0; i < viewportToggles.size(); ++i)
         setToggle(viewportToggleFields[i], viewport.*viewportToggles[i].member);
+    for (std::size_t i = 0; i < navigationNumbers.size(); ++i)
+        setNumber(navigationNumberFields[i], viewport.*navigationNumbers[i].member);
+    for (std::size_t i = 0; i < navigationToggles.size(); ++i)
+        setToggle(navigationToggleFields[i], viewport.*navigationToggles[i].member);
+    setNumber(tabSize, static_cast<float>(state.scripts.tabSize));
+    setToggle(lineNumbers, state.scripts.lineNumbers);
+    setToggle(codeFolding, state.scripts.codeFolding);
+    setToggle(autoIndent, state.scripts.autoIndent);
+    setToggle(highlightCurrentLine, state.scripts.highlightCurrentLine);
     for (std::size_t i = 0; i < editors.size(); ++i)
     {
         const EditorFields& fields = editors[i];
@@ -1101,6 +1233,11 @@ void EditorSettingsUi::update(ToolsState& state, EditorUiKit& kit, core::Duratio
     }
     setChoice(playMode, {"Separate Process", "Inside Editor"},
               state.scripts.separateProcess ? 0 : 1);
+    setChoice(playPlacement, {"Default", "Top Left", "Centered", "Custom Position", "Maximized"},
+              static_cast<std::int32_t>(state.scripts.playPlacement));
+    setNumber(playPosition[0], static_cast<float>(state.scripts.playWindowX));
+    setNumber(playPosition[1], static_cast<float>(state.scripts.playWindowY));
+    setToggle(saveBeforePlay, state.scripts.saveBeforePlay);
     if (terminalMode.isValid())
     {
         setChoice(terminalMode, {"Hidden", "Shown"}, state.scripts.showTerminal ? 1 : 0);
@@ -1134,10 +1271,30 @@ void EditorSettingsUi::update(ToolsState& state, EditorUiKit& kit, core::Duratio
             viewport.*viewportToggles[i].member =
                 scene().get<scene::UiToggle>(viewportToggleFields[i]).value;
     }
+    for (std::size_t i = 0; i < navigationNumbers.size(); ++i)
+    {
+        if (world.wasChanged(navigationNumberFields[i]))
+            viewport.*navigationNumbers[i].member = scene().get<scene::UiNumberField>(navigationNumberFields[i]).value;
+    }
+    for (std::size_t i = 0; i < navigationToggles.size(); ++i)
+    {
+        if (world.wasChanged(navigationToggleFields[i]))
+            viewport.*navigationToggles[i].member = scene().get<scene::UiToggle>(navigationToggleFields[i]).value;
+    }
 
     ScriptSettings scripts = state.scripts;
     if (world.wasChanged(wrapLines))
         scripts.wrapLines = scene().get<scene::UiToggle>(wrapLines).value;
+    if (world.wasChanged(tabSize))
+        scripts.tabSize = static_cast<std::uint32_t>(std::clamp(std::lround(scene().get<scene::UiNumberField>(tabSize).value), 1L, 16L));
+    if (world.wasChanged(lineNumbers))
+        scripts.lineNumbers = scene().get<scene::UiToggle>(lineNumbers).value;
+    if (world.wasChanged(codeFolding))
+        scripts.codeFolding = scene().get<scene::UiToggle>(codeFolding).value;
+    if (world.wasChanged(autoIndent))
+        scripts.autoIndent = scene().get<scene::UiToggle>(autoIndent).value;
+    if (world.wasChanged(highlightCurrentLine))
+        scripts.highlightCurrentLine = scene().get<scene::UiToggle>(highlightCurrentLine).value;
     for (std::size_t i = 0; i < servers.size(); ++i)
     {
         auto& server = scripts.languageServers[i];
@@ -1209,6 +1366,15 @@ void EditorSettingsUi::update(ToolsState& state, EditorUiKit& kit, core::Duratio
     }
     if (world.wasChanged(playMode))
         scripts.separateProcess = scene().get<scene::UiDropdown>(playMode).selected == 0;
+    if (world.wasChanged(playPlacement))
+        scripts.playPlacement = static_cast<PlayWindowPlacement>(
+            std::clamp(scene().get<scene::UiDropdown>(playPlacement).selected, 0, static_cast<std::int32_t>(PlayWindowPlacement::Maximized)));
+    if (world.wasChanged(playPosition[0]))
+        scripts.playWindowX = static_cast<std::int32_t>(std::lround(scene().get<scene::UiNumberField>(playPosition[0]).value));
+    if (world.wasChanged(playPosition[1]))
+        scripts.playWindowY = static_cast<std::int32_t>(std::lround(scene().get<scene::UiNumberField>(playPosition[1]).value));
+    if (world.wasChanged(saveBeforePlay))
+        scripts.saveBeforePlay = scene().get<scene::UiToggle>(saveBeforePlay).value;
     if (terminalMode.isValid() && world.wasChanged(terminalMode))
     {
         scripts.showTerminal = scene().get<scene::UiDropdown>(terminalMode).selected == 1;
@@ -1304,9 +1470,94 @@ void EditorSettingsUi::update(ToolsState& state, EditorUiKit& kit, core::Duratio
                                           });
         }
     }
+    // The layouts of the panels: those saved, each on its line, the others hidden.
+    for (std::size_t i = 0; i < layoutRows.size(); ++i)
+    {
+        const LayoutRow& row = layoutRows[i];
+        const bool shown = i < state.savedLayouts.size();
+        showLine(sections[layoutSection], row.row, shown);
+        if (!shown)
+        {
+            continue;
+        }
+        scene().get<scene::UiText>(row.name).text = state.savedLayouts[i].first;
+        if (world.wasClicked(row.apply.entity))
+        {
+            state.dock = state.savedLayouts[i].second;
+            state.dockChanged = true;
+        }
+    }
+    for (std::size_t i = 0; i < layoutRows.size() && i < state.savedLayouts.size(); ++i)
+    {
+        if (world.wasClicked(layoutRows[i].remove.entity))
+        {
+            state.savedLayouts.erase(state.savedLayouts.begin() + static_cast<std::ptrdiff_t>(i));
+            state.scriptSettingsUnsaved = true;
+            break;
+        }
+    }
+    enable(saveLayout, !scene().get<scene::UiText>(layoutName).text.empty());
+    if (world.wasClicked(saveLayout.entity))
+    {
+        const std::string name = scene().get<scene::UiText>(layoutName).text;
+        const auto same = std::ranges::find(state.savedLayouts, name, &std::pair<std::string, DockLayout>::first);
+        if (same != state.savedLayouts.end())
+        {
+            same->second = state.dock;
+        }
+        else if (!name.empty() && state.savedLayouts.size() < savedLayoutLimit)
+        {
+            state.savedLayouts.emplace_back(name, state.dock);
+        }
+        state.scriptSettingsUnsaved = true;
+    }
+
+    // Shortcuts: a click waits for keys, the next ones pressed; Escape gives up.
+    ShortcutSettings shortcuts = state.shortcuts;
+    if (capturing)
+    {
+        if (state.input.pressed(platform::Key::Escape, false))
+        {
+            capturing.reset();
+        }
+        else if (const std::optional<ShortcutChord> chord = pressedChord(state.input))
+        {
+            shortcuts.set(*capturing, ShortcutChords{*chord, ShortcutChord{}});
+            capturing.reset();
+        }
+    }
+    for (std::size_t i = 0; i < shortcutCount; ++i)
+    {
+        const auto shortcut = static_cast<Shortcut>(i);
+        const ShortcutRow& row = shortcutRows[i];
+        if (world.wasClicked(row.bind.entity))
+        {
+            capturing = capturing == shortcut ? std::nullopt : std::optional(shortcut);
+        }
+        if (world.wasClicked(row.reset.entity))
+        {
+            shortcuts.set(shortcut, shortcutInfo(shortcut).defaults);
+        }
+        if (world.wasClicked(row.clear.entity))
+        {
+            shortcuts.set(shortcut, ShortcutChords{});
+        }
+        const std::string keys = capturing == shortcut ? std::string("Press the keys...") : chordsText(shortcuts.chords(shortcut));
+        if (row.bind.label.isValid() && scene().get<scene::UiText>(row.bind.label).text != keys)
+        {
+            relabel(kit, row.bind, keys);
+        }
+        enable(row.reset, !shortcuts.isDefault(shortcut));
+    }
+
     if (world.wasClicked(reset.entity))
     {
-        if (selected == exportPage)
+        if (selected == shortcutsPage)
+        {
+            shortcuts = ShortcutSettings{};
+            capturing.reset();
+        }
+        else if (selected == exportPage)
         {
             platform::setExportToolPaths({});
             state.scriptSettingsUnsaved = true;
@@ -1317,15 +1568,25 @@ void EditorSettingsUi::update(ToolsState& state, EditorUiKit& kit, core::Duratio
         }
         else if (selected == scriptsPage)
         {
-            scripts.editors = ScriptSettings{}.editors;
-            scripts.languageServers = ScriptSettings{}.languageServers;
-            scripts.wrapLines = false;
+            const ScriptSettings defaults;
+            scripts.editors = defaults.editors;
+            scripts.languageServers = defaults.languageServers;
+            scripts.wrapLines = defaults.wrapLines;
+            scripts.tabSize = defaults.tabSize;
+            scripts.lineNumbers = defaults.lineNumbers;
+            scripts.codeFolding = defaults.codeFolding;
+            scripts.autoIndent = defaults.autoIndent;
+            scripts.highlightCurrentLine = defaults.highlightCurrentLine;
         }
         else if (selected == compilationPage)
         {
             scripts.automaticCompilation = true;
             scripts.separateProcess = true;
             scripts.showTerminal = false;
+            scripts.playPlacement = PlayWindowPlacement::Default;
+            scripts.playWindowX = 0;
+            scripts.playWindowY = 0;
+            scripts.saveBeforePlay = false;
         }
         else if (selected == networkPage)
         {
@@ -1358,6 +1619,11 @@ void EditorSettingsUi::update(ToolsState& state, EditorUiKit& kit, core::Duratio
     if (scripts != state.scripts)
     {
         state.scripts = std::move(scripts);
+        state.scriptSettingsUnsaved = true;
+    }
+    if (shortcuts != state.shortcuts)
+    {
+        state.shortcuts = std::move(shortcuts);
         state.scriptSettingsUnsaved = true;
     }
 

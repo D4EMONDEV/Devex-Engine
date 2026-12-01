@@ -67,6 +67,7 @@ public:
     void dolly(float wheelSteps) noexcept;
     // Changes the flying speed by steps of the mouse wheel.
     void changeSpeed(float wheelSteps) noexcept;
+    void setSpeed(float speed) noexcept;
     // Moves the pivot to a sphere and backs away until the sphere fits the view.
     void frame(math::Vec3 center, float radius) noexcept;
 

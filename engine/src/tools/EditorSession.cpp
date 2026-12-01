@@ -1190,8 +1190,21 @@ void loadUserSettings(ToolsState& state, const std::filesystem::path& file)
         return;
     }
     state.projects = ProjectList::read(*document);
+    readShortcutSettings(*document, state.shortcuts);
+    state.savedLayouts.clear();
     for (const serialization::TextSection& section : document->sections)
     {
+        // A layout of the panels the user saved, by its name.
+        if (const serialization::TextValue* const name = section.type == "dock" ? section.findAttribute("layout_name") : nullptr)
+        {
+            const std::string* const named = serialization::asString(*name);
+            if (std::optional<DockLayout> layout = DockLayout::read(section);
+                named != nullptr && !named->empty() && layout && state.savedLayouts.size() < savedLayoutLimit)
+            {
+                state.savedLayouts.emplace_back(*named, std::move(*layout));
+            }
+            continue;
+        }
         if (section.type == "theme")
         {
             state.theme = readThemeSettings(section);
@@ -1226,6 +1239,15 @@ void saveUserSettings(const ToolsState& state)
     document.sections.push_back(writeViewportSettings(state.viewportSettings));
     document.sections.push_back(writeScriptSettings(state.scripts));
     document.sections.push_back(writeUpdateSettings(state.updates));
+    for (serialization::TextSection& shortcut : writeShortcutSettings(state.shortcuts))
+    {
+        document.sections.push_back(std::move(shortcut));
+    }
+    for (const auto& [name, layout] : state.savedLayouts)
+    {
+        serialization::TextSection& written = document.sections.emplace_back(layout.write());
+        written.attributes.insert(written.attributes.begin(), {"layout_name", serialization::TextValue(name)});
+    }
     document.sections.push_back(platform::writeExportToolPaths(platform::exportToolPaths()));
     state.projects.write(document);
     std::error_code error;

@@ -320,6 +320,7 @@ devex_add_tests(tools
         tools/TileAtlasPaletteTests.cpp
         tools/ViewportSettingsTests.cpp
         tools/ScriptSettingsTests.cpp
+        tools/ShortcutsTests.cpp
         tools/ToolsOverlayTests.cpp
         tools/AutosaveTests.cpp
         tools/ExportWindowTests.cpp

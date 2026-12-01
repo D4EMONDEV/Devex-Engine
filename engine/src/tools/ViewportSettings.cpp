@@ -14,6 +14,27 @@ namespace devex::tools::detail
 ViewportSettings readViewportSettings(const serialization::TextSection& section)
 {
     ViewportSettings settings;
+    const auto readNumber = [&](const ViewportNumber& field) {
+        if (const auto* value = section.findAttribute(field.key))
+        {
+            if (const auto number = serialization::asNumber(*value); number && std::isfinite(*number))
+            {
+                settings.*field.member =
+                    static_cast<float>(std::clamp(*number, static_cast<double>(field.minimum), static_cast<double>(field.maximum)));
+            }
+        }
+    };
+    for (const auto& field : navigationNumbers)
+    {
+        readNumber(field);
+    }
+    for (const auto& field : navigationToggles)
+    {
+        if (const auto* value = section.findAttribute(field.key))
+        {
+            settings.*field.member = serialization::asBool(*value).value_or(settings.*field.member);
+        }
+    }
     for (const auto& field : viewportNumbers)
     {
         if (const auto* value = section.findAttribute(field.key))
@@ -63,6 +84,14 @@ serialization::TextSection writeViewportSettings(const ViewportSettings& setting
             TextValue("#" + ui::hexFromColor(math::Vec4(settings.*field.member, 1.0f), false)));
     }
     for (const auto& field : viewportToggles)
+    {
+        section.attributes.emplace_back(std::string(field.key), TextValue(settings.*field.member));
+    }
+    for (const auto& field : navigationNumbers)
+    {
+        section.attributes.emplace_back(std::string(field.key), TextValue(static_cast<double>(settings.*field.member)));
+    }
+    for (const auto& field : navigationToggles)
     {
         section.attributes.emplace_back(std::string(field.key), TextValue(settings.*field.member));
     }

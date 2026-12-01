@@ -327,7 +327,7 @@ PlayGroup::~PlayGroup()
 
 core::Result<void> PlayGroup::start(const asset::Project& project, const scene::Scene& scene, asset::AssetId source,
                                      const std::filesystem::path& player, bool waitForDebugger, std::uint32_t instances, bool connect,
-                                     const platform::ScreenArea& area)
+                                     const platform::ScreenArea& area, std::optional<platform::ScreenArea> single)
 {
     if (m_status.running)
         return core::makeError(core::ErrorCode::InvalidState, "a game is already running");
@@ -344,7 +344,7 @@ core::Result<void> PlayGroup::start(const asset::Project& project, const scene::
         const PlayInstance instance{.index = index,
                                     .count = count,
                                     .port = port,
-                                    .area = count > 1 && area.width != 0 ? std::optional(playWindowArea(area, index, count)) : std::nullopt};
+                                    .area = count > 1 && area.width != 0 ? std::optional(playWindowArea(area, index, count)) : single};
         auto process = std::make_unique<PlayProcess>();
         // Every snapshot now, so that they are all of the same scene however late they start.
         if (core::Result<void> prepared = process->prepare(project, scene, source, waitForDebugger && index == 1, instance); !prepared)

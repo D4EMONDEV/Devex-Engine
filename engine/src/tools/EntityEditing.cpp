@@ -284,18 +284,18 @@ void addEntityEditEntries(ToolsState& state, scene::Scene& scene, std::vector<Me
 {
     const bool hasSelection = scene.findEntity(state.selection.active()).isValid();
     const bool deletable = canDeleteSelection(state, scene);
-    entries.push_back({.icon = Icon::Scissors, .label = "Cut", .shortcut = "Ctrl+X", .enabled = deletable,
+    entries.push_back({.icon = Icon::Scissors, .label = "Cut", .shortcut = shortcutText(state.shortcuts, Shortcut::Cut), .enabled = deletable,
                        .action = [](ToolsState& tools, scene::Scene& edited) { cutSelection(tools, edited); }});
-    entries.push_back({.icon = Icon::Copy, .label = "Copy", .shortcut = "Ctrl+C", .enabled = hasSelection,
+    entries.push_back({.icon = Icon::Copy, .label = "Copy", .shortcut = shortcutText(state.shortcuts, Shortcut::Copy), .enabled = hasSelection,
                        .action = [](ToolsState& tools, scene::Scene& edited) { copySelection(tools, edited); }});
-    entries.push_back({.icon = Icon::ClipboardPaste, .label = "Paste", .shortcut = "Ctrl+V",
+    entries.push_back({.icon = Icon::ClipboardPaste, .label = "Paste", .shortcut = shortcutText(state.shortcuts, Shortcut::Paste),
                        .enabled = scene::isEntityCopy(state.platform.clipboardText()),
                        .action = [](ToolsState& tools, scene::Scene& edited) { pasteEntities(tools, edited); }});
-    entries.push_back({.icon = Icon::CopyPlus, .label = "Duplicate", .shortcut = "Ctrl+D", .enabled = hasSelection,
+    entries.push_back({.icon = Icon::CopyPlus, .label = "Duplicate", .shortcut = shortcutText(state.shortcuts, Shortcut::Duplicate), .enabled = hasSelection,
                        .action = [](ToolsState& tools, scene::Scene& edited) { duplicateSelection(tools, edited); }});
-    entries.push_back({.icon = Icon::Pencil, .label = "Rename", .shortcut = "F2", .enabled = hasSelection,
+    entries.push_back({.icon = Icon::Pencil, .label = "Rename", .shortcut = shortcutText(state.shortcuts, Shortcut::Rename), .enabled = hasSelection,
                        .action = [](ToolsState& tools, scene::Scene&) { startRename(tools, tools.selection.active()); }});
-    entries.push_back({.label = "Select All", .shortcut = "Ctrl+A",
+    entries.push_back({.label = "Select All", .shortcut = shortcutText(state.shortcuts, Shortcut::SelectAll),
                        .action = [](ToolsState& tools, scene::Scene& edited) { selectAll(tools, edited); }});
     if (state.mode == ToolsMode::Editor)
     {
@@ -303,7 +303,7 @@ void addEntityEditEntries(ToolsState& state, scene::Scene& scene, std::vector<Me
             return state.hiddenEntities.contains(entity);
         });
         entries.push_back({.icon = allHidden ? Icon::Eye : Icon::EyeOff, .label = allHidden ? "Show in Viewport" : "Hide in Viewport",
-                           .shortcut = "H", .enabled = hasSelection,
+                           .shortcut = shortcutText(state.shortcuts, Shortcut::ToggleVisibility), .enabled = hasSelection,
                            .action = [](ToolsState& tools, scene::Scene& edited) { toggleSelectionHidden(tools, edited); }});
         entries.push_back({.label = "Show All in Viewport", .enabled = !state.hiddenEntities.empty(),
                            .action = [](ToolsState& tools, scene::Scene&) {
@@ -312,7 +312,7 @@ void addEntityEditEntries(ToolsState& state, scene::Scene& scene, std::vector<Me
                            }});
     }
     entries.push_back(MenuEntry::line());
-    entries.push_back({.icon = Icon::Trash, .label = "Delete", .shortcut = "Delete", .enabled = deletable,
+    entries.push_back({.icon = Icon::Trash, .label = "Delete", .shortcut = shortcutText(state.shortcuts, Shortcut::Delete), .enabled = deletable,
                        .action = [](ToolsState& tools, scene::Scene& edited) { deleteSelection(tools, edited); }});
 }
 
@@ -324,36 +324,36 @@ void handleEntityShortcuts(ToolsState& state, scene::Scene& scene)
     {
         return;
     }
-    const auto pressed = [&state](KeyModifiers modifiers, auto key) { return state.input.chord(modifiers, key); };
-    if (pressed(KeyModifiers{.ctrl = true}, 'c'))
+    const auto pressed = [&state](Shortcut shortcut) { return shortcutPressed(state.input, state.shortcuts, shortcut); };
+    if (pressed(Shortcut::Copy))
     {
         copySelection(state, scene);
     }
-    else if (pressed(KeyModifiers{.ctrl = true}, 'x'))
+    else if (pressed(Shortcut::Cut))
     {
         cutSelection(state, scene);
     }
-    else if (pressed(KeyModifiers{.ctrl = true}, 'v'))
+    else if (pressed(Shortcut::Paste))
     {
         pasteEntities(state, scene);
     }
-    else if (pressed(KeyModifiers{.ctrl = true}, 'd'))
+    else if (pressed(Shortcut::Duplicate))
     {
         duplicateSelection(state, scene);
     }
-    else if (pressed(KeyModifiers{.ctrl = true}, 'a'))
+    else if (pressed(Shortcut::SelectAll))
     {
         selectAll(state, scene);
     }
-    else if (pressed(KeyModifiers{}, platform::Key::F2))
+    else if (pressed(Shortcut::Rename))
     {
         startRename(state, state.selection.active());
     }
-    else if (pressed(KeyModifiers{}, 'h'))
+    else if (pressed(Shortcut::ToggleVisibility))
     {
         toggleSelectionHidden(state, scene);
     }
-    else if (pressed(KeyModifiers{}, platform::Key::Delete))
+    else if (pressed(Shortcut::Delete))
     {
         deleteSelection(state, scene);
     }

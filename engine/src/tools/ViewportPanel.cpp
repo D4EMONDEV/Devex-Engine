@@ -232,17 +232,26 @@ void handleCamera(ToolsState& state, bool hovered, math::Vec2 size, math::Vec2 m
         if (state.panning)
         {
             state.panning = state.input.down(Mouse::Right) || state.input.down(Mouse::Middle);
-            state.camera.pan(math::Vec2(state.input.mouseDelta().x, state.input.mouseDelta().y) * state.pixelsPerPoint, size.y);
+            state.camera.pan(math::Vec2(state.input.mouseDelta().x, state.input.mouseDelta().y) * state.pixelsPerPoint *
+                                 state.viewportSettings.panSpeed,
+                             size.y);
         }
         if (hovered && state.input.wheel().y != 0.0f)
         {
-            state.camera.zoomAt(state.input.wheel().y, mouse, size);
+            state.camera.zoomAt(state.input.wheel().y * state.viewportSettings.zoomSpeed, mouse, size);
         }
         return;
     }
 
+    // The mouse as the settings of the editor ask: faster or slower, either axis turned over.
+    const ViewportSettings& navigation = state.viewportSettings;
+    const auto turned = [&](math::Vec2 delta, float sensitivity) {
+        return math::Vec2{delta.x * (navigation.invertXAxis ? -1.0f : 1.0f), delta.y * (navigation.invertYAxis ? -1.0f : 1.0f)} * sensitivity;
+    };
     if (hovered && state.input.clicked(Mouse::Right))
     {
+        // Flying starts from the base speed, which the wheel changes until it ends.
+        state.camera.setSpeed(navigation.freelookBaseSpeed);
         state.flying = true;
         state.window.setMouseCaptured(true);
         state.hosts.focusCurrent();
@@ -256,7 +265,7 @@ void handleCamera(ToolsState& state, bool hovered, math::Vec2 size, math::Vec2 m
         }
         else
         {
-            state.camera.look(input.mouseDelta());
+            state.camera.look(turned(input.mouseDelta(), navigation.freelookSensitivity));
             const auto axis = [&](Key positive, Key negative) {
                 return (input.isKeyDown(positive) ? 1.0f : 0.0f) - (input.isKeyDown(negative) ? 1.0f : 0.0f);
             };
@@ -276,7 +285,8 @@ void handleCamera(ToolsState& state, bool hovered, math::Vec2 size, math::Vec2 m
     if (state.panning)
     {
         state.panning = state.input.down(Mouse::Middle);
-        state.camera.pan(math::Vec2(state.input.mouseDelta().x, state.input.mouseDelta().y) * state.pixelsPerPoint, size.y);
+        state.camera.pan(math::Vec2(state.input.mouseDelta().x, state.input.mouseDelta().y) * state.pixelsPerPoint * navigation.panSpeed,
+                         size.y);
     }
 
     if (hovered && state.input.alt() && state.input.clicked(Mouse::Left))
@@ -286,12 +296,12 @@ void handleCamera(ToolsState& state, bool hovered, math::Vec2 size, math::Vec2 m
     if (state.orbiting)
     {
         state.orbiting = state.input.down(Mouse::Left);
-        state.camera.orbit(math::Vec2(state.input.mouseDelta().x, state.input.mouseDelta().y));
+        state.camera.orbit(turned(math::Vec2(state.input.mouseDelta().x, state.input.mouseDelta().y), navigation.orbitSensitivity));
     }
 
     if (hovered && !state.flying && state.input.wheel().y != 0.0f)
     {
-        state.camera.dolly(state.input.wheel().y);
+        state.camera.dolly(state.input.wheel().y * navigation.zoomSpeed);
     }
 }
 
@@ -468,32 +478,34 @@ void handleMaterialDrop(ToolsState& state, scene::Scene& scene, math::Vec2 mouse
 
 void handleKeys(ToolsState& state, scene::Scene& scene)
 {
-    // Ctrl and a letter belong to the editing shortcuts: Ctrl+X cuts, it does not switch the space.
-    if (state.flying || state.typing || state.input.ctrl())
+    // The tools take their keys while nothing is typed: Ctrl and a letter belong to the editing shortcuts unless the user
+    // gave them to a tool.
+    if (state.flying || state.typing)
     {
         return;
     }
-    if (state.input.letterPressed('q', false))
+    const auto pressed = [&state](Shortcut shortcut) { return shortcutPressed(state.input, state.shortcuts, shortcut); };
+    if (pressed(Shortcut::SelectTool))
     {
         state.tool = EditorTool::Select;
     }
-    if (state.input.letterPressed('w', false))
+    if (pressed(Shortcut::MoveTool))
     {
         state.tool = EditorTool::Move;
     }
-    if (state.input.letterPressed('e', false))
+    if (pressed(Shortcut::RotateTool))
     {
         state.tool = EditorTool::Rotate;
     }
-    if (state.input.letterPressed('r', false))
+    if (pressed(Shortcut::ScaleTool))
     {
         state.tool = EditorTool::Scale;
     }
-    if (state.input.letterPressed('x', false))
+    if (pressed(Shortcut::ToggleLocalSpace))
     {
         state.gizmo.space = state.gizmo.space == GizmoSpace::World ? GizmoSpace::Local : GizmoSpace::World;
     }
-    if (state.input.letterPressed('f', false))
+    if (pressed(Shortcut::FrameSelection))
     {
         frameSelection(state, scene);
     }

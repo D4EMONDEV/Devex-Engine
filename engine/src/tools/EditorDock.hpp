@@ -74,6 +74,9 @@ struct DEVEX_API DockLayout
     [[nodiscard]] static std::optional<DockLayout> read(const serialization::TextSection& section);
 };
 
+// The most layouts of the panels the user keeps by name.
+inline constexpr std::size_t savedLayoutLimit = 8;
+
 // A rectangle of the screen, in points of the window.
 struct DEVEX_API DockRect
 {

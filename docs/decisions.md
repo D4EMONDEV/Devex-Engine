@@ -6393,6 +6393,21 @@ les réglages mobiles, ni les langues. La copie que la fenêtre modifie est main
   panneau de mixeur en bas avec des vumètres, comme celui de Godot ; Chorus, Phaser, Pitch Shift, Spectrum Analyzer et
   Record.
 
+### Les réglages de l'éditeur (2026-12-01)
+
+- **Les raccourcis** (`tools/Shortcuts.hpp`) : chaque action de l'éditeur a un identifiant (`scene/save`), une catégorie
+  et ses touches, jusqu'à deux, comme Godot ; Editor Settings > Shortcuts les change d'un clic puis des touches, les remet
+  ou les retire, et seules celles changées s'écrivent dans `editor.dvx` (`[shortcut id=… keys=…]`). Une lettre suit la
+  disposition du clavier, comme avant. Les menus montrent les touches choisies. Annuler et Rétablir restent Ctrl+Z et
+  Ctrl+Y : les champs de texte et chaque panneau les prennent aussi.
+- **La navigation 3D** (Editor Settings > Viewport > Navigation) : sensibilités de l'orbite et du vol, vitesse de départ
+  du vol, du zoom et du déplacement, axes inversés, comme Editors > 3D de Godot.
+- **L'éditeur de texte** (Script Editors > Devex Script) : largeur d'une tabulation, numéros de ligne, repli, indentation
+  automatique, ligne du curseur.
+- **Play** (Compilation > Play) : où va la fenêtre du jeu lancé dans son processus (par défaut, en haut à gauche, au
+  centre, à une position, agrandie), comme Run > Window Placement de Godot, et enregistrer les scènes avant de jouer
+  (celles qui ont un fichier).
+
 ## Le web et Android comme Godot les exporte — décidé le 2026-11-29
 
 Trouvé en essayant la 0.13.1 installée, et décidé avec l'utilisateur :

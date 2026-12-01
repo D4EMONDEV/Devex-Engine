@@ -1107,6 +1107,9 @@ target_sources(devex_tools
         src/tools/InputSettings.cpp
         src/tools/GlobalSettings.cpp
         src/tools/MixerSettings.cpp
+        src/tools/PlayPlacement.cpp
+        src/tools/Shortcuts.cpp
+        src/tools/Shortcuts.hpp
         src/tools/AddonSettings.cpp
         src/tools/InspectorPages.cpp
         src/tools/InspectorPanel.cpp

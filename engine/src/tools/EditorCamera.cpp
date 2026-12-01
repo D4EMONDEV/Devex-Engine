@@ -202,6 +202,11 @@ void EditorCamera::dolly(float wheelSteps) noexcept
     m_distance = std::clamp(m_distance * std::pow(0.85f, wheelSteps), minimumDistance, maximumDistance);
 }
 
+void EditorCamera::setSpeed(float speed) noexcept
+{
+    m_speed = std::clamp(speed, 0.1f, 1000.0f);
+}
+
 void EditorCamera::changeSpeed(float wheelSteps) noexcept
 {
     m_speed = std::clamp(m_speed * std::pow(1.2f, wheelSteps), 0.1f, 1000.0f);

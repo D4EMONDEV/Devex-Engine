@@ -83,6 +83,24 @@ ScriptSettings readScriptSettings(const serialization::TextSection& section)
         settings.connectPlayInstances = serialization::asBool(*value).value_or(true);
     if (const auto* value = section.findAttribute("wrap_lines"))
         settings.wrapLines = serialization::asBool(*value).value_or(false);
+    const auto flag = [&](std::string_view key, bool& value) {
+        if (const auto* found = section.findAttribute(key))
+            value = serialization::asBool(*found).value_or(value);
+    };
+    if (const auto* value = section.findAttribute("tab_size"))
+        settings.tabSize = static_cast<std::uint32_t>(std::clamp<std::int64_t>(serialization::asInteger(*value).value_or(4), 1, 16));
+    flag("line_numbers", settings.lineNumbers);
+    flag("code_folding", settings.codeFolding);
+    flag("auto_indent", settings.autoIndent);
+    flag("highlight_current_line", settings.highlightCurrentLine);
+    if (const auto* value = section.findAttribute("play_placement"))
+        settings.playPlacement = static_cast<PlayWindowPlacement>(
+            std::clamp<std::int64_t>(serialization::asInteger(*value).value_or(0), 0, static_cast<std::int64_t>(PlayWindowPlacement::Maximized)));
+    if (const auto* value = section.findAttribute("play_window_x"))
+        settings.playWindowX = static_cast<std::int32_t>(std::clamp<std::int64_t>(serialization::asInteger(*value).value_or(0), -100000, 100000));
+    if (const auto* value = section.findAttribute("play_window_y"))
+        settings.playWindowY = static_cast<std::int32_t>(std::clamp<std::int64_t>(serialization::asInteger(*value).value_or(0), -100000, 100000));
+    flag("save_before_play", settings.saveBeforePlay);
     return settings;
 }
 
@@ -111,6 +129,15 @@ serialization::TextSection writeScriptSettings(const ScriptSettings& settings)
     section.attributes.push_back({"play_instances", std::int64_t{settings.playInstances}});
     section.attributes.push_back({"connect_play_instances", settings.connectPlayInstances});
     section.attributes.push_back({"wrap_lines", settings.wrapLines});
+    section.attributes.push_back({"tab_size", std::int64_t{settings.tabSize}});
+    section.attributes.push_back({"line_numbers", settings.lineNumbers});
+    section.attributes.push_back({"code_folding", settings.codeFolding});
+    section.attributes.push_back({"auto_indent", settings.autoIndent});
+    section.attributes.push_back({"highlight_current_line", settings.highlightCurrentLine});
+    section.attributes.push_back({"play_placement", static_cast<std::int64_t>(settings.playPlacement)});
+    section.attributes.push_back({"play_window_x", std::int64_t{settings.playWindowX}});
+    section.attributes.push_back({"play_window_y", std::int64_t{settings.playWindowY}});
+    section.attributes.push_back({"save_before_play", settings.saveBeforePlay});
     return section;
 }
 

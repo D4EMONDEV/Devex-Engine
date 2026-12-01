@@ -371,6 +371,9 @@ public:
     // How many games Play starts, and whether they connect to one another by themselves.
     [[nodiscard]] std::uint32_t playInstances() const;
     [[nodiscard]] bool connectPlayInstances() const;
+    // Where the window of a single game Play starts goes, in the usable area of the screen of the editor, for a window
+    // of that size; nothing leaves it to the system.
+    [[nodiscard]] std::optional<platform::ScreenArea> playWindowArea(const platform::ScreenArea& usable, math::Extent2D window) const;
     void setExternalPlayStatus(ExternalPlayStatus status);
     [[nodiscard]] detail::RemoteInspectionTarget remoteInspectionTarget() const;
     void setRemoteInspection(detail::RemoteInspectionView view);

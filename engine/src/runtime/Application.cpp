@@ -1866,8 +1866,12 @@ void ApplicationRunner::startExternalPlay(bool waitForDebugger)
 #else
     const auto player = m_services.platform.baseDirectory() / "devex-player";
 #endif
+    // A single game goes where the settings of the editor put its window, at the size the project gives it.
+    const math::Extent2D windowSize{project.window.widthOverride > 0 ? project.window.widthOverride : project.window.width,
+                                    project.window.heightOverride > 0 ? project.window.heightOverride : project.window.height};
     if (auto started = m_externalPlay.start(project, played->scene, played->asset, player, waitForDebugger, m_services.tools->playInstances(),
-                                            m_services.tools->connectPlayInstances(), m_services.window.usableArea());
+                                            m_services.tools->connectPlayInstances(), m_services.window.usableArea(),
+                                            m_services.tools->playWindowArea(m_services.window.usableArea(), windowSize));
         !started)
         DEVEX_LOG_ERROR("Cannot start the game process: {}", started.error());
     m_services.tools->setExternalPlayStatus(m_externalPlay.status());

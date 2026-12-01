@@ -40,6 +40,18 @@ struct LanguageServerSettings
 inline constexpr std::uint32_t maxPlayInstances = 4;
 
 // User preferences, independent of the project. The three entries are C#, C++ and Devex text.
+// Where the window of a game Play starts in its own process goes, as Godot's Run > Window Placement.
+enum class PlayWindowPlacement : std::uint8_t
+{
+    // Where the system and the settings of the project put it.
+    Default,
+    TopLeft,
+    Centered,
+    CustomPosition,
+    // The whole screen the editor is on, framed.
+    Maximized,
+};
+
 struct ScriptSettings
 {
     std::array<ScriptEditorChoice, 3> editors;
@@ -54,6 +66,20 @@ struct ScriptSettings
     bool connectPlayInstances = true;
     // Devex Script cuts the lines too long for it at its right edge instead of scrolling across.
     bool wrapLines = false;
+    // The text editor of Devex, as Godot's Text Editor settings: the spaces a tab is, the number of each line, the
+    // blocks that fold, a new line under the first letter of the one above, and the line of the cursor shown.
+    std::uint32_t tabSize = 4;
+    bool lineNumbers = true;
+    bool codeFolding = true;
+    bool autoIndent = true;
+    bool highlightCurrentLine = true;
+    // The window of the game Play starts in its own process, on the screen of the editor; the custom position is from
+    // its top left corner, in its coordinates.
+    PlayWindowPlacement playPlacement = PlayWindowPlacement::Default;
+    std::int32_t playWindowX = 0;
+    std::int32_t playWindowY = 0;
+    // Play saves the scenes that have a file first, as Godot's Save Before Running.
+    bool saveBeforePlay = false;
 
     // Several games cannot all play inside the editor.
     [[nodiscard]] bool playsSeparately() const noexcept

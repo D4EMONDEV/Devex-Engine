@@ -115,7 +115,7 @@ class DEVEX_API PlayGroup
     // to one another when it says so.
     [[nodiscard]] core::Result<void> start(const asset::Project& project, const scene::Scene& scene, asset::AssetId source,
                                            const std::filesystem::path& player, bool waitForDebugger, std::uint32_t instances, bool connect,
-                                           const platform::ScreenArea& area);
+                                           const platform::ScreenArea& area, std::optional<platform::ScreenArea> single = std::nullopt);
     void update();
     void pause(bool paused);
     [[nodiscard]] bool pauseRequested() const;

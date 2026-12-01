@@ -17,6 +17,7 @@
 #include "ProjectList.hpp"
 #include "SceneTabs.hpp"
 #include "ScriptSettings.hpp"
+#include "Shortcuts.hpp"
 #include "Selection.hpp"
 #include "TextDocument.hpp"
 #include "Theme.hpp"
@@ -885,6 +886,10 @@ struct DEVEX_API ToolsState
     bool viewportSettingsUnsaved = false;
     ScriptSettings scripts;
     bool scriptSettingsUnsaved = false;
+    // The keys the user gave the actions of the editor, saved with the settings.
+    ShortcutSettings shortcuts;
+    // The layouts of the panels the user saved by name, for every project, as Godot's Editor > Editor Layout.
+    std::vector<std::pair<std::string, DockLayout>> savedLayouts;
     // Whether a newer Devex is out: saved with the settings, asked once a day at most, at most once a start.
     UpdateSettings updates;
     TextFetcher fetchText;
@@ -1539,6 +1544,8 @@ DEVEX_API void renderEditorDialogs(ToolsState& state, render::RenderWorld& world
 // to the frame, those drawn this frame.
 DEVEX_API void renderFormWindows(ToolsState& state, render::RenderWorld& world);
 DEVEX_API void handleEditorShortcuts(ToolsState& state, scene::Scene& scene);
+// Asks for Play, the scenes saved first when the settings of the editor say so.
+DEVEX_API void requestPlay(ToolsState& state, scene::Scene& scene);
 // Opens the project's scenes when the project changed, handles dialog answers and pick results.
 DEVEX_API void updateEditorSession(ToolsState& state, scene::Scene& scene);
 DEVEX_API void updateWindowTitle(ToolsState& state, const scene::Scene& scene);

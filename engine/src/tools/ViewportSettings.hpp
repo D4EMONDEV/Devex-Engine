@@ -35,6 +35,15 @@ struct ViewportSettings
     bool showAudio = true;
     bool showPhysics = true;
     bool showNavigation = true;
+    // How the 3D view answers the mouse, as Godot's Editor Settings > Editors > 3D: sensitivities and speeds multiply
+    // those of the editor, the base speed is where flying starts from, in meters a second.
+    float orbitSensitivity = 1.0f;
+    float freelookSensitivity = 1.0f;
+    float freelookBaseSpeed = 6.0f;
+    float zoomSpeed = 1.0f;
+    float panSpeed = 1.0f;
+    bool invertYAxis = false;
+    bool invertXAxis = false;
 
     bool operator==(const ViewportSettings&) const = default;
 };
@@ -87,6 +96,18 @@ inline constexpr std::array viewportToggles{
     ViewportToggle{"show_audio", "Audio", &ViewportSettings::showAudio},
     ViewportToggle{"show_physics", "Physics and Joints", &ViewportSettings::showPhysics},
     ViewportToggle{"show_navigation", "Navigation", &ViewportSettings::showNavigation},
+};
+
+inline constexpr std::array navigationNumbers{
+    ViewportNumber{"orbit_sensitivity", "Orbit Sensitivity", &ViewportSettings::orbitSensitivity, 0.1f, 5.0f},
+    ViewportNumber{"freelook_sensitivity", "Freelook Sensitivity", &ViewportSettings::freelookSensitivity, 0.1f, 5.0f},
+    ViewportNumber{"freelook_base_speed", "Freelook Base Speed", &ViewportSettings::freelookBaseSpeed, 0.1f, 500.0f},
+    ViewportNumber{"zoom_speed", "Zoom Speed", &ViewportSettings::zoomSpeed, 0.1f, 5.0f},
+    ViewportNumber{"pan_speed", "Pan Speed", &ViewportSettings::panSpeed, 0.1f, 5.0f},
+};
+inline constexpr std::array navigationToggles{
+    ViewportToggle{"invert_y_axis", "Invert Y Axis", &ViewportSettings::invertYAxis},
+    ViewportToggle{"invert_x_axis", "Invert X Axis", &ViewportSettings::invertXAxis},
 };
 
 [[nodiscard]] DEVEX_API ViewportSettings

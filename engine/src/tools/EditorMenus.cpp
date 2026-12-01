@@ -49,14 +49,14 @@ void openPath(ToolsState& state, const std::filesystem::path& path)
                        .action = [](ToolsState& tools, scene::Scene& edited) { newSceneTab(tools, edited, scene::SceneKind::TwoD); }});
     entries.push_back({.icon = Icon::FilePlus, .label = "New 3D Scene", .enabled = editing,
                        .action = [](ToolsState& tools, scene::Scene& edited) { newSceneTab(tools, edited, scene::SceneKind::ThreeD); }});
-    entries.push_back({.icon = Icon::FolderOpen, .label = "Open Scene...", .shortcut = "Ctrl+O", .enabled = editing,
+    entries.push_back({.icon = Icon::FolderOpen, .label = "Open Scene...", .shortcut = shortcutText(state.shortcuts, Shortcut::OpenScene), .enabled = editing,
                        .action = [](ToolsState& tools, scene::Scene&) { showOpenSceneDialog(tools); }});
     entries.push_back(MenuEntry::line());
-    entries.push_back({.icon = Icon::Save, .label = "Save Scene", .shortcut = "Ctrl+S", .enabled = editing,
+    entries.push_back({.icon = Icon::Save, .label = "Save Scene", .shortcut = shortcutText(state.shortcuts, Shortcut::SaveScene), .enabled = editing,
                        .action = [](ToolsState& tools, scene::Scene& edited) { static_cast<void>(saveScene(tools, edited)); }});
-    entries.push_back({.label = "Save Scene As...", .shortcut = "Ctrl+Shift+S", .enabled = editing,
+    entries.push_back({.label = "Save Scene As...", .shortcut = shortcutText(state.shortcuts, Shortcut::SaveSceneAs), .enabled = editing,
                        .action = [](ToolsState& tools, scene::Scene&) { showSaveSceneDialog(tools); }});
-    entries.push_back({.label = "Save All Scenes", .shortcut = "Ctrl+Alt+S", .enabled = editing,
+    entries.push_back({.label = "Save All Scenes", .shortcut = shortcutText(state.shortcuts, Shortcut::SaveAllScenes), .enabled = editing,
                        .action = [](ToolsState& tools, scene::Scene& edited) { saveAllScenes(tools, edited); }});
     entries.push_back(MenuEntry::line());
     // What the scene is made for, as the root of a Godot scene is a Node2D or a Node3D.
@@ -73,7 +73,7 @@ void openPath(ToolsState& state, const std::filesystem::path& path)
     }
     entries.push_back(std::move(kinds));
     entries.push_back(MenuEntry::line());
-    entries.push_back({.icon = Icon::Close, .label = "Close Scene", .shortcut = "Ctrl+W", .enabled = editing && state.tabs.active().has_value(),
+    entries.push_back({.icon = Icon::Close, .label = "Close Scene", .shortcut = shortcutText(state.shortcuts, Shortcut::CloseScene), .enabled = editing && state.tabs.active().has_value(),
                        .action = [](ToolsState& tools, scene::Scene& edited) {
                            if (tools.tabs.active())
                            {
@@ -81,9 +81,9 @@ void openPath(ToolsState& state, const std::filesystem::path& path)
                            }
                        }});
     entries.push_back(MenuEntry::line());
-    entries.push_back({.icon = Icon::LogOut, .label = "Quit to Project List", .shortcut = "Ctrl+Shift+Q",
+    entries.push_back({.icon = Icon::LogOut, .label = "Quit to Project List", .shortcut = shortcutText(state.shortcuts, Shortcut::QuitToProjectList),
                        .action = [](ToolsState& tools, scene::Scene& edited) { requestAction(tools, edited, {.kind = PendingAction::Kind::CloseProject}); }});
-    entries.push_back({.label = "Quit", .shortcut = "Ctrl+Q",
+    entries.push_back({.label = "Quit", .shortcut = shortcutText(state.shortcuts, Shortcut::Quit),
                        .action = [](ToolsState& tools, scene::Scene& edited) { requestAction(tools, edited, {.kind = PendingAction::Kind::Quit}); }});
     return entries;
 }
@@ -124,7 +124,7 @@ void addHistoryEntries(ToolsState& state, std::vector<MenuEntry>& entries)
         entries.push_back({.icon = Icon::Layers, .label = "Create Child...", .enabled = hasSelection && state.selection.size() == 1,
                            .action = [](ToolsState& tools, scene::Scene&) { openCreateEntity(tools, tools.selection.active()); }});
         entries.push_back(MenuEntry::line());
-        entries.push_back({.icon = Icon::Crosshair, .label = "Frame Selection", .shortcut = "F", .enabled = hasSelection,
+        entries.push_back({.icon = Icon::Crosshair, .label = "Frame Selection", .shortcut = shortcutText(state.shortcuts, Shortcut::FrameSelection), .enabled = hasSelection,
                            .action = [](ToolsState& tools, scene::Scene& edited) { frameSelection(tools, edited); }});
     }
     entries.push_back(MenuEntry::line());
@@ -137,7 +137,7 @@ void addHistoryEntries(ToolsState& state, std::vector<MenuEntry>& entries)
     const asset::Project& project = state.database->project();
     const bool hasCode = state.gameCode.state != GameCodeStatus::State::None;
     std::vector<MenuEntry> entries;
-    entries.push_back({.icon = Icon::Hammer, .label = "Build Game Code", .shortcut = "Ctrl+B",
+    entries.push_back({.icon = Icon::Hammer, .label = "Build Game Code", .shortcut = shortcutText(state.shortcuts, Shortcut::BuildCode),
                        .enabled = hasCode && state.gameCode.state != GameCodeStatus::State::Building,
                        .action = [](ToolsState& tools, scene::Scene&) { tools.requests.buildCode = true; }});
     entries.push_back({.icon = Icon::FileCode, .label = "Create Game Code", .enabled = !hasCode,
@@ -221,6 +221,29 @@ void addPanelEntries(ToolsState& state, std::vector<MenuEntry>& entries)
     panel(profilerWindow, &ToolsState::showProfiler);
 }
 
+// The layouts of the panels the user saved, which Editor Settings > Display saves and deletes, as Godot's Editor Layout.
+[[nodiscard]] MenuEntry layoutEntries(ToolsState& state)
+{
+    MenuEntry layouts{.icon = Icon::LayoutDashboard, .label = "Editor Layout"};
+    for (std::size_t index = 0; index < state.savedLayouts.size(); ++index)
+    {
+        layouts.children.push_back({.label = state.savedLayouts[index].first, .action = [index](ToolsState& tools, scene::Scene&) {
+                                        if (index < tools.savedLayouts.size())
+                                        {
+                                            tools.dock = tools.savedLayouts[index].second;
+                                            tools.dockChanged = true;
+                                        }
+                                    }});
+    }
+    if (!layouts.children.empty())
+    {
+        layouts.children.push_back(MenuEntry::line());
+    }
+    layouts.children.push_back({.label = "Default", .action = [](ToolsState& tools, scene::Scene&) { tools.resetLayout = true; }});
+    layouts.children.push_back({.label = "Save or Delete Layouts...", .action = [](ToolsState& tools, scene::Scene&) { tools.showSettings = true; }});
+    return layouts;
+}
+
 [[nodiscard]] std::vector<MenuEntry> editorMenu(ToolsState& state)
 {
     std::vector<MenuEntry> entries;
@@ -231,6 +254,7 @@ void addPanelEntries(ToolsState& state, std::vector<MenuEntry>& entries)
     MenuEntry panels{.icon = Icon::LayoutDashboard, .label = "Panels"};
     addPanelEntries(state, panels.children);
     entries.push_back(std::move(panels));
+    entries.push_back(layoutEntries(state));
     if (state.database != nullptr)
     {
         MenuEntry addons{.icon = Icon::Package, .label = "Addon Tools"};
@@ -615,7 +639,7 @@ void MenuBarUi::update(ToolsState& state, EditorUiKit& kit, scene::Scene& edited
     const bool codeReady = state.gameCode.state == GameCodeStatus::State::None || state.gameCode.state == GameCodeStatus::State::Ready;
     if (world.wasClicked(play[0].entity) && editing && codeReady)
     {
-        state.requests.play = true;
+        requestPlay(state, edited);
         if (!state.scripts.playsSeparately() && state.mainScreen == MainScreen::Script)
         {
             setMainScreen(state, state.camera.isTwoD() ? MainScreen::TwoD : MainScreen::ThreeD);
@@ -904,6 +928,17 @@ void renderEditorFrame(ToolsState& state, render::RenderWorld& world)
     renderEditorLayer(state, world);
 }
 
+void requestPlay(ToolsState& state, scene::Scene& scene)
+{
+    // The scenes that have a file: one never saved would ask where, in the way of Play.
+    if (state.scripts.saveBeforePlay && state.playState == PlayState::Editing &&
+        (!state.tabs.active() || !state.tabs.path(*state.tabs.active(), activeDocument(state, scene)).empty()))
+    {
+        saveAllScenes(state, scene);
+    }
+    state.requests.play = true;
+}
+
 void handleEditorShortcuts(ToolsState& state, scene::Scene& scene)
 {
     // A modal holds the editor until it closes.
@@ -913,104 +948,106 @@ void handleEditorShortcuts(ToolsState& state, scene::Scene& scene)
     }
     const bool editing = state.playState == PlayState::Editing;
     const bool running = state.gameRunning();
-    // Shortcuts without Ctrl or Alt leave the keys to a field being typed into, the F keys aside.
-    const auto pressed = [&state](KeyModifiers modifiers, auto key) {
-        if constexpr (std::is_same_v<decltype(key), char>)
+    // The keys the user gave each action. Those without Ctrl or Alt leave the keys to a field being typed into, the F
+    // keys aside.
+    const auto pressed = [&state](Shortcut shortcut) {
+        return std::ranges::any_of(state.shortcuts.chords(shortcut), [&](const ShortcutChord& chord) {
+            const bool functionKey = chord.key >= platform::Key::F1 && chord.key <= platform::Key::F12;
+            const bool typed = !chord.modifiers.ctrl && !chord.modifiers.alt && !functionKey;
+            return !(typed && state.typing) && chordPressed(state.input, chord);
+        });
+    };
+    if (pressed(Shortcut::PlayOrStop))
+    {
+        if (running)
         {
-            return (!state.typing || modifiers.ctrl || modifiers.alt) && state.input.chord(modifiers, key);
+            state.requests.stop = true;
         }
         else
         {
-            return state.input.chord(modifiers, key);
+            requestPlay(state, scene);
         }
-    };
-    if (pressed(KeyModifiers{.ctrl = true}, 'p'))
-    {
-        (!running ? state.requests.play : state.requests.stop) = true;
     }
-    if (pressed(KeyModifiers{}, platform::Key::F5) && !running)
+    if (pressed(Shortcut::Play) && !running)
     {
-        state.requests.play = true;
+        requestPlay(state, scene);
         if (!state.scripts.playsSeparately())
             showSceneScreen(state, scene);
     }
-    if ((pressed(KeyModifiers{.ctrl = true, .shift = true}, 'p') ||
-         pressed(KeyModifiers{}, platform::Key::F7)) &&
-        running)
+    if (pressed(Shortcut::Pause) && running)
     {
         state.requests.togglePause = true;
     }
-    if (pressed(KeyModifiers{}, platform::Key::F8) && running)
+    if (pressed(Shortcut::Stop) && running)
     {
         state.requests.stop = true;
     }
-    if ((pressed(KeyModifiers{.ctrl = true, .alt = true}, 'p') ||
-         pressed(KeyModifiers{}, platform::Key::F9)) &&
-        state.gamePaused())
+    if (pressed(Shortcut::NextFrame) && state.gamePaused())
     {
         state.requests.step = true;
     }
-    if (pressed(KeyModifiers{.ctrl = true}, 'b') && state.gameCode.state != GameCodeStatus::State::None)
+    if (pressed(Shortcut::BuildCode) && state.gameCode.state != GameCodeStatus::State::None)
     {
         state.requests.buildCode = true;
     }
-    if (pressed(KeyModifiers{.ctrl = true, .shift = true}, 'q'))
+    if (pressed(Shortcut::QuitToProjectList))
     {
         requestAction(state, scene, {.kind = PendingAction::Kind::CloseProject});
     }
-    if (pressed(KeyModifiers{.ctrl = true}, 'q'))
+    if (pressed(Shortcut::Quit))
     {
         requestAction(state, scene, {.kind = PendingAction::Kind::Quit});
     }
     // The screens of the menu bar, numbered as Godot numbers them.
-    if (pressed(KeyModifiers{.ctrl = true}, platform::Key::F1))
+    if (pressed(Shortcut::Screen2D))
     {
         setMainScreen(state, MainScreen::TwoD);
     }
-    if (pressed(KeyModifiers{.ctrl = true}, platform::Key::F2))
+    if (pressed(Shortcut::Screen3D))
     {
         setMainScreen(state, MainScreen::ThreeD);
     }
-    if (pressed(KeyModifiers{.ctrl = true}, platform::Key::F3))
+    if (pressed(Shortcut::ScreenScript))
     {
         setMainScreen(state, MainScreen::Script);
     }
     if (textEditorFocused(state))
     {
-        if (pressed(KeyModifiers{.ctrl = true}, 's'))
+        if (pressed(Shortcut::SaveScript))
         {
             if (TextDocument* document = findTextDocument(state, state.activeText))
             {
                 static_cast<void>(saveTextFile(state, scene, *document));
             }
         }
-        if (pressed(KeyModifiers{.ctrl = true}, 'o'))
+        if (pressed(Shortcut::OpenScript))
         {
             showOpenTextDialog(state);
         }
-        if (pressed(KeyModifiers{.ctrl = true}, 'w') && !state.activeText.empty())
+        if (pressed(Shortcut::CloseScript) && !state.activeText.empty())
         {
             requestAction(state, scene, {.kind = PendingAction::Kind::CloseText, .path = state.activeText});
         }
         TextDocument* const document = findTextDocument(state, state.activeText);
-        if (pressed(KeyModifiers{.ctrl = true}, 'f') || pressed(KeyModifiers{.ctrl = true}, 'h'))
+        const bool replacing = pressed(Shortcut::Replace);
+        if (pressed(Shortcut::Find) || replacing)
         {
             state.textEdit.showFind = true;
-            state.textEdit.showReplace = state.textEdit.showReplace || state.input.letterDown('h');
+            state.textEdit.showReplace = state.textEdit.showReplace || replacing;
             state.textEdit.focusFind = true;
         }
-        if (pressed(KeyModifiers{.ctrl = true}, 'g'))
+        if (pressed(Shortcut::GoToLine))
         {
             state.textEdit.openGoTo = true;
         }
         // Ctrl+K as in Godot, on every keyboard; Ctrl+/ too where / is a key of its own, as on the
         // keypad.
-        if ((pressed(KeyModifiers{.ctrl = true}, 'k') || pressed(KeyModifiers{.ctrl = true}, platform::Key::Slash) || pressed(KeyModifiers{.ctrl = true}, platform::Key::KeypadDivide)) &&
+        if ((pressed(Shortcut::ToggleComment) || state.input.chord(KeyModifiers{.ctrl = true}, platform::Key::KeypadDivide)) &&
             document != nullptr)
         {
             commentSelection(state.textEdit, *document, languageOf(document->path));
         }
-        if (pressed(KeyModifiers{}, platform::Key::F3) && document != nullptr)
+        if (pressed(Shortcut::FindNext) && document != nullptr)
         {
             selectMatch(state.textEdit, *document, state.input.shift() ? -1 : 1);
         }
@@ -1020,32 +1057,32 @@ void handleEditorShortcuts(ToolsState& state, scene::Scene& scene)
     {
         return;
     }
-    if (pressed(KeyModifiers{.ctrl = true}, 's'))
+    if (pressed(Shortcut::SaveScene))
     {
         static_cast<void>(saveScene(state, scene));
     }
-    if (pressed(KeyModifiers{.ctrl = true, .shift = true}, 's'))
+    if (pressed(Shortcut::SaveSceneAs))
     {
         showSaveSceneDialog(state);
     }
-    if (pressed(KeyModifiers{.ctrl = true, .alt = true}, 's'))
+    if (pressed(Shortcut::SaveAllScenes))
     {
         saveAllScenes(state, scene);
     }
-    if (pressed(KeyModifiers{.ctrl = true}, 'n'))
+    if (pressed(Shortcut::NewScene))
     {
         newSceneTab(state, scene);
     }
-    if (pressed(KeyModifiers{.ctrl = true}, 'o'))
+    if (pressed(Shortcut::OpenScene))
     {
         showOpenSceneDialog(state);
     }
-    if (pressed(KeyModifiers{.ctrl = true}, 'w') && state.tabs.active())
+    if (pressed(Shortcut::CloseScene) && state.tabs.active())
     {
         requestAction(state, scene, {.kind = PendingAction::Kind::CloseTab, .tabs = {state.tabs.id(*state.tabs.active())}});
     }
     // Ctrl+Tab goes to the next scene tab.
-    if (pressed(KeyModifiers{.ctrl = true}, platform::Key::Tab) && state.tabs.size() > 1 && state.tabs.active())
+    if (pressed(Shortcut::NextSceneTab) && state.tabs.size() > 1 && state.tabs.active())
     {
         activateSceneTab(state, scene, (*state.tabs.active() + 1) % state.tabs.size());
     }

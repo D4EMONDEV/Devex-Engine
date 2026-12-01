@@ -206,10 +206,10 @@ void indexDocument(TextEditState& edit, const TextDocument& document)
     const bool any = std::ranges::any_of(state.textDocuments, [](const TextDocument& open) { return open.modified(); });
     std::vector<MenuEntry> entries;
     entries.push_back({.icon = Icon::FilePlus, .label = "New Script...", .action = [](ToolsState& tools, scene::Scene&) { requestNewScript(tools); }});
-    entries.push_back({.icon = Icon::FolderOpen, .label = "Open...", .shortcut = "Ctrl+O",
+    entries.push_back({.icon = Icon::FolderOpen, .label = "Open...", .shortcut = shortcutText(state.shortcuts, Shortcut::OpenScript),
                        .action = [](ToolsState& tools, scene::Scene&) { showOpenTextDialog(tools); }});
     entries.push_back(MenuEntry::line());
-    entries.push_back({.icon = Icon::Save, .label = "Save", .shortcut = "Ctrl+S", .enabled = document != nullptr && document->modified(),
+    entries.push_back({.icon = Icon::Save, .label = "Save", .shortcut = shortcutText(state.shortcuts, Shortcut::SaveScript), .enabled = document != nullptr && document->modified(),
                        .action = [](ToolsState& tools, scene::Scene& edited) {
                            if (TextDocument* const open = shownDocument(tools))
                            {
@@ -233,7 +233,7 @@ void indexDocument(TextEditState& edit, const TextDocument& document)
     entries.push_back({.icon = Icon::ExternalLink, .label = "Open in External Editor", .enabled = document != nullptr,
                        .action = [](ToolsState& tools, scene::Scene&) { openInCodeEditor(tools, tools.activeText); }});
     entries.push_back(MenuEntry::line());
-    entries.push_back({.icon = Icon::Close, .label = "Close", .shortcut = "Ctrl+W", .enabled = document != nullptr,
+    entries.push_back({.icon = Icon::Close, .label = "Close", .shortcut = shortcutText(state.shortcuts, Shortcut::CloseScript), .enabled = document != nullptr,
                        .action = [](ToolsState& tools, scene::Scene& edited) {
                            requestAction(tools, edited, {.kind = PendingAction::Kind::CloseText, .path = tools.activeText});
                        }});
@@ -250,7 +250,7 @@ void indexDocument(TextEditState& edit, const TextDocument& document)
     entries.push_back({.icon = Icon::Redo, .label = "Redo", .shortcut = "Ctrl+Y", .enabled = canRedo,
                        .action = [](ToolsState& tools, scene::Scene&) { tools.textEdit.requestRedo = true; }});
     entries.push_back(MenuEntry::line());
-    entries.push_back({.label = "Toggle Comment", .shortcut = "Ctrl+K", .enabled = comments, .action = [](ToolsState& tools, scene::Scene&) {
+    entries.push_back({.label = "Toggle Comment", .shortcut = shortcutText(state.shortcuts, Shortcut::ToggleComment), .enabled = comments, .action = [](ToolsState& tools, scene::Scene&) {
                            if (const TextDocument* const open = shownDocument(tools))
                            {
                                commentSelection(tools.textEdit, *open, languageOf(open->path));
@@ -274,11 +274,11 @@ void indexDocument(TextEditState& edit, const TextDocument& document)
     const bool open = shownDocument(state) != nullptr;
     const bool found = !state.textEdit.matches.empty();
     std::vector<MenuEntry> entries;
-    entries.push_back({.icon = Icon::Search, .label = "Find...", .shortcut = "Ctrl+F", .enabled = open, .action = [](ToolsState& tools, scene::Scene&) {
+    entries.push_back({.icon = Icon::Search, .label = "Find...", .shortcut = shortcutText(state.shortcuts, Shortcut::Find), .enabled = open, .action = [](ToolsState& tools, scene::Scene&) {
                            tools.textEdit.showFind = true;
                            tools.textEdit.focusFind = true;
                        }});
-    entries.push_back({.label = "Replace...", .shortcut = "Ctrl+H", .enabled = open, .action = [](ToolsState& tools, scene::Scene&) {
+    entries.push_back({.label = "Replace...", .shortcut = shortcutText(state.shortcuts, Shortcut::Replace), .enabled = open, .action = [](ToolsState& tools, scene::Scene&) {
                            tools.textEdit.showFind = true;
                            tools.textEdit.showReplace = true;
                            tools.textEdit.focusFind = true;
@@ -291,10 +291,10 @@ void indexDocument(TextEditState& edit, const TextDocument& document)
             }
         };
     };
-    entries.push_back({.label = "Find Next", .shortcut = "F3", .enabled = found, .action = step(1)});
+    entries.push_back({.label = "Find Next", .shortcut = shortcutText(state.shortcuts, Shortcut::FindNext), .enabled = found, .action = step(1)});
     entries.push_back({.label = "Find Previous", .shortcut = "Shift+F3", .enabled = found, .action = step(-1)});
     entries.push_back(MenuEntry::line());
-    entries.push_back({.icon = Icon::ArrowDownToLine, .label = "Go to Line...", .shortcut = "Ctrl+G", .enabled = open,
+    entries.push_back({.icon = Icon::ArrowDownToLine, .label = "Go to Line...", .shortcut = shortcutText(state.shortcuts, Shortcut::GoToLine), .enabled = open,
                        .action = [](ToolsState& tools, scene::Scene&) { tools.textEdit.openGoTo = true; }});
     entries.push_back({.icon = Icon::Pencil, .label = "Rename Symbol...", .shortcut = "F2", .enabled = open,
                        .action = [](ToolsState& tools, scene::Scene&) { tools.textEdit.openRename = true; }});
@@ -1275,7 +1275,14 @@ std::optional<PendingAction> ScriptUi::update(ToolsState& state, EditorUiKit& ki
     for (const OpenText& entry : open)
     {
         scene().get<UiRect>(entry.area).visible = &entry == shown;
-        scene().get<scene::UiTextArea>(entry.area).wrap = state.scripts.wrapLines;
+        scene::UiTextArea& area = scene().get<scene::UiTextArea>(entry.area);
+        area.wrap = state.scripts.wrapLines;
+        // As the text editor settings ask.
+        area.tabSize = static_cast<std::int32_t>(std::clamp(state.scripts.tabSize, 1u, 16u));
+        area.lineNumbers = state.scripts.lineNumbers;
+        area.folding = state.scripts.codeFolding;
+        area.autoIndent = state.scripts.autoIndent;
+        area.currentLineColor.w = state.scripts.highlightCurrentLine ? 0.04f : 0.0f;
     }
     const Entity area = shown != nullptr ? shown->area : Entity{};
     if (document != nullptr && !sameTextPath(shownPath, document->path))
