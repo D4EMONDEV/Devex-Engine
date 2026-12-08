@@ -7,6 +7,7 @@
 #include <devex/scene/Light2DComponents.hpp>
 #include <devex/scene/SpriteComponents.hpp>
 #include <devex/scene/TilemapComponents.hpp>
+#include <devex/ui/Color.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -414,6 +415,40 @@ void extractLights2D(scene::Scene& scene, AssetManager& assets, render::RenderWo
     }
 }
 
+render::Antialiasing antialiasingOf(scene::Antialiasing camera, bool projectUsesTaa) noexcept
+{
+    switch (camera)
+    {
+    case scene::Antialiasing::None:
+        return render::Antialiasing::None;
+    case scene::Antialiasing::Temporal:
+        return render::Antialiasing::Temporal;
+    case scene::Antialiasing::Project:
+        break;
+    }
+    return projectUsesTaa ? render::Antialiasing::Temporal : render::Antialiasing::None;
+}
+
+void applyProjectRendering(scene::Scene& scene, const asset::RenderingSettings& rendering, render::RenderWorld& world)
+{
+    for ([[maybe_unused]] const auto [entity, camera] : scene.view<scene::Camera>())
+    {
+        if (camera.primary)
+        {
+            world.camera.antialiasing = antialiasingOf(camera.antialiasing, rendering.useTaa);
+            break;
+        }
+    }
+    world.camera.fxaa = rendering.screenSpaceAntialiasing == asset::ScreenAntialiasing::Fxaa;
+    const auto environments = scene.view<scene::Environment>();
+    if (environments.begin() == environments.end() && !world.atmosphere.enabled)
+    {
+        world.clearColor = math::Vec3(ui::linearFromSrgb(rendering.defaultClearColor));
+        // The sky is black: it lights nothing, as Godot's clear colour.
+        world.environment.color = math::Vec3{0.0f};
+    }
+}
+
 void extractScene(scene::Scene& scene, AssetManager& assets, render::RenderWorld& world)
 {
     for ([[maybe_unused]] auto [entity, transform, camera] :
@@ -435,7 +470,7 @@ void extractScene(scene::Scene& scene, AssetManager& assets, render::RenderWorld
                 .maxEv100 = camera.maxEv100,
                 .adaptationSpeed = camera.adaptationSpeed,
                 .tonemapper = static_cast<render::Tonemapper>(camera.tonemapper),
-                .antialiasing = static_cast<render::Antialiasing>(camera.antialiasing),
+                .antialiasing = antialiasingOf(camera.antialiasing, true),
                 .ambientOcclusion = camera.ambientOcclusion,
                 .ambientOcclusionRadius = camera.ambientOcclusionRadius,
                 .screenReflections = camera.screenReflections,

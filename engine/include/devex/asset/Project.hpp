@@ -219,6 +219,13 @@ struct DEVEX_API WindowSettings
 };
 
 // How the game draws, beyond its rendering method.
+// How the edges of the image are smoothed as it is shown, as Godot's screen space antialiasing.
+enum class ScreenAntialiasing : std::uint8_t
+{
+    Disabled,
+    Fxaa,
+};
+
 struct DEVEX_API RenderingSettings
 {
     // The textures whose filter is "project" take the nearest pixel, the pixels of pixel art kept sharp, rather than blending
@@ -227,6 +234,13 @@ struct DEVEX_API RenderingSettings
     // The positions of sprites, tilemaps and 2D cameras are rounded to whole pixels of the screen, for pixel art that does
     // not shimmer as it moves.
     bool snap2dToPixels = false;
+    // Where nothing is drawn, in a scene without an Environment or an Atmosphere, this colour shows as it is, and lights
+    // nothing, as Godot's default clear colour; in the colours the eye sees.
+    math::Vec4 defaultClearColor{0.3f, 0.3f, 0.3f, 1.0f};
+    // The antialiasing of the cameras that leave it to the project: FXAA over the image, and the temporal one, which
+    // Devex draws with by default.
+    ScreenAntialiasing screenSpaceAntialiasing = ScreenAntialiasing::Disabled;
+    bool useTaa = true;
 
     bool operator==(const RenderingSettings&) const = default;
 };

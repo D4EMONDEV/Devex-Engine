@@ -73,7 +73,12 @@ float depthAt(float2 uv)
 float4 taaFragment(VertexOutput input) : SV_Target
 {
     const float2 texel = float2(taa.texelWidth, taa.texelHeight);
-    const float3 current = weigh(sceneColor.Sample(clampSampler, input.uv).rgb);
+    const float4 currentSample = sceneColor.Sample(clampSampler, input.uv);
+    const float3 current = weigh(currentSample.rgb);
+    // How much of the pixel the scene covers, which the history follows as it follows the colour.
+    const float coverage = currentSample.a;
+    float lowestCoverage = coverage;
+    float highestCoverage = coverage;
     // The colours around the pixel say what it could reasonably be this frame, read by every pixel as WGSL wants it.
     float3 lowest = current;
     float3 highest = current;
@@ -84,9 +89,12 @@ float4 taaFragment(VertexOutput input) : SV_Target
         for (int x = -1; x <= 1; ++x)
         {
             const float2 uv = input.uv + float2(float(x), float(y)) * texel;
-            const float3 neighbor = weigh(sceneColor.Sample(clampSampler, uv).rgb);
+            const float4 neighborSample = sceneColor.Sample(clampSampler, uv);
+            const float3 neighbor = weigh(neighborSample.rgb);
             lowest = min(lowest, neighbor);
             highest = max(highest, neighbor);
+            lowestCoverage = min(lowestCoverage, neighborSample.a);
+            highestCoverage = max(highestCoverage, neighborSample.a);
             // The nearest neighbour, whose motion keeps the edges of moving surfaces sharp.
             const float depth = depthAt(uv);
             if (depth > closestDepth)
@@ -112,10 +120,12 @@ float4 taaFragment(VertexOutput input) : SV_Target
         const float4 previous = mul(taa.previousSkyViewProjection, float4(world.xyz / world.w, 0.0));
         historyUv = previous.w > 1e-6 ? uvOf(previous) : float2(-1.0);
     }
-    const float3 history = clamp(weigh(historyTexture.Sample(clampSampler, historyUv).rgb), lowest, highest);
+    const float4 historySample = historyTexture.Sample(clampSampler, historyUv);
+    const float3 history = clamp(weigh(historySample.rgb), lowest, highest);
+    const float historyCoverage = clamp(historySample.a, lowestCoverage, highestCoverage);
     if (taa.historyValid < 0.5 || any(historyUv < 0.0) || any(historyUv > 1.0))
     {
-        return float4(unweigh(current), 1.0);
+        return float4(unweigh(current), coverage);
     }
-    return float4(unweigh(lerp(current, history, taa.blend)), 1.0);
+    return float4(unweigh(lerp(current, history, taa.blend)), lerp(coverage, historyCoverage, taa.blend));
 }

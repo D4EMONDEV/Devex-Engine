@@ -143,6 +143,34 @@ TEST_CASE("A scene stretched in a rectangle of the window, its pixels squares, i
     CHECK(capture.errors().empty());
 }
 
+TEST_CASE("The clear colour shows as it is where nothing is drawn, and FXAA smooths the edges, by WebGPU as by Vulkan", "[render][gpu][webgpu]")
+{
+    const ErrorCapture capture;
+    // A colour of the display, in its light: 124, 170, 203 once encoded.
+    const devex::math::Vec3 clear{0.2f, 0.4f, 0.6f};
+    const devex::render::CapturedImage vulkan = drawMeshes(devex::render::RenderApi::Vulkan, false, false, 1.0f, true, true, false, {}, clear, true);
+    const devex::render::CapturedImage other = drawMeshes(devex::render::RenderApi::WebGpu, false, false, 1.0f, true, true, false, {}, clear, true);
+    REQUIRE(other.rgba.size() == vulkan.rgba.size());
+    const Difference apart = compare(vulkan, other, 8);
+    INFO(std::format("{} channels differ, {:.2f} on average", apart.channels, apart.mean));
+    CHECK(apart.channels < vulkan.rgba.size() / 50);
+    CHECK(apart.mean < 2.0);
+    for (const devex::render::CapturedImage* image : {&vulkan, &other})
+    {
+        // The top corner, where only the sky was above the horizon, shows the colour exactly.
+        const std::size_t corner = (std::size_t{10} * image->width + 310) * 4;
+        CHECK(std::abs(int{image->rgba[corner]} - 124) <= 2);
+        CHECK(std::abs(int{image->rgba[corner + 1]} - 170) <= 2);
+        CHECK(std::abs(int{image->rgba[corner + 2]} - 203) <= 2);
+    }
+
+    for (const std::string& error : capture.errors())
+    {
+        UNSCOPED_INFO(error);
+    }
+    CHECK(capture.errors().empty());
+}
+
 TEST_CASE("WebGPU resolves the temporal antialiasing and the bloom as Vulkan does", "[render][gpu][webgpu]")
 {
     const ErrorCapture capture;

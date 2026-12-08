@@ -303,6 +303,7 @@ The values of Camera.antialiasing.
 | --- | --- |
 | `None` |  |
 | `Temporal` |  |
+| `Project` |  |
 
 ## CameraProjection
 

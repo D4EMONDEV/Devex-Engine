@@ -85,6 +85,10 @@ struct TonemapData
     float originY = 0.0f;
     std::uint32_t nearest = 0;
     std::uint32_t padding = 0;
+    // The colour shown as it is where nothing of the scene was drawn, when its w is 1, and FXAA.
+    math::Vec4 clear{0.0f};
+    std::uint32_t screenAntialiasing = 0;
+    std::uint32_t moreSpace[3]{};
 };
 struct GridData
 {
@@ -93,7 +97,7 @@ struct GridData
     std::uint32_t padding[2]{};
 };
 static_assert(sizeof(FrameData) == 96 && sizeof(SpriteDrawData) == 16 && sizeof(UiDrawData) == 48 &&
-              sizeof(TonemapData) == 96 && sizeof(GridData) == 16);
+              sizeof(TonemapData) == 128 && sizeof(GridData) == 16);
 
 [[nodiscard]] std::string text(wgpu::StringView view)
 {
@@ -1148,6 +1152,8 @@ void WebGpuRenderer::drawImage(const wgpu::CommandEncoder& encoder, const wgpu::
         .originX = static_cast<float>(rectangle[0]),
         .originY = static_cast<float>(rectangle[1]),
         .nearest = stretch.nearest ? 1U : 0U,
+        .clear = m_world.clearColor ? math::Vec4(*m_world.clearColor, 1.0f) : math::Vec4{0.0f},
+        .screenAntialiasing = m_world.camera.fxaa ? 1U : 0U,
     };
     const std::uint64_t offset = std::uint64_t{m_tonemapPass++} * uniformStride;
     m_queue.WriteBuffer(m_tonemapBuffer, offset, &settings, sizeof(settings));

@@ -107,7 +107,7 @@ The view the game is drawn from; the primary camera of the scene is the one the 
 | **Tonemapping** | | |
 | Tonemapper | one of `agx`, `pbr_neutral`, `aces`, `none` | `"agx"` |
 | **Antialiasing** | | |
-| Antialiasing | one of `none`, `temporal` | `"temporal"` |
+| Antialiasing | one of `none`, `temporal`, `project` | `"project"` |
 | **Ambient Occlusion** | | |
 | Ambient occlusion | float | `1` |
 | Ambient occlusion radius | float | `0.5` |

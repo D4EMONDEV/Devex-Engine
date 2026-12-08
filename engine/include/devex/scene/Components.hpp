@@ -57,6 +57,8 @@ enum class Antialiasing : std::uint8_t
     // Every frame is drawn a fraction of a pixel aside and mixed with the previous ones, which
     // smooths the edges without drawing anything twice.
     Temporal,
+    // As the project says, in Project Settings > Rendering > Anti Aliasing: temporal unless it says otherwise.
+    Project,
 };
 
 // Maps high dynamic range scene colors to the display.
@@ -104,7 +106,7 @@ struct DEVEX_API Camera
     // How fast automatic exposure converges, as a rate per second.
     float adaptationSpeed = 1.5f;
     Tonemapper tonemapper = Tonemapper::AgX;
-    Antialiasing antialiasing = Antialiasing::Temporal;
+    Antialiasing antialiasing = Antialiasing::Project;
 
     // Darkens the ambient light where a surface sits in a corner; 0 turns it off.
     float ambientOcclusion = 1.0f;
@@ -536,7 +538,7 @@ struct devex::reflection::EnumNames<devex::scene::Tonemapper>
 template <>
 struct devex::reflection::EnumNames<devex::scene::Antialiasing>
 {
-    static constexpr std::array<std::string_view, 2> names{"none", "temporal"};
+    static constexpr std::array<std::string_view, 3> names{"none", "temporal", "project"};
 };
 
 template <>

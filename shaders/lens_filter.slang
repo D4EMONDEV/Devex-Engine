@@ -175,7 +175,7 @@ public float4 lensCombine<I : ILensImages>(I images, LensSettings lens, float2 p
     const float4 blurred = images.chain(lensFiltered, uv);
     const float radius = images.chainAt(lensCircleOfConfusion, int2(position)).r;
     const float far = smoothstep(1.0, 2.0, radius);
-    return float4(lerp(color.rgb, blurred.rgb, far + blurred.a - far * blurred.a), 1.0);
+    return float4(lerp(color.rgb, blurred.rgb, far + blurred.a - far * blurred.a), color.a);
 }
 
 // How far a pixel of the image moves while the shutter is open, in pixels, reaching no further than a tile on either
@@ -244,6 +244,12 @@ float3 lensInput<I : ILensImages>(I images, LensSettings lens, float2 uv)
     return lens.fromDepthOfField != 0 ? images.chain(lensFocused, uv).rgb : images.source(uv).rgb;
 }
 
+// How much of the pixel the scene covers, which the motion blur keeps.
+float lensCoverage<I : ILensImages>(I images, LensSettings lens, float2 uv)
+{
+    return lens.fromDepthOfField != 0 ? images.chain(lensFocused, uv).a : images.source(uv).a;
+}
+
 // Whether the first depth stands in front of the second, softly over a few centimeters.
 float closer(float first, float second)
 {
@@ -260,9 +266,10 @@ public float4 lensMotionBlur<I : ILensImages>(I images, LensSettings lens, float
     const int2 tile = int2(position / lens.tileSize);
     const float2 fastest = images.chainAt(lensNeighbours, tile).rg;
     const float reach = 0.5 * length(fastest);
+    const float coverage = lensCoverage(images, lens, uv);
     if (reach < 0.5)
     {
-        return float4(center, 1.0);
+        return float4(center, coverage);
     }
     const float2 own = lensMotion(images, lens, uv);
     const float ownReach = max(0.5 * length(own), 0.5);
@@ -291,5 +298,5 @@ public float4 lensMotionBlur<I : ILensImages>(I images, LensSettings lens, float
         sum += lensInput(images, lens, sampleUv) * alike;
         weight += alike;
     }
-    return float4(sum / weight, 1.0);
+    return float4(sum / weight, coverage);
 }

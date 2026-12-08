@@ -6423,6 +6423,24 @@ les réglages mobiles, ni les langues. La copie que la fenêtre modifie est main
 - Écarté : un fichier de traduction à côté de l'éditeur, qui pourrait manquer à une installation ; passer chaque texte
   par une fonction de traduction à chaque appel, des milliers d'endroits.
 
+### La couleur de fond et l'anticrénelage du projet (2026-12-08)
+
+Décidé avec l'utilisateur, comme Godot :
+
+- **La couleur de fond** (`rendering/environment/defaults/default_clear_color`, gris 0,3) : dans une scène sans
+  Environment ni Atmosphere, elle se montre telle quelle là où rien n'est dessiné, hors exposition et tonemapping, et
+  n'éclaire rien (le ciel par défaut devient noir). L'alpha de l'image de la scène dit ce qu'elle couvre : le ciel écrit
+  0, les surfaces opaques 1, les surfaces mélangées s'y ajoutent ; le TAA et les passes de l'objectif le gardent, et le
+  tonemapping pose la couleur à travers lui, dans les trois moteurs de rendu. Une scène 3D sans Environment est donc
+  désormais éclairée par ses seules lumières, comme dans Godot.
+- **L'anticrénelage** (`rendering/anti_aliasing/quality/screen_space_aa` : Désactivé ou FXAA, et `use_taa`) : le FXAA
+  de Timothy Lottes est fait dans le tonemapping, sur la lumière de la scène avant les opérateurs, sans passe de plus ;
+  il laisse le pixel art agrandi en carrés tel quel. Les caméras gagnent « Project », leur nouvelle valeur par défaut,
+  qui suit `use_taa` ; Devex le laisse activé par défaut, là où Godot le coupe, pour que les scènes existantes gardent
+  leur TAA. Une caméra qui a choisi Aucun ou Temporel garde son choix.
+- Écarté : le MSAA de Godot (des images multi-échantillonnées dans tout le Forward+) ; une couleur de fond qui passe par
+  l'exposition et éclaire la scène.
+
 ## Le web et Android comme Godot les exporte — décidé le 2026-11-29
 
 Trouvé en essayant la 0.13.1 installée, et décidé avec l'utilisateur :

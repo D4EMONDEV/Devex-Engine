@@ -431,6 +431,12 @@ struct TonemapPushConstants
     float originX = 0.0f;
     float originY = 0.0f;
     std::uint32_t nearest = 0;
+    // The colour shown as it is where nothing of the scene was drawn, when clearShown is 1, and FXAA.
+    float clearRed = 0.0f;
+    float clearGreen = 0.0f;
+    float clearBlue = 0.0f;
+    std::uint32_t clearShown = 0;
+    std::uint32_t screenAntialiasing = 0;
 };
 
 // What the passes of the depth of field and the motion blur need; see shaders/lens.slang.

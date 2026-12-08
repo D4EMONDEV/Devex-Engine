@@ -277,6 +277,7 @@ Devex.Camera: public Single& get_Vignette()
 Devex.Camera: public static System.String get_TypeName()
 Devex.Camera: public static UInt64 get_LayoutHash()
 Devex.CameraAntialiasing: Devex.CameraAntialiasing None
+Devex.CameraAntialiasing: Devex.CameraAntialiasing Project
 Devex.CameraAntialiasing: Devex.CameraAntialiasing Temporal
 Devex.CameraProjection: Devex.CameraProjection Orthographic
 Devex.CameraProjection: Devex.CameraProjection Perspective

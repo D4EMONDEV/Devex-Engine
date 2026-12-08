@@ -521,3 +521,41 @@ TEST_CASE("The tiles that occlude make one outline, joined along rows and column
     };
     CHECK(outline == expected);
 }
+
+TEST_CASE("A scene without a sky shows the clear colour of the project, and its cameras its antialiasing", "[runtime][extraction]")
+{
+    Scene scene;
+    const Entity camera = scene.createEntity("Camera");
+    scene.add<devex::scene::Camera>(camera);
+    devex::asset::RenderingSettings rendering;
+    rendering.defaultClearColor = devex::math::Vec4{1.0f, 0.5f, 0.0f, 1.0f};
+    rendering.screenSpaceAntialiasing = devex::asset::ScreenAntialiasing::Fxaa;
+
+    // Without an Environment, the colour of the project, in the light of the display, and a sky that lights nothing.
+    devex::render::RenderWorld world;
+    devex::runtime::applyProjectRendering(scene, rendering, world);
+    REQUIRE(world.clearColor.has_value());
+    CHECK_THAT(world.clearColor->r, WithinAbs(1.0, 1e-5));
+    CHECK_THAT(world.clearColor->g, WithinAbs(0.214, 1e-3));
+    CHECK(world.environment.color == Vec3{0.0f});
+    // A new camera leaves its antialiasing to the project, temporal unless it says otherwise, and FXAA is the project's.
+    CHECK(scene.get<devex::scene::Camera>(camera).antialiasing == devex::scene::Antialiasing::Project);
+    CHECK(world.camera.antialiasing == devex::render::Antialiasing::Temporal);
+    CHECK(world.camera.fxaa);
+    rendering.useTaa = false;
+    devex::render::RenderWorld without;
+    devex::runtime::applyProjectRendering(scene, rendering, without);
+    CHECK(without.camera.antialiasing == devex::render::Antialiasing::None);
+    // A camera that chose keeps its choice.
+    scene.get<devex::scene::Camera>(camera).antialiasing = devex::scene::Antialiasing::Temporal;
+    devex::runtime::applyProjectRendering(scene, rendering, without);
+    CHECK(without.camera.antialiasing == devex::render::Antialiasing::Temporal);
+
+    // With an Environment, its sky shows and lights the scene.
+    const Entity sky = scene.createEntity("Sky");
+    scene.add<devex::scene::Environment>(sky);
+    devex::render::RenderWorld lit;
+    devex::runtime::applyProjectRendering(scene, rendering, lit);
+    CHECK_FALSE(lit.clearColor.has_value());
+    CHECK(lit.environment.color == Vec3{1.0f});
+}

@@ -123,3 +123,45 @@ public float3 applyColorTable<T : IColorTable>(T table, float3 color, float size
     const float3 high = table.read(float2(x + highSlice * sliceSize, y));
     return lerp(low, high, frac(color.b * size));
 }
+
+// The image the antialiasing of the screen reads: the exposed light of the scene at a place of it.
+public interface IFxaaImage
+{
+    float3 read(float2 uv);
+}
+
+// How bright a colour looks, squeezed so that the very bright do not take all the contrast: what FXAA follows.
+float fxaaLuma(float3 color)
+{
+    const float luma = dot(max(color, float3(0.0)), float3(0.299, 0.587, 0.114));
+    return luma / (1.0 + luma);
+}
+
+// FXAA, by Timothy Lottes, as Godot's screen space antialiasing: along an edge the luma of the corners finds, the colour
+// is blended with its neighbours, unless that leaves the range of what is around it. Read before the tonemapping, from
+// the image the scene was drawn in, `texel` its pixel in coordinates of the image.
+public float3 fxaa<I : IFxaaImage>(I image, float2 uv, float2 texel)
+{
+    const float3 middle = image.read(uv);
+    const float lumaNorthWest = fxaaLuma(image.read(uv + float2(-1.0, -1.0) * texel));
+    const float lumaNorthEast = fxaaLuma(image.read(uv + float2(1.0, -1.0) * texel));
+    const float lumaSouthWest = fxaaLuma(image.read(uv + float2(-1.0, 1.0) * texel));
+    const float lumaSouthEast = fxaaLuma(image.read(uv + float2(1.0, 1.0) * texel));
+    const float lumaMiddle = fxaaLuma(middle);
+    const float lowest = min(lumaMiddle, min(min(lumaNorthWest, lumaNorthEast), min(lumaSouthWest, lumaSouthEast)));
+    const float highest = max(lumaMiddle, max(max(lumaNorthWest, lumaNorthEast), max(lumaSouthWest, lumaSouthEast)));
+    // Too little contrast for an edge.
+    if (highest - lowest < max(0.0312, highest * 0.125))
+    {
+        return middle;
+    }
+    float2 direction = float2(-((lumaNorthWest + lumaNorthEast) - (lumaSouthWest + lumaSouthEast)),
+                              (lumaNorthWest + lumaSouthWest) - (lumaNorthEast + lumaSouthEast));
+    const float reduce = max((lumaNorthWest + lumaNorthEast + lumaSouthWest + lumaSouthEast) * (0.25 / 8.0), 1.0 / 128.0);
+    const float smallest = 1.0 / (min(abs(direction.x), abs(direction.y)) + reduce);
+    direction = clamp(direction * smallest, float2(-8.0), float2(8.0)) * texel;
+    const float3 near = 0.5 * (image.read(uv + direction * (1.0 / 3.0 - 0.5)) + image.read(uv + direction * (2.0 / 3.0 - 0.5)));
+    const float3 far = near * 0.5 + 0.25 * (image.read(uv - direction * 0.5) + image.read(uv + direction * 0.5));
+    const float lumaFar = fxaaLuma(far);
+    return lumaFar < lowest || lumaFar > highest ? near : far;
+}

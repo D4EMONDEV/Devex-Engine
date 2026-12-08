@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -208,6 +209,61 @@ TEST_CASE("A scene stretched in a rectangle of the window, its pixels squares, i
         const std::size_t inside = (std::size_t{120} * image->width + 160) * 4;
         CHECK(int{image->rgba[inside]} + image->rgba[inside + 1] + image->rgba[inside + 2] > 0);
     }
+
+    for (const std::string& error : capture.errors())
+    {
+        UNSCOPED_INFO(error);
+    }
+    CHECK(capture.errors().empty());
+}
+
+TEST_CASE("The clear colour shows as it is where nothing is drawn, and FXAA smooths the edges, by OpenGL as by Vulkan", "[render][gpu][opengl]")
+{
+    const ErrorCapture capture;
+    // A colour of the display, in its light: 124, 170, 203 once encoded.
+    const devex::math::Vec3 clear{0.2f, 0.4f, 0.6f};
+    const devex::render::CapturedImage vulkan = drawMeshes(devex::render::RenderApi::Vulkan, false, false, 1.0f, true, true, false, {}, clear, true);
+    const devex::render::CapturedImage other = drawMeshes(devex::render::RenderApi::OpenGl, false, false, 1.0f, true, true, false, {}, clear, true);
+    REQUIRE(other.rgba.size() == vulkan.rgba.size());
+    const Difference apart = compare(vulkan, other, 8);
+    INFO(std::format("{} channels differ, {:.2f} on average", apart.channels, apart.mean));
+    CHECK(apart.channels < vulkan.rgba.size() / 50);
+    CHECK(apart.mean < 2.0);
+    for (const devex::render::CapturedImage* image : {&vulkan, &other})
+    {
+        // The top corner, where only the sky was above the horizon, shows the colour exactly.
+        const std::size_t corner = (std::size_t{10} * image->width + 310) * 4;
+        CHECK(std::abs(int{image->rgba[corner]} - 124) <= 2);
+        CHECK(std::abs(int{image->rgba[corner + 1]} - 170) <= 2);
+        CHECK(std::abs(int{image->rgba[corner + 2]} - 203) <= 2);
+    }
+
+    for (const std::string& error : capture.errors())
+    {
+        UNSCOPED_INFO(error);
+    }
+    CHECK(capture.errors().empty());
+}
+
+TEST_CASE("The clear colour stays as it is through the temporal antialiasing, and FXAA touches only the edges", "[render][gpu]")
+{
+    const ErrorCapture capture;
+    const devex::math::Vec3 clear{0.2f, 0.4f, 0.6f};
+    const devex::render::CapturedImage temporal =
+        drawMeshes(devex::render::RenderApi::Vulkan, true, false, 1.0f, true, true, false, {}, clear, false);
+    // The top corner, where only the sky was above the horizon.
+    const std::size_t corner = (std::size_t{10} * temporal.width + 310) * 4;
+    CHECK(std::abs(int{temporal.rgba[corner]} - 124) <= 2);
+    CHECK(std::abs(int{temporal.rgba[corner + 1]} - 170) <= 2);
+    CHECK(std::abs(int{temporal.rgba[corner + 2]} - 203) <= 2);
+
+    // FXAA blends the pixels of the edges, and leaves the rest of the image.
+    const devex::render::CapturedImage sharp = drawMeshes(devex::render::RenderApi::Vulkan, false, false, 1.0f, false, false, false, {}, clear, false);
+    const devex::render::CapturedImage smooth = drawMeshes(devex::render::RenderApi::Vulkan, false, false, 1.0f, false, false, false, {}, clear, true);
+    const Difference changed = compare(sharp, smooth, 2);
+    INFO(std::format("{} channels changed, {:.2f} on average", changed.channels, changed.mean));
+    CHECK(changed.channels > 0);
+    CHECK(changed.channels < sharp.rgba.size() / 10);
 
     for (const std::string& error : capture.errors())
     {

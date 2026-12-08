@@ -510,10 +510,11 @@ struct Difference
 // skinned box, lit by the sun, a point light and a spot, which cast shadows, and the environment baked from a sky
 // texture, in a height fog, with a decal, unless `decal` leaves it out, and particles and a ribbon, unless `particles`
 // does. OpenGL draws with OpenGL ES 3.0 when `es` asks for it, where the driver of the computer has it. A stretch shows the
-// scene in a rectangle of the window.
+// scene in a rectangle of the window; a clear colour shows where nothing is drawn, and FXAA smooths the edges.
 [[nodiscard]] inline devex::render::CapturedImage drawMeshes(devex::render::RenderApi api, bool temporalAndBloom = false, bool lens = false,
                                                             float renderScale = 1.0f, bool decal = true, bool particles = true,
-                                                            bool es = false, devex::render::RenderStretch stretch = {})
+                                                            bool es = false, devex::render::RenderStretch stretch = {},
+                                                            std::optional<devex::math::Vec3> clearColor = std::nullopt, bool fxaa = false)
 {
     auto platform = devex::platform::Platform::create();
     REQUIRE(platform.has_value());
@@ -602,6 +603,8 @@ struct Difference
         world.camera.bloomThreshold = 0.6f;
         world.renderScale = renderScale;
         world.stretch = stretch;
+        world.clearColor = clearColor;
+        world.camera.fxaa = fxaa;
         world.camera.ambientOcclusion = 0.0f;
         world.camera.screenReflections = 0.0f;
         if (lens)

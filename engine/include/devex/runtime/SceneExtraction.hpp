@@ -6,6 +6,7 @@
 #include <devex/particles/ParticleWorld.hpp>
 #include <devex/render/RenderWorld.hpp>
 #include <devex/runtime/AssetManager.hpp>
+#include <devex/scene/Components.hpp>
 #include <devex/scene/Scene.hpp>
 #include <devex/scene/TilemapComponents.hpp>
 
@@ -20,6 +21,12 @@ namespace devex::runtime {
 // use. Light units become candelas and colored illuminance. Mesh instances are identified by the
 // index of their entity plus one, for picking. World transforms must be up to date.
 DEVEX_API void extractScene(scene::Scene& scene, AssetManager& assets, render::RenderWorld& world);
+// What a camera draws with: its own antialiasing, or for Project the temporal one when the project uses it.
+[[nodiscard]] DEVEX_API render::Antialiasing antialiasingOf(scene::Antialiasing camera, bool projectUsesTaa) noexcept;
+// What the project asks of a scene it draws: the antialiasing of the cameras that leave it to the project and FXAA, and
+// for a scene without an Environment or an Atmosphere, its default clear colour where nothing is drawn, which lights
+// nothing.
+DEVEX_API void applyProjectRendering(scene::Scene& scene, const asset::RenderingSettings& rendering, render::RenderWorld& world);
 
 // Adds the SpriteRenderer components whose sprite and texture are loaded, with the frame their
 // SpriteAnimator shows, in the sorting layers of the project. Sprites are identified for picking as

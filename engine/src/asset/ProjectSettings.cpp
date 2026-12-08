@@ -673,6 +673,38 @@ template <typename Vector>
              project.rendering.nearestTextures = *serialization::asString(value) == "nearest";
              return true;
          }});
+    add({.path = "rendering/environment/defaults/default_clear_color",
+         .kind = SettingKind::Color,
+         .tooltip = "Where nothing is drawn, in a scene without an Environment or an Atmosphere, this colour shows as it "
+                    "is, past the exposure, and lights nothing",
+         .read = [](const Project& project) { return vector(project.rendering.defaultClearColor, "vec4"); },
+         .write = [](Project& project, const TextValue& value) {
+             project.rendering.defaultClearColor = *vectorOf<math::Vec4>(value, "vec4");
+             return true;
+         }});
+    add({.path = "rendering/anti_aliasing/quality/screen_space_aa",
+         .kind = SettingKind::Choice,
+         .tooltip = "FXAA smooths the edges of the image as it is shown, cheaply, a little softer; with the temporal "
+                    "antialiasing or without it",
+         .choices = {"disabled", "fxaa"},
+         .choiceLabels = {"Disabled", "FXAA"},
+         .read = [](const Project& project) {
+             return word(project.rendering.screenSpaceAntialiasing == ScreenAntialiasing::Fxaa ? "fxaa" : "disabled");
+         },
+         .write = [](Project& project, const TextValue& value) {
+             project.rendering.screenSpaceAntialiasing =
+                 *serialization::asString(value) == "fxaa" ? ScreenAntialiasing::Fxaa : ScreenAntialiasing::Disabled;
+             return true;
+         }});
+    add({.path = "rendering/anti_aliasing/quality/use_taa",
+         .kind = SettingKind::Bool,
+         .tooltip = "Every frame is drawn a fraction of a pixel aside and mixed with the previous ones: smooth edges, a "
+                    "little blur in motion. For the cameras whose Antialiasing is Project.",
+         .read = [](const Project& project) { return TextValue(project.rendering.useTaa); },
+         .write = [](Project& project, const TextValue& value) {
+             project.rendering.useTaa = *serialization::asBool(value);
+             return true;
+         }});
     add({.path = "rendering/2d/snap_2d_transforms_to_pixel",
          .kind = SettingKind::Bool,
          .tooltip = "The places of sprites, tilemaps and of the 2D camera are rounded to whole pixels of the screen: pixel art "
@@ -734,8 +766,15 @@ std::string settingLabel(std::string_view path)
 {
     const std::size_t slash = path.rfind('/');
     const std::string_view last = slash == std::string_view::npos ? path : path.substr(slash + 1);
-    static constexpr std::array<std::pair<std::string_view, std::string_view>, 7> spelled{
-        {{"fps", "FPS"}, {"vsync", "V-Sync"}, {"2d", "2D"}, {"3d", "3D"}, {"ui", "UI"}, {"msaa", "MSAA"}, {"fxaa", "FXAA"}}};
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 9> spelled{{{"fps", "FPS"},
+                                                                                       {"vsync", "V-Sync"},
+                                                                                       {"2d", "2D"},
+                                                                                       {"3d", "3D"},
+                                                                                       {"ui", "UI"},
+                                                                                       {"msaa", "MSAA"},
+                                                                                       {"fxaa", "FXAA"},
+                                                                                       {"aa", "AA"},
+                                                                                       {"taa", "TAA"}}};
     std::string label;
     std::size_t start = 0;
     while (start <= last.size())

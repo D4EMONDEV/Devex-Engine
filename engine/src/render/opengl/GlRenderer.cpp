@@ -79,8 +79,12 @@ struct TonemapData
     float originY = 0.0f;
     std::uint32_t nearest = 0;
     std::uint32_t padding = 0;
+    // The colour shown as it is where nothing of the scene was drawn, when its w is 1, and FXAA.
+    math::Vec4 clear{0.0f};
+    std::uint32_t screenAntialiasing = 0;
+    std::uint32_t moreSpace[3]{};
 };
-static_assert(sizeof(SpriteFrameData) == 96 && sizeof(UiDrawData) == 48 && sizeof(TonemapData) == 96 && sizeof(GpuLight2D) == 80 &&
+static_assert(sizeof(SpriteFrameData) == 96 && sizeof(UiDrawData) == 48 && sizeof(TonemapData) == 128 && sizeof(GpuLight2D) == 80 &&
               sizeof(Light2DData) == 5120);
 
 [[nodiscard]] std::string text(const GLubyte* value)
@@ -1274,6 +1278,8 @@ void GlRenderer::drawImage(math::Extent2D size, bool interface, bool srgb, const
         .originX = static_cast<float>(rectangle[0]),
         .originY = static_cast<float>(fromBottom),
         .nearest = stretch.nearest ? 1U : 0U,
+        .clear = m_world.clearColor ? math::Vec4(*m_world.clearColor, 1.0f) : math::Vec4{0.0f},
+        .screenAntialiasing = camera.fxaa ? 1U : 0U,
     };
     gl::BindBuffer(GL_UNIFORM_BUFFER, m_tonemapBuffer);
     gl::BufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(settings), &settings);

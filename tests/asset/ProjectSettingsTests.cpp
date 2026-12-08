@@ -159,3 +159,21 @@ TEST_CASE("The boot splash is kept by its paths, as Godot names them", "[asset][
     REQUIRE(read.has_value());
     CHECK(read->bootSplash == project.bootSplash);
 }
+
+TEST_CASE("The clear colour and the antialiasing of a project are kept by their paths, as Godot names them", "[asset][project][settings]")
+{
+    Project project;
+    project.name = "Smooth";
+    project.file = "smooth.dvxproj";
+    CHECK(project.rendering.defaultClearColor.x == 0.3f);
+    CHECK(project.rendering.useTaa);
+    REQUIRE(devex::asset::setProjectSetting(project, "rendering/environment/defaults/default_clear_color",
+                                            devex::serialization::makeCall("vec4", {TextValue(0.25), TextValue(0.5), TextValue(0.75), TextValue(1.0)})));
+    REQUIRE(devex::asset::setProjectSetting(project, "rendering/anti_aliasing/quality/screen_space_aa", TextValue(std::string("fxaa"))));
+    REQUIRE(devex::asset::setProjectSetting(project, "rendering/anti_aliasing/quality/use_taa", TextValue(false)));
+    CHECK(project.rendering.screenSpaceAntialiasing == devex::asset::ScreenAntialiasing::Fxaa);
+    CHECK_FALSE(project.rendering.useTaa);
+    const devex::core::Result<Project> read = devex::asset::parseProject(devex::asset::writeProjectText(project), "smooth.dvxproj");
+    REQUIRE(read.has_value());
+    CHECK(read->rendering == project.rendering);
+}

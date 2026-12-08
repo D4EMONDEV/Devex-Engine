@@ -37,6 +37,10 @@ struct TonemapData
     float originX;
     float originY;
     uint nearest;
+    // The colour shown as it is where nothing of the scene was drawn, as the alpha of the image says, in the light of the
+    // display, when its w is 1; and 1 when FXAA smooths the edges.
+    float4 clear;
+    uint screenAntialiasing;
 };
 
 [[vk::binding(0, 0)]]
@@ -73,6 +77,15 @@ VertexOutput tonemapVertex(uint vertexIndex : SV_VertexID)
     return output;
 }
 
+// The image of the scene, for FXAA.
+struct SceneImage : IFxaaImage
+{
+    float3 read(float2 uv)
+    {
+        return sceneTexture.SampleLevel(clampSampler, uv, 0.0).rgb;
+    }
+};
+
 [shader("fragment")]
 float4 tonemapFragment(VertexOutput input) : SV_Target
 {
@@ -95,7 +108,17 @@ float4 tonemapFragment(VertexOutput input) : SV_Target
     const float3 loaded = sceneTexture.Load(int3(int2(position), 0)).rgb;
     // The halo, read by every pixel as WGSL wants it.
     const float3 halo = max(bloomTexture.Sample(clampSampler, imageUv).rgb, float3(0.0));
+    const float2 imageSize = float2(float(imageWidth), float(imageHeight));
+    // Where in the image of the scene the pixel reads, and how much of it the scene covers.
+    const float2 sourceUv = resized ? position / targetSize : (floor(position) + 0.5) / imageSize;
+    const bool square = resized && settings.nearest != 0;
+    const float coverage = square ? sceneTexture.Load(int3(int2(texel), 0)).a : sceneTexture.SampleLevel(clampSampler, sourceUv, 0.0).a;
     float3 color = max(resized ? sampled : loaded, float3(0.0));
+    if (settings.screenAntialiasing != 0 && !square)
+    {
+        SceneImage image;
+        color = max(fxaa(image, sourceUv, 1.0 / imageSize), float3(0.0));
+    }
     if (settings.chromatic > 0.0)
     {
         // Lenses bend the colours apart, the more so away from the middle.
@@ -129,6 +152,11 @@ float4 tonemapFragment(VertexOutput input) : SV_Target
         mapped += noise * settings.grain * (1.0 - luminance * 0.7);
     }
     mapped = saturate(mapped);
+    // Where nothing was drawn, the colour of the project as it is, past the light of the scene.
+    if (settings.clear.w > 0.5)
+    {
+        mapped = lerp(settings.clear.rgb, mapped, saturate(coverage));
+    }
     if (settings.encode != 0)
     {
         mapped = float3(encodeChannel(mapped.r), encodeChannel(mapped.g), encodeChannel(mapped.b));

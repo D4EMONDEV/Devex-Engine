@@ -1510,6 +1510,11 @@ void ApplicationRunner::render(bool gameplay)
         m_animatedTiles = extractTilemaps(scene, m_services.assets, sorting, m_tileClock, world);
         extractLights2D(scene, m_services.assets, world);
         extractParticles(*m_particles, m_services.assets, world);
+        // The antialiasing and the clear colour of the project, before the game changes what it draws.
+        if (source != nullptr)
+        {
+            applyProjectRendering(scene, source->project().rendering, world);
+        }
         if (gameplay)
         {
             m_application.onRender(world);

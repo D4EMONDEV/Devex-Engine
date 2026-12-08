@@ -41,6 +41,13 @@ struct TonemapData
     float originX;
     float originY;
     uint nearest;
+    // The colour shown as it is where nothing of the scene was drawn, as the alpha of the image says, in the light of the
+    // display, when clearShown is 1; and 1 when FXAA smooths the edges.
+    float clearRed;
+    float clearGreen;
+    float clearBlue;
+    uint clearShown;
+    uint screenAntialiasing;
 };
 
 [[vk::push_constant]]
@@ -70,6 +77,15 @@ struct BindlessTable : IColorTable
     }
 };
 
+// The image of the scene, for FXAA.
+struct ResolvedImage : IFxaaImage
+{
+    float3 read(float2 uv)
+    {
+        return resolvedTexture.SampleLevel(clampSampler, uv, 0.0).rgb;
+    }
+};
+
 [shader("fragment")]
 float4 fragmentMain(VertexOutput input) : SV_Target
 {
@@ -86,6 +102,10 @@ float4 fragmentMain(VertexOutput input) : SV_Target
     // The middle of the image, from which the corners are measured.
     const float2 fromMiddle = imageUv - 0.5;
 
+    // Where in the image of the scene the pixel reads, and how much of it the scene covers.
+    const float2 imageSize = float2(float(imageWidth), float(imageHeight));
+    const float2 sourceUv = resized ? position / targetSize : (floor(position) + 0.5) / imageSize;
+    float coverage = resolvedTexture.SampleLevel(clampSampler, sourceUv, 0.0).a;
     float3 color;
     if (settings.chromatic > 0.0)
     {
@@ -98,8 +118,15 @@ float4 fragmentMain(VertexOutput input) : SV_Target
     else if (resized && settings.nearest != 0)
     {
         // Every pixel of the scene a square of the window.
-        const float2 texel = floor(position / targetSize * float2(float(imageWidth), float(imageHeight)));
-        color = resolvedTexture.Load(int3(int2(min(texel, float2(float(imageWidth - 1), float(imageHeight - 1)))), 0)).rgb;
+        const float2 texel = floor(position / targetSize * imageSize);
+        const float4 pixel = resolvedTexture.Load(int3(int2(min(texel, imageSize - 1.0)), 0));
+        color = pixel.rgb;
+        coverage = pixel.a;
+    }
+    else if (settings.screenAntialiasing != 0)
+    {
+        ResolvedImage image;
+        color = fxaa(image, sourceUv, 1.0 / imageSize);
     }
     else if (resized)
     {
@@ -141,6 +168,11 @@ float4 fragmentMain(VertexOutput input) : SV_Target
         mapped += noise * settings.grain * (1.0 - luminance * 0.7);
     }
     mapped = saturate(mapped);
+    // Where nothing was drawn, the colour of the project as it is, past the light of the scene.
+    if (settings.clearShown != 0)
+    {
+        mapped = lerp(float3(settings.clearRed, settings.clearGreen, settings.clearBlue), mapped, saturate(coverage));
+    }
     if (settings.encode != 0)
     {
         mapped = float3(encodeChannel(mapped.r), encodeChannel(mapped.g), encodeChannel(mapped.b));

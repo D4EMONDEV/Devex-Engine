@@ -62,5 +62,7 @@ float4 fragmentMain(VertexOutput input) : SV_Target
         color = lerp(color, veiled, scene->volumetricFog->skyAffect);
     }
     // Half floats end at 65504: the disk of the sun stays below.
-    return float4(min(color, float3(60000.0)), 1.0);
+    // The sky covers nothing: the alpha of the image says how much of a pixel the scene drew, where the colour of the
+    // project shows when the scene has no sky of its own.
+    return float4(min(color, float3(60000.0)), 0.0);
 }

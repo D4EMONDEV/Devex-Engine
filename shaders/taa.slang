@@ -41,15 +41,20 @@ VertexOutput vertexMain(uint vertexIndex : SV_VertexID)
 float4 fragmentMain(VertexOutput input) : SV_Target
 {
     const float2 texel = float2(taa.texelWidth, taa.texelHeight);
-    const float3 current = weigh(sceneColor.Sample(clampSampler, input.uv).rgb);
+    const float4 currentSample = sceneColor.Sample(clampSampler, input.uv);
+    const float3 current = weigh(currentSample.rgb);
+    // How much of the pixel the scene covers, which the history follows as it follows the colour.
+    const float coverage = currentSample.a;
     if (taa.historyValid < 0.5)
     {
-        return float4(unweigh(current), 1.0);
+        return float4(unweigh(current), coverage);
     }
 
     // The colors around the pixel say what it could reasonably be this frame.
     float3 lowest = current;
     float3 highest = current;
+    float lowestCoverage = coverage;
+    float highestCoverage = coverage;
     float2 closestMotion = velocityTexture.Sample(clampSampler, input.uv).rg;
     float closestDepth = 0.0;
     for (int y = -1; y <= 1; ++y)
@@ -57,9 +62,12 @@ float4 fragmentMain(VertexOutput input) : SV_Target
         for (int x = -1; x <= 1; ++x)
         {
             const float2 uv = input.uv + float2(x, y) * texel;
-            const float3 neighbor = weigh(sceneColor.Sample(clampSampler, uv).rgb);
+            const float4 neighborSample = sceneColor.Sample(clampSampler, uv);
+            const float3 neighbor = weigh(neighborSample.rgb);
             lowest = min(lowest, neighbor);
             highest = max(highest, neighbor);
+            lowestCoverage = min(lowestCoverage, neighborSample.a);
+            highestCoverage = max(highestCoverage, neighborSample.a);
             // The motion of the nearest neighbor, which keeps the edges of moving objects sharp.
             const float depth = depthTexture.Sample(clampSampler, uv).r;
             if (depth > closestDepth)
@@ -80,17 +88,18 @@ float4 fragmentMain(VertexOutput input) : SV_Target
         const float4 previous = mul(taa.previousSkyViewProjection, float4(world.xyz / world.w, 0.0));
         if (previous.w <= 1e-6)
         {
-            return float4(unweigh(current), 1.0);
+            return float4(unweigh(current), coverage);
         }
         historyUv = previous.xy / previous.w * 0.5 + 0.5;
     }
     const bool outside = any(historyUv < 0.0) || any(historyUv > 1.0);
     if (outside)
     {
-        return float4(unweigh(current), 1.0);
+        return float4(unweigh(current), coverage);
     }
 
-    float3 history = weigh(historyTexture.Sample(clampSampler, historyUv).rgb);
-    history = clamp(history, lowest, highest);
-    return float4(unweigh(lerp(current, history, taa.blend)), 1.0);
+    const float4 historySample = historyTexture.Sample(clampSampler, historyUv);
+    const float3 history = clamp(weigh(historySample.rgb), lowest, highest);
+    const float historyCoverage = clamp(historySample.a, lowestCoverage, highestCoverage);
+    return float4(unweigh(lerp(current, history, taa.blend)), lerp(coverage, historyCoverage, taa.blend));
 }

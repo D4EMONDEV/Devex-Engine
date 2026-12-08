@@ -89,7 +89,7 @@ struct KnownPage
     std::string_view name;
     std::size_t index = noPage;
 };
-constexpr std::array<KnownPage, 15> knownPages{{
+constexpr std::array<KnownPage, 16> knownPages{{
     {"application/config", "Application", "Config", 0},
     {"application/run", "Application", "Run", runPage},
     {"application/boot_splash", "Application", "Boot Splash"},
@@ -101,6 +101,7 @@ constexpr std::array<KnownPage, 15> knownPages{{
     {"audio/general", "", "Audio", audioPage},
     {"rendering/renderer", "Rendering", "Renderer", rendererPage},
     {"rendering/textures", "Rendering", "Textures"},
+    {"rendering/anti_aliasing", "Rendering", "Anti Aliasing"},
     {"rendering/2d", "Rendering", "2D"},
     {"rendering/environment", "Rendering", "Environment"},
     {"layer_names/collision", "Layer Names", "Collision", 3},

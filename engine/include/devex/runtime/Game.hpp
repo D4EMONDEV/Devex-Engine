@@ -86,7 +86,8 @@ struct DisplayStretch;
 // 70: WindowConfig and RendererConfig gained OpenGL.
 // 71: ShaderData gained its GLSL for OpenGL.
 // 72: Project gained the settings it adds and their values by platform, WindowSettings the stretch of the game, RenderWorld
-// and RenderView how the scene fits its image, and SystemContext the stretch.
+// and RenderView how the scene fits its image, and SystemContext the stretch; AudioSettings its buses, RenderingSettings
+// the clear colour and the antialiasing, RenderWorld the clear colour and RenderCamera FXAA.
 inline constexpr std::uint32_t gameApiVersion = 72;
 
 enum class SystemPhase : std::uint8_t

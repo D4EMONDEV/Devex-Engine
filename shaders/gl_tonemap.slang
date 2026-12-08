@@ -36,6 +36,10 @@ struct TonemapData
     float originX;
     float originY;
     uint nearest;
+    // The colour shown as it is where nothing of the scene was drawn, as the alpha of the image says, in the light of the
+    // display, when its w is 1; and 1 when FXAA smooths the edges.
+    float4 clear;
+    uint screenAntialiasing;
 };
 
 ConstantBuffer<TonemapData> settings;
@@ -48,6 +52,15 @@ struct BoundTable : IColorTable
     float3 read(float2 uv)
     {
         return colorTableTexture.SampleLevel(uv, 0.0).rgb;
+    }
+};
+
+// The image of the scene, for FXAA.
+struct SceneImage : IFxaaImage
+{
+    float3 read(float2 uv)
+    {
+        return sceneTexture.SampleLevel(uv, 0.0).rgb;
     }
 };
 
@@ -64,6 +77,13 @@ VertexOutput tonemapVertex(uint vertexIndex : SV_VulkanVertexID)
     VertexOutput output;
     output.position = float4(uv * 2.0 - 1.0, 0.0, 1.0);
     return output;
+}
+
+// The scene smoothed along its edges.
+float3 fxaaColor(float2 uv, float2 texel)
+{
+    SceneImage image;
+    return fxaa(image, uv, texel);
 }
 
 [shader("fragment")]
@@ -83,9 +103,15 @@ float4 tonemapFragment(VertexOutput input) : SV_Target
     // Every pixel of the scene a square of the window, for pixel art.
     const float2 texel = min(floor(position / targetSize * float2(float(imageWidth), float(imageHeight))),
                              float2(float(imageWidth - 1), float(imageHeight - 1)));
-    float3 color = max(resized && settings.nearest != 0 ? sceneTexture.Load(int3(int2(texel), 0)).rgb
-                       : resized                        ? sceneTexture.SampleLevel(position / targetSize, 0.0).rgb
-                                                        : sceneTexture.Load(int3(int2(position), 0)).rgb,
+    const float2 imageSize = float2(float(imageWidth), float(imageHeight));
+    // Where in the image of the scene the pixel reads, and how much of it the scene covers.
+    const float2 sourceUv = resized ? position / targetSize : (floor(position) + 0.5) / imageSize;
+    const bool square = resized && settings.nearest != 0;
+    const float coverage = square ? sceneTexture.Load(int3(int2(texel), 0)).a : sceneTexture.SampleLevel(sourceUv, 0.0).a;
+    float3 color = max(square                                  ? sceneTexture.Load(int3(int2(texel), 0)).rgb
+                       : settings.screenAntialiasing != 0        ? fxaaColor(sourceUv, 1.0 / imageSize)
+                       : resized                                 ? sceneTexture.SampleLevel(position / targetSize, 0.0).rgb
+                                                                 : sceneTexture.Load(int3(int2(position), 0)).rgb,
                        float3(0.0));
     if (settings.chromatic > 0.0)
     {
@@ -120,6 +146,11 @@ float4 tonemapFragment(VertexOutput input) : SV_Target
         mapped += noise * settings.grain * (1.0 - luminance * 0.7);
     }
     mapped = saturate(mapped);
+    // Where nothing was drawn, the colour of the project as it is, past the light of the scene.
+    if (settings.clear.w > 0.5)
+    {
+        mapped = lerp(settings.clear.rgb, mapped, saturate(coverage));
+    }
     if (settings.encode != 0)
     {
         mapped = float3(encodeChannel(mapped.r), encodeChannel(mapped.g), encodeChannel(mapped.b));

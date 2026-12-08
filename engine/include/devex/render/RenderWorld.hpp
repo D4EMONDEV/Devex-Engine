@@ -78,6 +78,9 @@ struct DEVEX_API RenderCamera
     float adaptationSpeed = 1.5f;
     Tonemapper tonemapper = Tonemapper::AgX;
     Antialiasing antialiasing = Antialiasing::Temporal;
+    // FXAA smooths the edges of the image as it is shown, as Godot's screen space antialiasing, with or without the
+    // temporal antialiasing.
+    bool fxaa = false;
     // Darkens the ambient light in the corners of the scene; 0 turns it off.
     float ambientOcclusion = 1.0f;
     // How far, in meters, a surface looks for what hides it.
@@ -831,6 +834,10 @@ struct DEVEX_API RenderWorld
     float renderScale = 1.0f;
     // Without a viewport, how the scene fits the window: the stretch of the project.
     RenderStretch stretch;
+    // Where nothing of the scene is drawn, this colour shows as it is, in the light of the display (linear), past the
+    // exposure and the tonemapping: the default clear colour of a project, for a scene without a sky of its own.
+    // Nothing shows the sky there.
+    std::optional<math::Vec3> clearColor;
     // Other cameras, each drawn into an image of its own before the main image, for the tools: at
     // most four.
     std::vector<RenderView> views;
