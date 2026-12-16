@@ -3,6 +3,7 @@
 #include <devex/core/Export.hpp>
 
 #include <devex/asset/AssetId.hpp>
+#include <devex/asset/SurfaceDetails.hpp>
 #include <devex/math/Math.hpp>
 
 #include <cstdint>
@@ -63,6 +64,8 @@ struct DEVEX_API MaterialData
     float alphaCutoff = 0.5f;
     // Renders back faces too, lit as seen from their side.
     bool doubleSided = false;
+    // What the standard surface does past that: coordinates, varnish, relief, light through it, detail...
+    SurfaceDetails details;
     // A shader of the project that draws the material instead of the standard one: the values above
     // then go unused, and `parameters` give its uniforms by name. Those it leaves out keep the
     // defaults of the shader; those the shader does not have are kept, unused.

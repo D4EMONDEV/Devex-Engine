@@ -114,6 +114,8 @@ void generateMeshLods(MeshData& mesh, std::uint32_t levels)
                 lod.vertices.push_back(mesh.vertices[index]);
                 if (skinned)
                     lod.skin.push_back(mesh.skin[index]);
+                if (!mesh.extras.empty())
+                    lod.extras.push_back(mesh.extras[index]);
             }
             index = remap[index];
         }

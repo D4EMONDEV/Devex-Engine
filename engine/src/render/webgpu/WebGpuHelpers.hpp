@@ -8,6 +8,10 @@
 
 namespace devex::render::webgpu {
 
+// How many textures a fragment shader of the surfaces with details reads at most: the light and the shadows, the decals, the
+// material, its details, and what is behind a blended surface. Every device reads sixteen, which the smaller shader keeps to.
+inline constexpr std::uint32_t layeredTextureCount = 22;
+
 [[nodiscard]] inline wgpu::BindGroupLayoutEntry uniformEntry(std::uint32_t binding, wgpu::ShaderStage visibility, bool dynamic,
                                                       std::uint64_t size)
 {

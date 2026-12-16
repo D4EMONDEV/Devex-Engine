@@ -378,6 +378,9 @@ private:
         std::uint32_t jointCount = 0;
         detail::SkinBounds skinBounds;
         std::vector<Lod> lods;
+        std::uint32_t vertexCount = 0;
+        // Its GpuVertexExtra start after its vertices: their count, or 0 when it has none.
+        std::uint32_t extras = 0;
         // False until a frame has recorded the copy of its data: it is not drawn before.
         bool ready = false;
     };
@@ -453,6 +456,8 @@ private:
         std::uint64_t revision = 0;
         bool transparent = false;
         bool castsShadows = false;
+        // Whether it samples what was drawn before the blended surfaces.
+        bool readsScreen = false;
         // The slots of four numbers its uniforms take.
         std::uint32_t parameterCount = 0;
         std::optional<Pipeline> scene;
@@ -521,6 +526,8 @@ private:
     // Records the copies selected for the frame.
     void recordUploads(VkCommandBuffer commandBuffer, const FrameContext& frame) const;
     [[nodiscard]] GpuMaterial toGpuMaterial(const MaterialDesc& material) const noexcept;
+    // Whether a blended surface of the frame reads what is behind it, which then has to be copied for it.
+    [[nodiscard]] bool readsScreen() const noexcept;
     // The pipelines of a compiled shader.
     [[nodiscard]] core::Result<GpuShader> buildShader(const asset::ShaderData& shader) const;
     // The shader of a kind that draws a material, or null for the standard one.
@@ -730,6 +737,10 @@ private:
     std::optional<Pipeline> m_doubleSidedPipeline;
     std::optional<Pipeline> m_transparentPipeline;
     std::optional<Pipeline> m_transparentDoubleSidedPipeline;
+    // The materials with details, which the simple pipelines do not pay for: one side, then both.
+    std::array<std::optional<Pipeline>, 2> m_layeredPipelines;
+    std::array<std::optional<Pipeline>, 2> m_layeredTransparentPipelines;
+    std::array<std::optional<Pipeline>, 2> m_culledLayeredPipelines;
     std::optional<Pipeline> m_prepassPipeline;
     std::optional<Pipeline> m_prepassDoubleSidedPipeline;
     std::optional<Pipeline> m_particlePipeline;
@@ -921,6 +932,8 @@ private:
         std::uint32_t indexCount = 0;
         std::uint32_t material = 0;
         bool doubleSided = false;
+        // Drawn by the pipelines of the materials with details.
+        bool layered = false;
     };
     struct CullBatchKey
     {

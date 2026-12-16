@@ -63,6 +63,8 @@ GlRenderer::GpuShader GlRenderer::gpuShaderOf(const asset::ShaderData& shader)
                      .blend = shader.blend,
                      .transparent = shader.transparent,
                      .castsShadows = shader.castsShadows,
+                     .readsScreen = std::ranges::contains(shader.parameters, asset::ShaderHint::Screen, &asset::ShaderParameter::hint),
+                     .readsDepth = std::ranges::contains(shader.parameters, asset::ShaderHint::Depth, &asset::ShaderParameter::hint),
                      .glsl = shader.glsl};
 }
 
@@ -208,6 +210,13 @@ void GlRenderer::bindCustomMaterial(GpuMaterial& material)
         material.customWritten = true;
     }
     gl::BindBufferRange(GL_UNIFORM_BUFFER, binding::customMaterial, material.customSlots, 0, sizeof(math::Vec4) * customSlotCount);
+    bindParameterTextures(description);
+    gl::BindBufferRange(GL_UNIFORM_BUFFER, binding::customInstances, m_customInstanceBuffer, 0,
+                        sizeof(math::Vec4) * maxInstanceParameters);
+}
+
+void GlRenderer::bindParameterTextures(const MaterialDesc& description) const
+{
     for (std::uint32_t index = 0; index < customTextureCount; ++index)
     {
         GLuint bound = m_white;
@@ -222,11 +231,19 @@ void GlRenderer::bindCustomMaterial(GpuMaterial& material)
                     : texture.fallback == TextureFallback::Black  ? m_black
                                                                   : m_white;
             sampler = bindable && found->nearest ? m_nearestSampler : m_linearSampler;
+            if (texture.fallback == TextureFallback::Screen)
+            {
+                bound = m_screenLevels != 0 && m_screenCopy.texture != 0 ? m_screenCopy.texture : m_black;
+                sampler = m_clampMipSampler;
+            }
+            else if (texture.fallback == TextureFallback::Depth)
+            {
+                bound = m_depthCopy != 0 ? m_depthCopy : m_black;
+                sampler = m_pointSampler;
+            }
         }
         bindTexture(static_cast<GLuint>(unit::customTextures) + index, bound, sampler);
     }
-    gl::BindBufferRange(GL_UNIFORM_BUFFER, binding::customInstances, m_customInstanceBuffer, 0,
-                        sizeof(math::Vec4) * maxInstanceParameters);
 }
 
 void GlRenderer::uploadInstanceParameters()

@@ -521,7 +521,14 @@ core::Result<MeshHandle> VulkanRenderer::createMesh(const asset::MeshData& mesh)
         }
         entry.weights = vertex.weights;
     }
-    const VkDeviceSize vertexBytes = vertices.size() * sizeof(GpuVertex);
+    std::vector<GpuVertexExtra> extras;
+    extras.reserve(mesh.extras.size());
+    for (const asset::VertexExtra& extra : mesh.extras)
+    {
+        extras.push_back({.uv2 = extra.uv2, .color = extra.color});
+    }
+    const VkDeviceSize plainBytes = vertices.size() * sizeof(GpuVertex);
+    const VkDeviceSize vertexBytes = plainBytes + extras.size() * sizeof(GpuVertexExtra);
     const VkDeviceSize indexBytes = mesh.indices.size() * sizeof(std::uint32_t);
     const VkDeviceSize skinBytes = skin.size() * sizeof(GpuVertexSkin);
 
@@ -573,7 +580,11 @@ core::Result<MeshHandle> VulkanRenderer::createMesh(const asset::MeshData& mesh)
 
     const std::span<std::byte> stagingBytes = staging->mappedBytes();
     // Sizes of what the CPU already holds, which fit its size_t even on a 32-bit phone.
-    std::memcpy(stagingBytes.data(), vertices.data(), static_cast<std::size_t>(vertexBytes));
+    std::memcpy(stagingBytes.data(), vertices.data(), static_cast<std::size_t>(plainBytes));
+    if (!extras.empty())
+    {
+        std::memcpy(stagingBytes.data() + plainBytes, extras.data(), extras.size() * sizeof(GpuVertexExtra));
+    }
     std::memcpy(stagingBytes.data() + vertexBytes, mesh.indices.data(), static_cast<std::size_t>(indexBytes));
     if (skinBytes > 0)
     {
@@ -588,6 +599,8 @@ core::Result<MeshHandle> VulkanRenderer::createMesh(const asset::MeshData& mesh)
         .skin = std::move(skinBuffer),
         .jointCount = static_cast<std::uint32_t>(mesh.inverseBind.size()),
         .skinBounds = detail::SkinBounds::of(mesh),
+        .vertexCount = static_cast<std::uint32_t>(vertices.size()),
+        .extras = extras.empty() ? 0u : static_cast<std::uint32_t>(vertices.size()),
     };
     for (const asset::Submesh& submesh : asset::submeshesOf(mesh))
     {
@@ -606,6 +619,7 @@ core::Result<MeshHandle> VulkanRenderer::createMesh(const asset::MeshData& mesh)
                              .indices = lod.indices,
                              .submeshes = lod.submeshes,
                              .skin = lod.skin,
+                             .extras = lod.extras,
                              .inverseBind = mesh.inverseBind};
         // CPU fallback culling keeps the original conservative bind box, even when reduction
         // removed an extreme vertex. Also enclose custom LODs extending beyond the original.
@@ -898,6 +912,7 @@ core::Result<VulkanRenderer::GpuShader> VulkanRenderer::buildShader(const asset:
         .kind = shader.kind,
         .transparent = shader.transparent,
         .castsShadows = shader.castsShadows,
+        .readsScreen = std::ranges::contains(shader.parameters, asset::ShaderHint::Screen, &asset::ShaderParameter::hint),
         .parameterCount = static_cast<std::uint32_t>(shader.parameters.size()),
     };
     // Each pipeline the kind needs, in turn; the first that fails fails the shader.
@@ -2112,6 +2127,26 @@ core::Result<void> VulkanRenderer::createScenePipelines()
     meshConfig.cullMode = VK_CULL_MODE_NONE;
     core::Result<Pipeline> doubleSided = createGraphicsPipeline(device, meshConfig);
 
+    // The same for the materials with details, at the end of the list: one side, both, then blended.
+    std::array<core::Result<Pipeline>, 6> layered{std::unexpected(core::Error{}), std::unexpected(core::Error{}), std::unexpected(core::Error{}),
+                                                  std::unexpected(core::Error{}), std::unexpected(core::Error{}), std::unexpected(core::Error{})};
+    for (std::size_t index = 0; index < layered.size(); ++index)
+    {
+        GraphicsPipelineConfig layeredConfig = meshConfig;
+        const bool culled = index >= 4;
+        layeredConfig.shaderPath = m_shaderDirectory / (culled ? "instanced.spv" : "mesh.spv");
+        layeredConfig.vertexEntry = culled ? "layeredSceneVertex" : "layeredMain";
+        layeredConfig.fragmentEntry = culled ? "layeredSceneFragment" : "layeredFragmentMain";
+        layeredConfig.pushConstantSize = culled ? sizeof(InstancedPushConstants) : sizeof(DrawPushConstants);
+        layeredConfig.alphaBlend = index == 2 || index == 3;
+        layeredConfig.cullMode = index % 2 == 0 ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE;
+        layered[index] = createGraphicsPipeline(device, layeredConfig);
+        if (!layered[index])
+        {
+            return std::unexpected(layered[index].error());
+        }
+    }
+
     // Blended surfaces are drawn over the scene: they test the depth of what is already there but
     // do not write their own, so that two of them still blend with each other.
     GraphicsPipelineConfig transparentConfig = meshConfig;
@@ -2416,6 +2451,12 @@ core::Result<void> VulkanRenderer::createScenePipelines()
     }
     m_meshPipeline = std::move(*mesh);
     m_doubleSidedPipeline = std::move(*doubleSided);
+    for (std::size_t sides = 0; sides < 2; ++sides)
+    {
+        m_layeredPipelines[sides] = std::move(*layered[sides]);
+        m_layeredTransparentPipelines[sides] = std::move(*layered[2 + sides]);
+        m_culledLayeredPipelines[sides] = std::move(*layered[4 + sides]);
+    }
     m_transparentPipeline = std::move(*transparent);
     m_transparentDoubleSidedPipeline = std::move(*transparentDoubleSided);
     m_particlePipeline = std::move(*particle);
@@ -2938,8 +2979,21 @@ GpuMaterial VulkanRenderer::toGpuMaterial(const MaterialDesc& material) const no
         .normalScale = material.normalScale,
         .occlusionStrength = material.occlusionStrength,
         .alphaMode = static_cast<std::uint32_t>(material.alphaMode),
-        .doubleSided = material.doubleSided ? 1u : 0u,
+        .features = material.features,
     };
+}
+
+bool VulkanRenderer::readsScreen() const noexcept
+{
+    return !m_radianceView && std::ranges::any_of(m_world.meshes, [this](const MeshInstance& instance) {
+        const MaterialDesc* const material = m_materials.find(instance.material);
+        if (material == nullptr || !material->shader.isValid())
+        {
+            return material != nullptr && (material->features & asset::surface::refraction) != 0;
+        }
+        const GpuShader* const shader = m_shaders.find(material->shader);
+        return shader != nullptr && shader->readsScreen;
+    });
 }
 
 core::Result<void> VulkanRenderer::uploadBones(FrameContext& frame) const
@@ -3004,11 +3058,17 @@ core::Result<void> VulkanRenderer::updateFrameMaterials(FrameContext& frame)
         m_gpuMaterialParameters.clear();
         m_materials.forEach([this](MaterialHandle handle, const MaterialDesc& material) {
             GpuMaterial gpu = toGpuMaterial(material);
-            // The uniforms of its shader: as many slots as the shader reads, those not given at zero.
-            if (const GpuShader* const shader = material.shader.isValid() ? m_shaders.find(material.shader) : nullptr)
+            // The uniforms of its shader: as many slots as the shader reads, those not given at zero; or the details of the
+            // standard surface, which take the same slots.
+            const GpuShader* const shader = material.shader.isValid() ? m_shaders.find(material.shader) : nullptr;
+            if (shader != nullptr)
+            {
+                gpu.features = 0;
+            }
+            if (shader != nullptr || material.features != 0)
             {
                 gpu.parameterOffset = static_cast<std::uint32_t>(m_gpuMaterialParameters.size());
-                const std::size_t count = std::max<std::size_t>(shader->parameterCount, material.parameters.size());
+                const std::size_t count = std::max<std::size_t>(shader != nullptr ? shader->parameterCount : asset::surfaceSlots, material.parameters.size());
                 m_gpuMaterialParameters.resize(m_gpuMaterialParameters.size() + count, math::Vec4{0.0f});
                 std::ranges::copy(material.parameters, m_gpuMaterialParameters.begin() + gpu.parameterOffset);
                 for (const MaterialTexture& texture : material.textures)
@@ -4136,7 +4196,8 @@ core::Result<void> VulkanRenderer::prepareCulling(FrameContext& frame, bool draw
                                      .firstIndex = submesh.firstIndex,
                                      .indexCount = submesh.indexCount,
                                      .material = materialIndex,
-                                     .doubleSided = material != nullptr && material->doubleSided});
+                                     .doubleSided = material != nullptr && material->doubleSided,
+                                     .layered = material != nullptr && material->features != 0});
             batchSizes.push_back(0);
         }
         ++batchSizes[found->second];
@@ -4162,6 +4223,7 @@ core::Result<void> VulkanRenderer::prepareCulling(FrameContext& frame, bool draw
                                                                          instanceKey(instance))
                                          ? cullSeed
                                          : 0u),
+            .extras = mesh.extras,
             .skinnedVertices = skinned ? m_skinPoses[skinJob].job.output : 0,
             .skinnedBounds = skinned ? m_skinPoses[skinJob].job.bounds : 0,
         });
@@ -4392,7 +4454,10 @@ std::uint32_t VulkanRenderer::drawCulled(VkCommandBuffer commandBuffer, const Fr
     std::uint32_t drawCalls = 0;
     for (std::size_t batch = 0; batch < m_cullBatches.size(); ++batch)
     {
-        const Pipeline* const pipeline = m_cullBatches[batch].doubleSided ? doubled : single;
+        const CullBatch& drawn = m_cullBatches[batch];
+        const Pipeline* const pipeline = pass == MeshPass::Scene && drawn.layered ? &*m_culledLayeredPipelines[drawn.doubleSided ? 1 : 0]
+                                         : drawn.doubleSided                      ? doubled
+                                                                                  : single;
         if (pipeline != bound)
         {
             vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->handle());
@@ -4575,10 +4640,18 @@ std::uint32_t VulkanRenderer::drawMeshes(VkCommandBuffer commandBuffer, VkDevice
                 break;
             case MeshPass::Scene:
                 pipeline = material != nullptr && material->doubleSided ? &*m_doubleSidedPipeline : &*m_meshPipeline;
+                if (material != nullptr && material->features != 0)
+                {
+                    pipeline = &*m_layeredPipelines[material->doubleSided ? 1 : 0];
+                }
                 break;
             case MeshPass::Transparent:
                 pipeline = material != nullptr && material->doubleSided ? &*m_transparentDoubleSidedPipeline
                                                                         : &*m_transparentPipeline;
+                if (material != nullptr && material->features != 0)
+                {
+                    pipeline = &*m_layeredTransparentPipelines[material->doubleSided ? 1 : 0];
+                }
                 break;
             case MeshPass::Shadow:
                 pipeline = &*m_shadowPipeline;
@@ -4618,6 +4691,7 @@ std::uint32_t VulkanRenderer::drawMeshes(VkCommandBuffer commandBuffer, VkDevice
             .skin = skinned ? mesh->skin->deviceAddress() : 0,
             .bones = skinned ? boneMatrices + instance.firstBone * sizeof(math::Mat4) : 0,
             .instanceParameters = instanceParametersOf(m_world, instance.instanceParameters),
+            .extras = mesh->extras,
         };
         if (pass == MeshPass::Prepass)
         {

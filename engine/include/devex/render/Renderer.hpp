@@ -83,6 +83,9 @@ struct DEVEX_API RendererConfig
     RenderApi api = RenderApi::Automatic;
     // With OpenGL on a computer, OpenGL ES 3.0 as a phone and a browser have it, where the driver offers it: for the tests.
     bool openGlEs = false;
+    // With OpenGL and WebGPU, how many textures a fragment shader reads at most, under what the driver offers: for the tests, which see
+    // what a phone or a browser draws with sixteen. 0 leaves the driver alone.
+    std::uint32_t textureUnits = 0;
 };
 
 // What a sampler2D uniform samples while its texture is missing or still loading.
@@ -92,6 +95,9 @@ enum class TextureFallback : std::uint8_t
     Black,
     // A flat normal.
     Normal,
+    // What was drawn before the blended surfaces, blurrier at every level, or its depth: never a texture of the project.
+    Screen,
+    Depth,
 };
 
 // A texture a uniform of a shader samples: the slot of the uniform in MaterialDesc::parameters.
@@ -121,6 +127,9 @@ struct DEVEX_API MaterialDesc
     asset::AlphaMode alphaMode = asset::AlphaMode::Opaque;
     float alphaCutoff = 0.5f;
     bool doubleSided = false;
+    // What the standard surface does past the simple one (asset::surface), whose numbers and textures take the slots of
+    // `parameters` and `textures` as asset::packSurface lays them; 0 leaves both unread.
+    std::uint32_t features = 0;
     // A shader of the project that draws the material in place of the standard one, for what its
     // kind draws: meshes, sprites, particles or the sky. An invalid or destroyed shader, or one of
     // another kind than what the material draws, leaves the standard one.
@@ -130,6 +139,10 @@ struct DEVEX_API MaterialDesc
     std::vector<math::Vec4> parameters;
     std::vector<MaterialTexture> textures;
 };
+
+// Gives a material of the standard shader the details of its surface, its textures found by `textureOf`.
+DEVEX_API void setSurface(MaterialDesc& material, const asset::PackedSurface& surface,
+                          const std::function<TextureHandle(asset::AssetId)>& textureOf);
 
 struct DEVEX_API RendererStats
 {

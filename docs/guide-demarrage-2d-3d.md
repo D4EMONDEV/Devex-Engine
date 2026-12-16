@@ -637,7 +637,9 @@ Un modèle rigué s'anime avec un **Animator** et un contrôleur (**New Animator
 
 ### 6.7 Donner un shader à un objet
 
-Les matériaux standard suffisent au prototype. Pour un effet (eau, objet qui se dissout, contour, éclairage en aplats), Devex reprend les shaders de Godot, écrits en Slang :
+Les matériaux standard suffisent au prototype, et vont loin sans écrire de shader. Dans l'inspecteur d'un matériau, les groupes repliés sous les textures ajoutent un vernis (**Clearcoat**), un métal brossé (**Anisotropy**), un tissu (**Rim**), une peau ou une cire (**Subsurface**), une feuille que le soleil traverse (**Backlight**), du relief (**Height**), ou des textures posées sans coordonnées (**Triplanar**, pour les rochers). Pour du verre : **Alpha Mode** sur *Blend*, une couleur de base presque transparente, et **Refraction** vers 0,3 ; la rugosité le rend dépoli. La scène `surfaces.dvxscene` du bac à sable les montre côte à côte.
+
+Pour un effet (eau, objet qui se dissout, contour, éclairage en aplats), Devex reprend les shaders de Godot, écrits en Slang :
 
 1. Dans FileSystem, **Create New > Shader**, type **Spatial (meshes)**. Le fichier `.dvxshader` s'ouvre dans l'éditeur de texte.
 2. Dans `fragment()`, écrire par exemple `ALBEDO = albedo * (0.5 + 0.5 * sin(TIME));`. Chaque sauvegarde recompile le shader : une erreur s'affiche dans la console et dans la marge, sur sa ligne.
@@ -645,6 +647,23 @@ Les matériaux standard suffisent au prototype. Pour un effet (eau, objet qui se
 4. Glisser le matériau sur le MeshRenderer de l'objet. Un shader **Canvas Item** se donne de la même façon au champ Material d'un SpriteRenderer en 2D.
 
 Dans un projet en Compatibility, chaque shader se compile aussi pour le navigateur : il y dessine comme sur le bureau, avec au plus huit textures par matériau (voir [publier sur le web](web.md)).
+
+Un shader peut aussi lire ce qui est derrière l'objet, pour de l'eau, une distorsion ou un bouclier :
+
+```text
+uniform sampler2D screen : hint_screen_texture;
+uniform sampler2D depth : hint_depth_texture;
+void fragment()
+{
+    // La distance, en mètres, entre la surface et ce qui est derrière elle.
+    const float behind = sceneDistance(depth, SCREEN_UV) - VIEW_DISTANCE;
+    const float foam = smoothstep(0.2, 0.0, behind);
+    ALBEDO = float3(foam);
+    EMISSION = texture(screen, SCREEN_UV + NORMAL.xz * 0.03).rgb * (1.0 - foam);
+}
+```
+
+`assets/shaders/clear_water.dvxshader`, dans le bac à sable, en fait une eau claire avec son écume.
 
 Sans écrire de code, un **graphe de shader** donne le même résultat, avec des nœuds comme les shaders visuels de Godot :
 

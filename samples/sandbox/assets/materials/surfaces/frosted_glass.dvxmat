@@ -1,0 +1,7 @@
+# The same glass, rough: what is behind it is blurred.
+[material format=3]
+base_color = vec4(0.8, 0.95, 1, 0.1)
+metallic = 0
+roughness = 0.45
+alpha_mode = "blend"
+refraction = 0.2

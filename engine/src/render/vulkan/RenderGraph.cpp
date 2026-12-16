@@ -29,6 +29,8 @@ namespace {
         return ImageState::DepthReadOnly;
     case ImageAccess::TransferRead:
         return ImageState::TransferSource;
+    case ImageAccess::TransferWrite:
+        return ImageState::TransferDestination;
     case ImageAccess::Present:
         return ImageState::Present;
     }

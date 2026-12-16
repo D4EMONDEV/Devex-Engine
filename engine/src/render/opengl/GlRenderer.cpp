@@ -334,6 +334,13 @@ core::Result<void> GlRenderer::initialize()
     }
     gl::GetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &m_uniformAlignment);
     m_uniformAlignment = std::max(m_uniformAlignment, 16);
+    GLint textureUnits = 0;
+    gl::GetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &textureUnits);
+    if (m_config.textureUnits != 0)
+    {
+        textureUnits = std::min(textureUnits, static_cast<GLint>(m_config.textureUnits));
+    }
+    m_manyTextures = textureUnits >= 22;
     // The scene keeps its light in half floats where the system can draw into them; a phone without leaves the light at 8
     // bits, as the display shows it.
     m_sceneFormat = halfFloatTargets ? GL_RGBA16F : GL_RGBA8;
@@ -692,6 +699,15 @@ core::Result<MeshHandle> GlRenderer::createMesh(const asset::MeshData& mesh)
         gl::EnableVertexAttribArray(4);
         gl::EnableVertexAttribArray(5);
     }
+    if (!mesh.extras.empty())
+    {
+        upload(gpu.extras, GL_ARRAY_BUFFER, mesh.extras.data(), mesh.extras.size() * sizeof(asset::VertexExtra));
+        constexpr GLsizei extraStride = sizeof(asset::VertexExtra);
+        gl::VertexAttribPointer(14, 2, GL_FLOAT, GL_FALSE, extraStride, at(offsetof(asset::VertexExtra, uv2)));
+        gl::VertexAttribPointer(15, 4, GL_UNSIGNED_BYTE, GL_TRUE, extraStride, at(offsetof(asset::VertexExtra, color)));
+        gl::EnableVertexAttribArray(14);
+        gl::EnableVertexAttribArray(15);
+    }
     // The attributes of its instances, which each batch points at where its own start: once an instance.
     for (GLuint location = 6; location < 14; ++location)
     {
@@ -723,8 +739,8 @@ void GlRenderer::destroyMesh(MeshHandle mesh)
 {
     if (const std::optional<GpuMesh> removed = m_meshes.remove(mesh))
     {
-        const GLuint buffers[] = {removed->vertices, removed->indices, removed->skin};
-        gl::DeleteBuffers(3, buffers);
+        const GLuint buffers[] = {removed->vertices, removed->indices, removed->skin, removed->extras};
+        gl::DeleteBuffers(4, buffers);
         gl::DeleteVertexArrays(1, &removed->array);
     }
 }
@@ -1067,6 +1083,7 @@ core::Result<void> GlRenderer::endFrame()
     drawGrass();
     gl::DepthMask(GL_FALSE);
     copySceneDepth(sceneSize);
+    copySceneColor(sceneSize);
     drawTransparent();
     gl::Disable(GL_DEPTH_TEST);
     gl::DepthMask(GL_TRUE);

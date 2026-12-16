@@ -21,10 +21,37 @@ public struct sampler2D
     }
 };
 
+#if defined(DEVEX_READS_SCENE)
+// What was drawn before the blended surfaces, which hint_screen_texture and hint_depth_texture name in place of a texture of the
+// material.
+public static const uint sceneDepthTexture = 0xFFFFFFFEu;
+public static const uint sceneColorTexture = 0xFFFFFFFFu;
+
+float4 readScene(uint index, float2 uv, float lod)
+{
+    if (index == sceneColorTexture)
+    {
+        return screenImage.SampleLevel(clampSampler, uv, lod);
+    }
+    // Depths are never filtered.
+    uint width;
+    uint height;
+    sceneDepth.GetDimensions(width, height);
+    const int2 size = int2(int(width), int(height));
+    return float4(sceneDepth.Load(int3(clamp(int2(uv * float2(size)), int2(0), size - 1), 0)).r, 0.0, 0.0, 1.0);
+}
+#endif
+
 // Samples the texture. Fragment shaders choose the mip level from the slopes of the coordinates;
 // vertex shaders, which have none, sample the largest.
 public float4 texture(sampler2D sampler, float2 uv)
 {
+#if defined(DEVEX_READS_SCENE)
+    if (sampler.index >= sceneDepthTexture)
+    {
+        return readScene(sampler.index, uv, 0.0);
+    }
+#endif
     float4 result = float4(0.0);
     __stage_switch
     {
@@ -38,6 +65,12 @@ public float4 texture(sampler2D sampler, float2 uv)
 
 public float4 textureLod(sampler2D sampler, float2 uv, float lod)
 {
+#if defined(DEVEX_READS_SCENE)
+    if (sampler.index >= sceneDepthTexture)
+    {
+        return readScene(sampler.index, uv, lod);
+    }
+#endif
     return sampleTextureLevel(sampler.index, uv, lod);
 }
 
@@ -47,6 +80,18 @@ public int2 textureSize(sampler2D sampler, int lod)
     uint width;
     uint height;
     uint levels;
+#if defined(DEVEX_READS_SCENE)
+    if (sampler.index == sceneColorTexture)
+    {
+        screenImage.GetDimensions(uint(max(lod, 0)), width, height, levels);
+        return int2(int(width), int(height));
+    }
+    if (sampler.index == sceneDepthTexture)
+    {
+        sceneDepth.GetDimensions(width, height);
+        return int2(int(width), int(height));
+    }
+#endif
     textures[NonUniformResourceIndex(sampler.index)].GetDimensions(uint(max(lod, 0)), width, height, levels);
     return int2(int(width), int(height));
 }
@@ -54,6 +99,12 @@ public int2 textureSize(sampler2D sampler, int lod)
 // A pixel of a mip level, without filtering.
 public float4 texelFetch(sampler2D sampler, int2 texel, int lod)
 {
+#if defined(DEVEX_READS_SCENE)
+    if (sampler.index >= sceneDepthTexture)
+    {
+        return sampler.index == sceneColorTexture ? screenImage.Load(int3(texel, lod)) : float4(sceneDepth.Load(int3(texel, 0)).r, 0.0, 0.0, 1.0);
+    }
+#endif
     return textures[NonUniformResourceIndex(sampler.index)].Load(int3(texel, lod));
 }
 

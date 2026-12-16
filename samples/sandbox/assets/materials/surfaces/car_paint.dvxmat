@@ -1,0 +1,7 @@
+# Painted metal under a varnish: two reflections, one rough, one sharp.
+[material format=3]
+base_color = vec4(0.55, 0.02, 0.03, 1)
+metallic = 0.6
+roughness = 0.45
+clearcoat = 1
+clearcoat_roughness = 0.04

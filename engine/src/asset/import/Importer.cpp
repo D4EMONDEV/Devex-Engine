@@ -762,8 +762,8 @@ std::span<const Importer> importers()
         },
         Importer{
             .name = "gltf",
-            // 2: tangents. 3: clip events. 4: mesh LODs.
-            .version = 4,
+            // 2: tangents. 3: clip events. 4: mesh LODs. 5: vertex colours, second coordinates, details of materials.
+            .version = 5,
             .mainType = AssetType::Model,
             .extensions = {".gltf", ".glb"},
             .defaultOptions =
@@ -777,8 +777,8 @@ std::span<const Importer> importers()
         },
         Importer{
             .name = "fbx",
-            // 2: clip events. 3: mesh LODs.
-            .version = 3,
+            // 2: clip events. 3: mesh LODs. 4: vertex colours, second coordinates, details of materials.
+            .version = 4,
             .mainType = AssetType::Model,
             .extensions = {".fbx"},
             .defaultOptions =
@@ -793,7 +793,8 @@ std::span<const Importer> importers()
         },
         Importer{
             .name = "obj",
-            .version = 2,
+            // 3: vertex colours, details of materials.
+            .version = 3,
             .mainType = AssetType::Model,
             .extensions = {".obj"},
             .defaultOptions =
@@ -922,8 +923,8 @@ std::span<const Importer> importers()
             .name = "shader",
             // Increased whenever the generated code or the Slang modules it imports change. 2: the
             // reflection probes. 3: the atmosphere and the fog. 4: raster-depth reconstruction. 5: WGSL.
-            // 6: WGSL for every kind. 7: GLSL.
-            .version = 7,
+            // 6: WGSL for every kind. 7: GLSL. 8: the details of surfaces, the screen, the colours of vertices.
+            .version = 8,
             .mainType = AssetType::Shader,
             .extensions = {shaderExtension},
             .run = &importShaderFile,
@@ -933,8 +934,8 @@ std::span<const Importer> importers()
             .name = "shader_graph",
             // Increased whenever the code of the nodes or the Slang modules change. 2: the
             // reflection probes. 3: the atmosphere and the fog. 4: raster-depth reconstruction. 5: WGSL.
-            // 6: WGSL for every kind. 7: GLSL.
-            .version = 7,
+            // 6: WGSL for every kind. 7: GLSL. 8: the details of surfaces, the screen, the colours of vertices.
+            .version = 8,
             .mainType = AssetType::Shader,
             .extensions = {shaderGraphExtension},
             .run = &importShaderGraphFile,

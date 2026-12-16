@@ -2,6 +2,7 @@
 // sprites under the 2D lights and the lit meshes drawn as Vulkan draws them, with OpenGL 3.3 and with OpenGL ES 3.0 where the driver of the computer
 // offers it.
 #include "RenderComparison.hpp"
+#include "SurfaceScene.hpp"
 #include "render/opengl/GlShaders.hpp"
 
 #include <devex/asset/import/ShaderFile.hpp>
@@ -107,7 +108,8 @@ TEST_CASE("Every shader of OpenGL is translated for OpenGL ES 3.0 and OpenGL 3.3
                                          "particleFragment", "ribbonVertex", "ribbonFragment",
                                          "groundVertex", "groundFragment", "groundShadowVertex", "groundShadowFragment", "grassVertex",
                                          "grassFragment", "blitVertex", "blitFragment",
-                                         "tonemapVertex", "tonemapFragment"})
+                                         "tonemapVertex", "tonemapFragment", "layeredMeshVertex", "layeredSkinnedVertex",
+                                         "layeredFragment", "fewLayeredFragment"})
     {
         INFO(entry);
         CHECK(devex::render::opengl::shaderSource(entry, true).starts_with("#version 300 es"));
@@ -117,6 +119,56 @@ TEST_CASE("Every shader of OpenGL is translated for OpenGL ES 3.0 and OpenGL 3.3
     CHECK(devex::render::opengl::shaderSource("spriteVertex", true).find(" devex_varying0;") != std::string_view::npos);
     CHECK(devex::render::opengl::shaderSource("spriteFragment", true).find(" devex_varying0;") != std::string_view::npos);
     CHECK(devex::render::opengl::shaderSource("nothing", true).empty());
+    // As many textures as OpenGL ES 3.0 promises a fragment shader, where it has no more: the smaller of the two.
+    const auto samplers = [](std::string_view entry) {
+        const std::string_view source = devex::render::opengl::shaderSource(entry, true);
+        std::size_t count = 0;
+        for (std::size_t at = source.find("uniform highp sampler"); at != std::string_view::npos; at = source.find("uniform highp sampler", at + 1))
+        {
+            ++count;
+        }
+        return count;
+    };
+    CHECK(samplers("fewLayeredFragment") <= 16);
+    CHECK(samplers("layeredFragment") <= 22);
+    CHECK(samplers("meshFragment") <= 16);
+}
+
+TEST_CASE("OpenGL shows the details of surfaces as Vulkan does", "[render][gpu][opengl][surface]")
+{
+    const std::vector<devex::asset::MaterialData> materials = devex::test::surfaceMaterials();
+    const devex::test::SurfaceWall vulkan = devex::test::drawSurfaces(devex::render::RenderApi::Vulkan, materials);
+    const devex::test::SurfaceWall openGl = devex::test::drawSurfaces(devex::render::RenderApi::OpenGl, materials);
+    devex::test::checkSurfaces(openGl);
+    devex::test::checkSameSurfaces(vulkan, openGl);
+    if (!withoutOpenGlEs())
+    {
+        const devex::test::SurfaceWall es = devex::test::drawSurfaces(devex::render::RenderApi::OpenGl, materials, true);
+        devex::test::checkSurfaces(es);
+        devex::test::checkSameSurfaces(vulkan, es);
+        // Where a fragment shader reads sixteen textures alone, what is behind a surface is bent without knowing how far it lies,
+        // and nothing fades where surfaces meet.
+        const devex::test::SurfaceWall few = devex::test::drawSurfaces(devex::render::RenderApi::OpenGl, materials, true, 16);
+        devex::test::checkSameSurfaces(vulkan, few,
+                                       {devex::test::Shown::Bent, devex::test::Shown::BentAway, devex::test::Shown::Frosted, devex::test::Shown::Near});
+        CHECK(few.difference(devex::test::Shown::Bent, devex::test::Shown::Glass) > 10.0f);
+    }
+}
+
+TEST_CASE("The shaders of a project do with OpenGL what the details of surfaces do, and read the screen", "[render][gpu][opengl][shader][surface]")
+{
+    if (!devex::asset::translatesGlsl())
+    {
+        SKIP("this build does not translate shaders into GLSL");
+    }
+    const std::array shaders{compiledForEveryApi(coatedShader, "coated.dvxshader"),   compiledForEveryApi(brushedShader, "brushed.dvxshader"),
+                             compiledForEveryApi(leafShader, "leaf.dvxshader"),       compiledForEveryApi(paintedShader, "painted.dvxshader"),
+                             compiledForEveryApi(secondShader, "second.dvxshader"), compiledForEveryApi(behindShader, "behind.dvxshader")};
+    checkSurfaceShaders(devex::render::RenderApi::OpenGl, shaders);
+    if (!withoutOpenGlEs())
+    {
+        checkSurfaceShaders(devex::render::RenderApi::OpenGl, shaders, true, 16);
+    }
 }
 
 TEST_CASE("OpenGL draws a 2D scene and its interface as Vulkan does", "[render][gpu][opengl]")

@@ -2,6 +2,8 @@
 // of the sun's shadow map, or into the tile of the atlas that a local light was given. The instances of a draw lie in
 // a storage buffer from the first its draw names, and the view at a dynamic offset of its own.
 
+import surface_details;
+
 struct Instance
 {
     float4x4 world;
@@ -27,8 +29,9 @@ struct MaterialData
     float occlusionStrength;
     uint alphaMode;
     uint doubleSided;
-    uint padding0;
+    uint features;
     uint padding1;
+    float4 details[8];
 };
 
 struct DrawData
@@ -113,7 +116,8 @@ ShadowVertex skinnedShadowVertex(SkinnedInput vertex, uint instanceIndex : SV_In
 void shadowFragment(ShadowVertex input)
 {
     // Cut-out materials cast shadows only where they are opaque.
-    const float alpha = material.baseColorFactor.a * baseColorTexture.Sample(baseColorSampler, input.uv).a;
+    const float2 uv = (material.features & featureUvTransform) != 0 ? input.uv * material.details[0].xy + material.details[0].zw : input.uv;
+    const float alpha = material.baseColorFactor.a * baseColorTexture.Sample(baseColorSampler, uv).a;
     if (material.alphaMode == alphaModeMask && alpha < material.alphaCutoff)
     {
         discard;

@@ -30,6 +30,15 @@ public struct VertexSkin
     public float4 weights;
 };
 
+// What few meshes carry past their vertices (asset::VertexExtra): second coordinates, and a colour of four bytes.
+public struct VertexExtra
+{
+    public float u2;
+    public float v2;
+    public uint color;
+    public uint padding;
+};
+
 public struct Material
 {
     public float4 baseColorFactor;
@@ -45,7 +54,8 @@ public struct Material
     public float normalScale;
     public float occlusionStrength;
     public uint alphaMode;
-    public uint doubleSided;
+    // What it does past the simple surface (surface_details.slang), its numbers starting at parameterOffset; 0 for nothing.
+    public uint features;
     // Where the uniforms of its shader start in SceneData::materialParameters, one slot of four
     // numbers each.
     public uint parameterOffset;
@@ -368,10 +378,26 @@ public struct DrawData
     // Where the values the instance gives its instance uniforms start in
     // SceneData::instanceParameters, or noInstanceParameters when it gives none.
     public uint instanceParameters;
-    public uint padding0;
+    // How many vertices past the first its VertexExtra start in their buffer, or 0 when it has none.
+    public uint extras;
     public uint padding1;
     public uint padding2;
 };
+
+// What a vertex carries past its attributes: white and its first coordinates when the mesh has nothing more.
+public void vertexExtra(Vertex* vertices, uint extras, uint vertexIndex, out float2 uv2, out float4 color)
+{
+    if (extras == 0)
+    {
+        const Vertex vertex = vertices[vertexIndex];
+        uv2 = float2(vertex.u, vertex.v);
+        color = float4(1.0);
+        return;
+    }
+    const VertexExtra extra = ((VertexExtra*)(vertices + extras))[vertexIndex];
+    uv2 = float2(extra.u2, extra.v2);
+    color = float4(float(extra.color & 0xFF), float((extra.color >> 8) & 0xFF), float((extra.color >> 16) & 0xFF), float(extra.color >> 24)) / 255.0;
+}
 
 // The transform a vertex follows: the world matrix of the instance, or the blend of the bones of a
 // skinned mesh, which already reach the world.
@@ -463,6 +489,10 @@ public Texture2D sceneDepth;
 // The scene of the previous frame, smaller and blurrier at every level, which surfaces reflect.
 [[vk::binding(15, 1)]]
 public Texture2D screenReflectionImage;
+// The scene of this frame before its blended surfaces, blurrier at every level, which those that bend what is behind them
+// read; white when none does.
+[[vk::binding(16, 1)]]
+public Texture2D screenImage;
 // The image the tonemapping reads: what the antialiasing resolved, or the scene as it was drawn.
 [[vk::binding(9, 1)]]
 public Texture2D resolvedTexture;

@@ -18,7 +18,7 @@ ShadowVertex pickVertex(uint vertexIndex : SV_VertexID)
 [shader("fragment")]
 uint pickFragment(ShadowVertex input) : SV_Target
 {
-    discardCutout(draw.scene, draw.material, input.uv);
+    discardCutout(draw.scene, draw.material, input.cutout);
     return input.objectId;
 }
 
@@ -32,6 +32,6 @@ ShadowVertex maskVertex(uint vertexIndex : SV_VertexID)
 [shader("fragment")]
 float maskFragment(ShadowVertex input) : SV_Target
 {
-    discardCutout(draw.scene, draw.material, input.uv);
+    discardCutout(draw.scene, draw.material, input.cutout);
     return 1.0;
 }

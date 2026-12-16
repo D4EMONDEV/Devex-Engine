@@ -114,6 +114,7 @@ inline constexpr GLenum GL_MAJOR_VERSION = 0x821B;
 inline constexpr GLenum GL_MINOR_VERSION = 0x821C;
 inline constexpr GLenum GL_NUM_EXTENSIONS = 0x821D;
 inline constexpr GLenum GL_MAX_TEXTURE_SIZE = 0x0D33;
+inline constexpr GLenum GL_MAX_TEXTURE_IMAGE_UNITS = 0x8872;
 inline constexpr GLenum GL_DEBUG_OUTPUT_SYNCHRONOUS = 0x8242;
 inline constexpr GLenum GL_DEBUG_SOURCE_SHADER_COMPILER = 0x8248;
 inline constexpr GLenum GL_DEBUG_TYPE_ERROR = 0x824C;
@@ -239,6 +240,8 @@ inline constexpr GLenum GL_CONDITION_SATISFIED = 0x911C;
              (GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void* offset))                    \
     REQUIRED(VertexAttribIPointer, void, (GLuint index, GLint size, GLenum type, GLsizei stride, const void* offset))              \
     REQUIRED(VertexAttribDivisor, void, (GLuint index, GLuint divisor))                                                             \
+    REQUIRED(VertexAttrib4f, void, (GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w))                                      \
+    REQUIRED(GenerateMipmap, void, (GLenum target))                                                                                 \
     REQUIRED(GenFramebuffers, void, (GLsizei count, GLuint * framebuffers))                                                         \
     REQUIRED(DeleteFramebuffers, void, (GLsizei count, const GLuint* framebuffers))                                                 \
     REQUIRED(BindFramebuffer, void, (GLenum target, GLuint framebuffer))                                                            \

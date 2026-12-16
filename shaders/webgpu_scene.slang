@@ -5,6 +5,7 @@
 // WebGPU's.
 module webgpu_scene;
 
+import surface_details;
 import surface_shading;
 
 public struct SceneData
@@ -194,6 +195,9 @@ public interface IWebLight
     // The luminance a light adds: it comes from `toLight`, with `color` the illuminance it brings at normal incidence, of
     // which `attenuation` reaches the surface past its range, its cone and the shadows.
     float3 shade(Surface surface, float3 toLight, float3 color, float attenuation, bool directional);
+    // Whether shadows fall on it, and the side of the surface they are looked for from, as pbr.slang's ILightModel.
+    bool shadowed();
+    float3 shadowSide(Surface surface, float3 toLight);
 };
 
 public struct WebPhysicalLight : IWebLight
@@ -202,7 +206,46 @@ public struct WebPhysicalLight : IWebLight
     {
         return shadeLight(surface, toLight, color * attenuation);
     }
+
+    public bool shadowed()
+    {
+        return true;
+    }
+
+    public float3 shadowSide(Surface surface, float3 toLight)
+    {
+        return surface.normal;
+    }
 };
+
+// The light of a surface with details (surface_details.slang).
+public struct WebLayeredLight : IWebLight
+{
+    public SurfaceLayers layers;
+    public bool receivesShadows;
+
+    public float3 shade(Surface surface, float3 toLight, float3 color, float attenuation, bool directional)
+    {
+        return attenuation > 0.0 ? shadeLayers(surface, layers, toLight, color * attenuation) : float3(0.0);
+    }
+
+    public bool shadowed()
+    {
+        return receivesShadows;
+    }
+
+    public float3 shadowSide(Surface surface, float3 toLight)
+    {
+        return litSide(layers, surface.normal, toLight);
+    }
+};
+
+Surface seenFrom<Model : IWebLight>(Surface surface, Model model, float3 toLight)
+{
+    Surface seen = surface;
+    seen.normal = model.shadowSide(surface, toLight);
+    return seen;
+}
 
 // The light of the environment, from its baked maps.
 public float3 environmentLuminance(Surface surface)
@@ -228,13 +271,18 @@ public float3 directLuminance<Model : IWebLight>(Surface surface, Model model)
         const Light light = lights[index];
         const float3 toLight = light.position - surface.position;
         const float3 direction = toLight * rsqrt(max(dot(toLight, toLight), 1e-8));
-        const float attenuation = localAttenuation(toLight, light.range, light.direction, light.spotScale, light.spotOffset) *
-                                  localShadow(surface, light, -toLight);
+        float attenuation = localAttenuation(toLight, light.range, light.direction, light.spotScale, light.spotOffset);
+        if (model.shadowed())
+        {
+            attenuation *= localShadow(seenFrom(surface, model, direction), light, -toLight);
+        }
         luminance += model.shade(surface, direction, light.intensity, attenuation, false);
     }
     if (scene.sunEnabled != 0)
     {
-        luminance += model.shade(surface, -scene.sunDirection, scene.sunIlluminance, sunShadow(surface), true);
+        const float3 toSun = -scene.sunDirection;
+        const float lit = model.shadowed() ? sunShadow(seenFrom(surface, model, toSun)) : 1.0;
+        luminance += model.shade(surface, toSun, scene.sunIlluminance, lit, true);
     }
     return luminance;
 }
@@ -270,6 +318,38 @@ public float3 surfaceLight(Surface surface)
         luminance += shadeLight(surface, -scene.sunDirection, scene.sunIlluminance * sunShadow(surface));
     }
     return luminance;
+}
+
+// The light of the environment on a surface with details: its varnish, its stretched reflections, what goes through it...
+public float3 layeredEnvironment(Surface surface, SurfaceLayers layers)
+{
+    const float NoV = saturate(dot(surface.normal, surface.view));
+    const float angle = -scene.environmentRotation;
+    const float3 irradiance = irradianceEnvironment.SampleLevel(clampSampler, rotateAroundY(surface.normal, angle), 0.0).rgb * scene.sky;
+    const float3 behind = irradianceEnvironment.SampleLevel(clampSampler, rotateAroundY(-surface.normal, angle), 0.0).rgb * scene.sky;
+    const float levels = scene.specularMipCount - 1.0;
+    const float3 prefiltered =
+        specularEnvironment.SampleLevel(clampSampler, rotateAroundY(reflectedDirection(surface, layers), angle), surface.roughness * levels).rgb * scene.sky;
+    const float3 varnish =
+        specularEnvironment.SampleLevel(clampSampler, rotateAroundY(reflect(-surface.view, layers.facing), angle), layers.clearcoatRoughness * levels).rgb *
+        scene.sky;
+    const float2 brdf = brdfLut.SampleLevel(clampSampler, float2(NoV, surface.roughness), 0.0).rg;
+    return ambientLayers(surface, layers, irradiance, behind, prefiltered, brdf, varnish);
+}
+
+// The light of the local lights and of the sun on it.
+public float3 layeredLights(Surface surface, SurfaceLayers layers, bool receivesShadows)
+{
+    WebLayeredLight model;
+    model.layers = layers;
+    model.receivesShadows = receivesShadows;
+    return directLuminance(surface, model);
+}
+
+// Both, as surfaceLight.
+public float3 layeredLight(Surface surface, SurfaceLayers layers, bool receivesShadows)
+{
+    return layeredEnvironment(surface, layers) + layeredLights(surface, layers, receivesShadows);
 }
 
 // How far the fog is looked through towards the sky, in meters.

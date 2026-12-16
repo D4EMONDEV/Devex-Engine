@@ -136,8 +136,7 @@ core::Result<void> VulkanRenderer::prepareSkinning(FrameContext& frame, bool cas
             {
                 const auto bones =
                     frame.bones->deviceAddress() + instance.firstBone * sizeof(math::Mat4);
-                const auto vertexCount =
-                    static_cast<std::uint32_t>(mesh.vertices.size() / sizeof(GpuVertex));
+                const std::uint32_t vertexCount = mesh.vertexCount;
                 m_skinJobs.push_back({.vertices = mesh.vertices.deviceAddress(),
                                       .skin = mesh.skin->deviceAddress(),
                                       .bones = bones,

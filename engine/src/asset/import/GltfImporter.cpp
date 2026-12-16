@@ -31,7 +31,14 @@ namespace {
 
 constexpr fastgltf::Extensions supportedExtensions =
     fastgltf::Extensions::KHR_mesh_quantization | fastgltf::Extensions::KHR_texture_transform |
-    fastgltf::Extensions::KHR_materials_emissive_strength;
+    fastgltf::Extensions::KHR_materials_emissive_strength | fastgltf::Extensions::KHR_materials_unlit |
+    fastgltf::Extensions::KHR_materials_clearcoat | fastgltf::Extensions::KHR_materials_specular | fastgltf::Extensions::KHR_materials_ior |
+    fastgltf::Extensions::KHR_materials_anisotropy | fastgltf::Extensions::KHR_materials_sheen |
+    fastgltf::Extensions::KHR_materials_transmission | fastgltf::Extensions::KHR_materials_volume |
+    fastgltf::Extensions::KHR_materials_diffuse_transmission;
+
+// What bends behind glass without a thickness: next to nothing, for what it blurs.
+constexpr float thinRefraction = 0.01f;
 
 using detail::keySuffix;
 using detail::TextureRole;
@@ -89,6 +96,52 @@ using detail::uniqueKeys;
     return found == primitive.attributes.end() ? nullptr : &asset.accessors[found->accessorIndex];
 }
 
+// Reads the colours of the vertices of a primitive, in linear light as glTF has them, until `take` returns false.
+template <typename Take>
+void readVertexColors(const fastgltf::Asset& asset, const fastgltf::Primitive& primitive, Take&& take)
+{
+    const fastgltf::Accessor* const positions = findAccessor(asset, primitive, "POSITION");
+    const fastgltf::Accessor* const colors = findAccessor(asset, primitive, "COLOR_0");
+    if (positions == nullptr || colors == nullptr || colors->count != positions->count)
+    {
+        return;
+    }
+    const bool opaque = colors->type == fastgltf::AccessorType::Vec3;
+    if (!opaque && colors->type != fastgltf::AccessorType::Vec4)
+    {
+        return;
+    }
+    for (std::size_t vertex = 0; vertex < colors->count; ++vertex)
+    {
+        math::Vec4 color{1.0f};
+        if (opaque)
+        {
+            const auto read = fastgltf::getAccessorElement<fastgltf::math::fvec3>(asset, *colors, vertex);
+            color = {read[0], read[1], read[2], 1.0f};
+        }
+        else
+        {
+            const auto read = fastgltf::getAccessorElement<fastgltf::math::fvec4>(asset, *colors, vertex);
+            color = {read[0], read[1], read[2], read[3]};
+        }
+        if (!take(vertex, packVertexColor(color)))
+        {
+            return;
+        }
+    }
+}
+
+// Whether a primitive has vertices of another colour than white.
+[[nodiscard]] bool hasVertexColors(const fastgltf::Asset& asset, const fastgltf::Primitive& primitive)
+{
+    bool found = false;
+    readVertexColors(asset, primitive, [&found](std::size_t, std::uint32_t color) {
+        found = color != VertexExtra{}.color;
+        return !found;
+    });
+    return found;
+}
+
 // Imports one primitive. A skinned mesh passes the inverse bind matrices of its skin, which the
 // joints of its vertices refer to.
 [[nodiscard]] core::Result<MeshData> importPrimitive(const fastgltf::Asset& asset,
@@ -130,6 +183,22 @@ using detail::uniqueKeys;
             asset, *uvs, [&mesh](fastgltf::math::fvec2 uv, std::size_t index) {
                 mesh.vertices[index].uv = {uv[0], uv[1]};
             });
+    }
+
+    const fastgltf::Accessor* secondUvs = findAccessor(asset, primitive, "TEXCOORD_1");
+    const bool hasSecondUvs = secondUvs != nullptr && secondUvs->count == positions->count;
+    if (hasSecondUvs || hasVertexColors(asset, primitive))
+    {
+        mesh.extras.resize(positions->count);
+        if (hasSecondUvs)
+        {
+            fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec2>(
+                asset, *secondUvs, [&mesh](fastgltf::math::fvec2 uv, std::size_t index) { mesh.extras[index].uv2 = {uv[0], uv[1]}; });
+        }
+        readVertexColors(asset, primitive, [&mesh](std::size_t index, std::uint32_t color) {
+            mesh.extras[index].color = color;
+            return true;
+        });
     }
 
     // Tangents from the file are only meaningful with the normals they were made for.
@@ -354,6 +423,114 @@ private:
             useTexture(pointer(material.pbrData.metallicRoughnessTexture), TextureRole::Data);
             useTexture(pointer(material.occlusionTexture), TextureRole::Data);
             useTexture(pointer(material.normalTexture), TextureRole::Normal);
+            useTexture(clearcoatTexture(material), TextureRole::Data);
+            if (material.anisotropy)
+            {
+                useTexture(pointer(material.anisotropy->anisotropyTexture), TextureRole::Data);
+            }
+            if (material.diffuseTransmission)
+            {
+                useTexture(pointer(material.diffuseTransmission->diffuseTransmissionColorTexture), TextureRole::Color);
+            }
+        }
+    }
+
+    // The varnish in red and its roughness in green, which most files keep in one image; the varnish alone when they are two.
+    [[nodiscard]] static const fastgltf::TextureInfo* clearcoatTexture(const fastgltf::Material& material)
+    {
+        if (!material.clearcoat)
+        {
+            return nullptr;
+        }
+        return material.clearcoat->clearcoatTexture            ? &*material.clearcoat->clearcoatTexture
+               : material.clearcoat->clearcoatRoughnessTexture ? &*material.clearcoat->clearcoatRoughnessTexture
+                                                               : nullptr;
+    }
+
+    // What a material does past the simple surface, from the extensions of glTF.
+    void importDetails(const fastgltf::Material& source, MaterialData& material) const
+    {
+        const auto color = [](const auto& value) { return math::Vec3{value[0], value[1], value[2]}; };
+        SurfaceDetails& details = material.details;
+        details.unshaded = source.unlit;
+        // The textures of a material mostly move as one, as those of the colour do here.
+        if (const auto& texture = source.pbrData.baseColorTexture; texture && texture->transform)
+        {
+            details.uvScale = {texture->transform->uvScale[0], texture->transform->uvScale[1]};
+            details.uvOffset = {texture->transform->uvOffset[0], texture->transform->uvOffset[1]};
+        }
+        // What faces the viewer reflects, 16% at most, as the square of the factor: 0.5 is the 4% of an index of 1.5.
+        if (source.ior != 1.5f || source.specular)
+        {
+            const float facing = (source.ior - 1.0f) / (source.ior + 1.0f);
+            float reflectance = facing * facing;
+            if (source.specular)
+            {
+                const math::Vec3 tint = color(source.specular->specularColorFactor);
+                reflectance *= source.specular->specularFactor * (tint.x + tint.y + tint.z) / 3.0f;
+            }
+            const float specular = std::sqrt(std::clamp(reflectance / 0.16f, 0.0f, 1.0f));
+            details.specular = std::abs(specular - 0.5f) < 1e-3f ? 0.5f : specular;
+        }
+        if (source.clearcoat)
+        {
+            details.clearcoat = std::clamp(static_cast<float>(source.clearcoat->clearcoatFactor), 0.0f, 1.0f);
+            details.clearcoatRoughness = std::clamp(static_cast<float>(source.clearcoat->clearcoatRoughnessFactor), 0.0f, 1.0f);
+            details.clearcoatTexture = textureId(clearcoatTexture(source), TextureRole::Data);
+        }
+        if (source.anisotropy)
+        {
+            details.anisotropy = std::clamp(static_cast<float>(source.anisotropy->anisotropyStrength), 0.0f, 1.0f);
+            details.anisotropyRotation = source.anisotropy->anisotropyRotation;
+            const auto& texture = source.anisotropy->anisotropyTexture;
+            details.anisotropyTexture = textureId(texture ? &*texture : nullptr, TextureRole::Data);
+        }
+        if (source.sheen)
+        {
+            // Cloth lit along its edges: as strong as its colour, and tinted as much as that colour is no grey.
+            const math::Vec3 sheen = color(source.sheen->sheenColorFactor);
+            const float strongest = std::max({sheen.x, sheen.y, sheen.z});
+            details.rim = std::clamp(strongest, 0.0f, 1.0f);
+            details.rimTint = strongest > 0.0f ? 1.0f - std::min({sheen.x, sheen.y, sheen.z}) / strongest : 0.0f;
+        }
+        if (source.diffuseTransmission && source.diffuseTransmission->diffuseTransmissionFactor > 0.0f)
+        {
+            details.backlight = color(source.diffuseTransmission->diffuseTransmissionColorFactor) *
+                                static_cast<float>(source.diffuseTransmission->diffuseTransmissionFactor);
+            const auto& texture = source.diffuseTransmission->diffuseTransmissionColorTexture;
+            details.backlightTexture = textureId(texture ? &*texture : nullptr, TextureRole::Color);
+        }
+        // Glass: what goes through in place of the light the surface scatters; bent by its index when it has a volume.
+        if (source.transmission && source.transmission->transmissionFactor > 0.0f)
+        {
+            material.alphaMode = AlphaMode::Blend;
+            material.baseColorFactor.a *= 1.0f - std::clamp(static_cast<float>(source.transmission->transmissionFactor), 0.0f, 1.0f);
+            const bool thick = source.volume && source.volume->thicknessFactor > 0.0f;
+            details.refraction = thick ? std::clamp(source.ior - 1.0f, thinRefraction, 1.0f) : thinRefraction;
+        }
+    }
+
+    // The materials whose primitives have coloured vertices, which multiply their base colour.
+    void findColoredMaterials()
+    {
+        m_coloredMaterials.assign(m_asset.materials.size(), false);
+        for (const fastgltf::Mesh& mesh : m_asset.meshes)
+        {
+            for (const fastgltf::Primitive& primitive : mesh.primitives)
+            {
+                const bool named = primitive.materialIndex && *primitive.materialIndex < m_coloredMaterials.size();
+                if ((named ? !m_coloredMaterials[*primitive.materialIndex] : !m_coloredDefault) && hasVertexColors(m_asset, primitive))
+                {
+                    if (named)
+                    {
+                        m_coloredMaterials[*primitive.materialIndex] = true;
+                    }
+                    else
+                    {
+                        m_coloredDefault = true;
+                    }
+                }
+            }
         }
     }
 
@@ -416,6 +593,12 @@ private:
             const std::string name(m_asset.materials[index].name);
             names.push_back(name.empty() ? std::format("Material {}", index) : name);
         }
+        findColoredMaterials();
+        if (m_coloredDefault)
+        {
+            // The primitives with coloured vertices and no material have nothing else to show them.
+            names.emplace_back("Vertex colours");
+        }
         const std::vector<std::string> keys = uniqueKeys(std::move(names));
 
         for (std::size_t index = 0; index < m_asset.materials.size(); ++index)
@@ -453,10 +636,20 @@ private:
                                                                                   : AlphaMode::Opaque;
             material.alphaCutoff = source.alphaCutoff;
             material.doubleSided = source.doubleSided;
+            importDetails(source, material);
+            material.details.vertexColor = m_coloredMaterials[index];
 
             const AssetId id = m_context.subAssets.acquire(AssetType::Material, keys[index]);
             m_materialIds.push_back(id);
             m_artifacts.push_back({id, AssetType::Material, keys[index], encodeMaterial(material)});
+        }
+        if (m_coloredDefault)
+        {
+            // As glTF draws a primitive without a material.
+            MaterialData material{.metallicFactor = 1.0f};
+            material.details.vertexColor = true;
+            m_coloredDefaultId = m_context.subAssets.acquire(AssetType::Material, keys.back());
+            m_artifacts.push_back({m_coloredDefaultId, AssetType::Material, keys.back(), encodeMaterial(material)});
         }
     }
 
@@ -529,12 +722,19 @@ private:
                 const Submesh submesh{
                     .firstIndex = static_cast<std::uint32_t>(mesh.indices.size()),
                     .indexCount = static_cast<std::uint32_t>(imported->indices.size()),
-                    .material = part.materialIndex && *part.materialIndex < m_materialIds.size()
-                                    ? m_materialIds[*part.materialIndex]
-                                    : AssetId{},
+                    .material = part.materialIndex && *part.materialIndex < m_materialIds.size() ? m_materialIds[*part.materialIndex]
+                                : m_coloredDefault && hasVertexColors(m_asset, part)              ? m_coloredDefaultId
+                                                                                                 : AssetId{},
                 };
                 mesh.vertices.insert(mesh.vertices.end(), imported->vertices.begin(),
                                      imported->vertices.end());
+                if (!imported->extras.empty() || !mesh.extras.empty())
+                {
+                    // White, where one part has colours and another none.
+                    mesh.extras.resize(baseVertex);
+                    mesh.extras.insert(mesh.extras.end(), imported->extras.begin(), imported->extras.end());
+                    mesh.extras.resize(mesh.vertices.size());
+                }
                 if (!inverseBind.empty())
                 {
                     // Parts of a skinned mesh without joints follow its first one.
@@ -789,6 +989,10 @@ private:
     std::vector<std::string> m_imageKeys;
     std::map<TextureUse, AssetId> m_textureIds;
     std::vector<AssetId> m_materialIds;
+    // Those whose primitives have coloured vertices, and the one made for the primitives that have no other.
+    std::vector<bool> m_coloredMaterials;
+    bool m_coloredDefault = false;
+    AssetId m_coloredDefaultId;
     std::vector<AssetId> m_meshIds;
     // The skin of each glTF mesh, and the bind pose of each glTF skin.
     std::vector<std::int32_t> m_meshSkins;

@@ -181,6 +181,7 @@ devex_add_tests(asset
         asset/ShaderGraphTests.cpp
         asset/AnimationEventTests.cpp
         asset/ShaderTests.cpp
+        asset/SurfaceDetailsTests.cpp
         asset/SpriteTests.cpp
         asset/TilesetTests.cpp
         asset/TextureProcessingTests.cpp
@@ -276,6 +277,7 @@ devex_add_tests(render
         render/RendererBenchmark.cpp
         render/RendererTests.cpp
         render/SphericalHarmonicsTests.cpp
+        render/SurfaceDetailsTests.cpp
         render/SelectionTests.cpp
         render/ShaderRenderTests.cpp
         render/TemporalAlignmentTests.cpp

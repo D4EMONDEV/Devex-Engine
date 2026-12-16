@@ -272,8 +272,7 @@ bool AssetManager::isReady(asset::AssetId id)
             return m_renderer == nullptr;
         }
         const asset::MaterialData& data = found->second.data;
-        for (const asset::AssetId texture : {data.baseColorTexture, data.metallicRoughnessTexture, data.normalTexture,
-                                             data.occlusionTexture, data.emissiveTexture})
+        for (const asset::AssetId texture : asset::texturesOf(data))
         {
             if (!isReady(texture))
             {
@@ -1512,7 +1511,8 @@ render::MaterialDesc AssetManager::describe(const asset::MaterialData& material)
             {
                 const asset::ShaderParameter& uniform = data->parameters[slot];
                 // An instance uniform: the default of the objects that give it nothing.
-                const asset::MaterialParameter* const given = uniform.instance ? nullptr : material.findParameter(uniform.name);
+                const bool scene = uniform.hint == asset::ShaderHint::Screen || uniform.hint == asset::ShaderHint::Depth;
+                const asset::MaterialParameter* const given = uniform.instance || scene ? nullptr : material.findParameter(uniform.name);
                 if (uniform.type != asset::ShaderParameterType::Texture)
                 {
                     parameters.push_back(given != nullptr && !given->texture.isValid() ? given->value : uniform.defaultValue);
@@ -1524,12 +1524,14 @@ render::MaterialDesc AssetManager::describe(const asset::MaterialData& material)
                     .texture = given != nullptr ? texture(given->texture) : render::TextureHandle{},
                     .fallback = uniform.hint == asset::ShaderHint::Black    ? render::TextureFallback::Black
                                 : uniform.hint == asset::ShaderHint::Normal ? render::TextureFallback::Normal
+                                : uniform.hint == asset::ShaderHint::Screen ? render::TextureFallback::Screen
+                                : uniform.hint == asset::ShaderHint::Depth  ? render::TextureFallback::Depth
                                                                             : render::TextureFallback::White,
                 });
             }
         }
     }
-    return render::MaterialDesc{
+    render::MaterialDesc described{
         .baseColorFactor = material.baseColorFactor,
         .baseColorTexture = texture(material.baseColorTexture),
         .metallicFactor = material.metallicFactor,
@@ -1548,6 +1550,11 @@ render::MaterialDesc AssetManager::describe(const asset::MaterialData& material)
         .parameters = std::move(parameters),
         .textures = std::move(textures),
     };
+    if (!shaderHandle.isValid())
+    {
+        render::setSurface(described, asset::packSurface(material), [this](asset::AssetId id) { return texture(id); });
+    }
+    return described;
 }
 
 void AssetManager::releaseMesh(asset::AssetId id)

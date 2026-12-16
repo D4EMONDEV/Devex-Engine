@@ -1,0 +1,7 @@
+# Cloth whose edges catch the light.
+[material format=3]
+base_color = vec4(0.16, 0.02, 0.2, 1)
+metallic = 0
+roughness = 0.75
+rim = 1
+rim_tint = 0.6

@@ -257,6 +257,28 @@ struct InstanceData
     buffers[1].attributes = skin.data();
     return buffers;
 }
+
+// The same with the second coordinates and the colours of the vertices, last, whose attributes slangc numbers after the others:
+// two buffers, or three for a skinned mesh.
+[[nodiscard]] std::array<wgpu::VertexBufferLayout, 3> coloredVertexBuffers(bool skinned)
+{
+    static_assert(sizeof(asset::VertexExtra) == 12);
+    static const auto attributes = [](std::uint32_t first) {
+        return std::array{
+            wgpu::VertexAttribute{.format = wgpu::VertexFormat::Float32x2, .offset = 0, .shaderLocation = first},
+            wgpu::VertexAttribute{.format = wgpu::VertexFormat::Unorm8x4, .offset = 8, .shaderLocation = first + 1},
+        };
+    };
+    static const std::array afterVertices = attributes(4);
+    static const std::array afterSkin = attributes(6);
+    const std::array<wgpu::VertexBufferLayout, 2> plain = meshVertexBuffers();
+    std::array<wgpu::VertexBufferLayout, 3> buffers{plain[0], plain[1], {}};
+    wgpu::VertexBufferLayout& extras = buffers[skinned ? 2 : 1];
+    extras.arrayStride = sizeof(asset::VertexExtra);
+    extras.attributeCount = 2;
+    extras.attributes = skinned ? afterSkin.data() : afterVertices.data();
+    return buffers;
+}
 struct MaterialData
 {
     math::Vec4 baseColorFactor{1.0f};
@@ -268,8 +290,15 @@ struct MaterialData
     float occlusionStrength = 1.0f;
     std::uint32_t alphaMode = 0;
     std::uint32_t doubleSided = 0;
-    std::uint32_t padding[2]{};
+    std::uint32_t features = 0;
+    std::uint32_t padding = 0;
+    std::array<math::Vec4, asset::surfaceNumberSlots> details{};
 };
+// What a material does past the simple surface; one with a shader of the project does what its shader says.
+[[nodiscard]] std::uint32_t featuresOf(const MaterialDesc& material) noexcept
+{
+    return material.shader.isValid() ? 0 : material.features;
+}
 // What a draw of meshes reads: its first instance, and for the shaders of the project the time and the camera.
 struct DrawData
 {
@@ -283,6 +312,12 @@ struct DrawData
 constexpr std::size_t customSlotCount = 64;
 constexpr std::uint32_t customTextureCount = 8;
 constexpr std::uint32_t customBit = 8;
+// Whether a surface reads a texture of its details, in the order of asset::PackedSurface: where a fragment shader reads sixteen
+// textures alone, those of the anisotropy, of the light under the skin and of the light through are left out.
+[[nodiscard]] constexpr bool readsDetail(std::uint32_t texture, bool many) noexcept
+{
+    return many || texture < 2 || texture > 4;
+}
 struct BakeParameters
 {
     std::uint32_t size = 0;
@@ -293,13 +328,15 @@ struct BakeParameters
     // A uniform buffer of WGSL rounds its structures to 16 bytes.
     float padding[3]{};
 };
-static_assert(sizeof(SceneData) == 688 && sizeof(ParticleDrawData) == 32 && sizeof(InstanceData) == 80 && sizeof(MaterialData) == 64 &&
+static_assert(sizeof(SceneData) == 688 && sizeof(ParticleDrawData) == 32 && sizeof(InstanceData) == 80 && sizeof(MaterialData) == 192 &&
               sizeof(BakeParameters) == 32);
 
 constexpr std::uint32_t skinnedBit = 1;
 constexpr std::uint32_t atlasBit = 2;
 constexpr std::uint32_t bothSidesBit = 2;
 constexpr std::uint32_t blendedBit = 4;
+// Drawn by the pipelines of the surfaces with details.
+constexpr std::uint32_t layeredBit = 16;
 
 [[nodiscard]] wgpu::BindGroupLayoutEntry storageEntry(std::uint32_t binding, wgpu::ShaderStage visibility)
 {
@@ -388,14 +425,7 @@ core::Result<void> WebGpuRenderer::createScenePipelines()
     // The shaders of the project: the slots of the uniforms of a material and its textures; and what their shadows
     // read in place of the scene: the instances, the bones, the instance uniforms and the view.
     // Each texture has its sampler, which filters it as the texture asks.
-    std::array<wgpu::BindGroupLayoutEntry, 1 + 2 * customTextureCount> customEntries{};
-    customEntries[0] = uniformEntry(0, both, false, customSlotCount * sizeof(math::Vec4));
-    for (std::uint32_t texture = 0; texture < customTextureCount; ++texture)
-    {
-        customEntries[1 + texture] = textureEntry(1 + texture, both);
-        customEntries[1 + customTextureCount + texture] = samplerEntry(1 + customTextureCount + texture, both);
-    }
-    m_customMaterialLayout = bindGroupLayout(m_device, "Shader material", customEntries);
+    m_customMaterialLayout = customMaterialLayout(0);
 
     // Sprites lie among the blended surfaces, behind what the meshes drew nearer, without hiding the others: the scene, no
     // material, the sprites, then the texture and the normal map of a run. Their colours leave premultiplied, which
@@ -433,7 +463,8 @@ core::Result<void> WebGpuRenderer::createScenePipelines()
     const std::array blitEntries{uniformEntry(0, both, true, sizeof(BlitData)), textureEntry(1, fragment), samplerEntry(2, fragment)};
     m_blitLayout = bindGroupLayout(m_device, "Decal atlas", blitEntries);
     const wgpu::ShaderModule blit = shaderModule("webgpu_blit");
-    for (const auto& [format, pipeline] : {std::pair{decalColorFormat, &m_blitColors}, std::pair{decalDataFormat, &m_blitData}})
+    for (const auto& [format, pipeline] :
+         {std::pair{decalColorFormat, &m_blitColors}, std::pair{decalDataFormat, &m_blitData}, std::pair{sceneFormat, &m_screenPipeline}})
     {
         wgpu::ColorTargetState target;
         target.format = format;
@@ -460,6 +491,28 @@ core::Result<void> WebGpuRenderer::createScenePipelines()
         materialEntries[6 + texture] = samplerEntry(6 + texture, fragment);
     }
     m_materialLayout = bindGroupLayout(m_device, "Material", materialEntries);
+    // The surfaces with details: their textures after those of the others, and the scene without the sky, with what is behind a
+    // blended surface; all of it, or what fits in the sixteen textures every device has.
+    std::vector<wgpu::BindGroupLayoutEntry> layeredEntries(materialEntries.begin(), materialEntries.end());
+    layeredEntries[0] = uniformEntry(0, both, false, sizeof(MaterialData));
+    for (std::uint32_t texture = 0; texture < asset::surfaceTextureSlots; ++texture)
+    {
+        if (readsDetail(texture, m_manyTextures))
+        {
+            layeredEntries.push_back(textureEntry(11 + texture, fragment));
+        }
+    }
+    m_layeredMaterialLayout = bindGroupLayout(m_device, "Material with details", layeredEntries);
+    std::vector<wgpu::BindGroupLayoutEntry> layeredSceneEntries(sceneEntries.begin(), sceneEntries.begin() + 12);
+    layeredSceneEntries.push_back(textureEntry(20, fragment));
+    if (m_manyTextures)
+    {
+        layeredSceneEntries.insert(layeredSceneEntries.end(), sceneEntries.begin() + 14, sceneEntries.begin() + 18);
+        wgpu::BindGroupLayoutEntry behind = textureEntry(21, fragment);
+        behind.texture.sampleType = wgpu::TextureSampleType::Depth;
+        layeredSceneEntries.push_back(behind);
+    }
+    m_layeredSceneLayout = bindGroupLayout(m_device, "Scene of surfaces with details", layeredSceneEntries);
     const std::array drawEntries{uniformEntry(0, both, true, sizeof(DrawData))};
     m_meshDrawLayout = bindGroupLayout(m_device, "Mesh draw", drawEntries);
 
@@ -785,7 +838,7 @@ wgpu::BindGroup WebGpuRenderer::materialGroup(GpuMaterial& material)
         return material.group;
     }
     const MaterialDesc& description = material.description;
-    const MaterialData data{
+    MaterialData data{
         .baseColorFactor = description.baseColorFactor,
         .emissiveFactor = description.emissiveFactor,
         .alphaCutoff = description.alphaCutoff,
@@ -795,7 +848,12 @@ wgpu::BindGroup WebGpuRenderer::materialGroup(GpuMaterial& material)
         .occlusionStrength = description.occlusionStrength,
         .alphaMode = static_cast<std::uint32_t>(description.alphaMode),
         .doubleSided = description.doubleSided ? 1U : 0U,
+        .features = featuresOf(description),
     };
+    if (data.features != 0)
+    {
+        std::copy_n(description.parameters.begin(), std::min(description.parameters.size(), data.details.size()), data.details.begin());
+    }
     if (!material.uniform)
     {
         wgpu::BufferDescriptor descriptor;
@@ -824,8 +882,175 @@ wgpu::BindGroup WebGpuRenderer::materialGroup(GpuMaterial& material)
         entries[6 + texture] = samplerBinding(6 + texture, textures[texture].second ? m_nearestSampler : m_linearSampler);
     }
     material.group = bindGroup(m_device, m_materialLayout, entries);
+    material.layeredGroup = nullptr;
+    if (data.features != 0)
+    {
+        std::vector<wgpu::BindGroupEntry> layered(entries.begin(), entries.end());
+        for (std::uint32_t index = 0; index < asset::surfaceTextureSlots; ++index)
+        {
+            if (readsDetail(index, m_manyTextures))
+            {
+                const bool named = index < description.textures.size();
+                const GpuTexture* const texture = named ? m_textures.find(description.textures[index].texture) : nullptr;
+                const bool flat = named && description.textures[index].fallback == TextureFallback::Normal;
+                layered.push_back(viewBinding(11 + index, texture != nullptr && texture->bindable ? texture->texture.CreateView()
+                                                          : flat                                  ? m_flatNormal.CreateView()
+                                                                                                  : m_white.CreateView()));
+            }
+        }
+        material.layeredGroup = bindGroup(m_device, m_layeredMaterialLayout, layered);
+    }
     material.textureEpoch = m_textureEpoch;
     return material.group;
+}
+
+const wgpu::RenderPipeline& WebGpuRenderer::layeredPipeline(std::uint32_t index)
+{
+    wgpu::RenderPipeline& pipeline = m_layeredPipelines[index];
+    if (pipeline)
+    {
+        return pipeline;
+    }
+    const bool skinned = (index & skinnedBit) != 0;
+    const bool blended = (index & blendedBit) != 0;
+    const std::array<wgpu::VertexBufferLayout, 3> buffers = coloredVertexBuffers(skinned);
+    // A blended surface lets (1 - alpha) of what is behind it through.
+    wgpu::BlendState blend;
+    blend.color = {.operation = wgpu::BlendOperation::Add, .srcFactor = wgpu::BlendFactor::SrcAlpha,
+                   .dstFactor = wgpu::BlendFactor::OneMinusSrcAlpha};
+    blend.alpha = {.operation = wgpu::BlendOperation::Add, .srcFactor = wgpu::BlendFactor::One,
+                   .dstFactor = wgpu::BlendFactor::OneMinusSrcAlpha};
+    wgpu::ColorTargetState target;
+    target.format = sceneFormat;
+    target.blend = blended ? &blend : nullptr;
+    const wgpu::ShaderModule module = shaderModule("webgpu_mesh");
+    wgpu::FragmentState fragmentState;
+    fragmentState.module = module;
+    fragmentState.entryPoint = m_manyTextures ? "layeredFragment" : "fewLayeredFragment";
+    fragmentState.targetCount = 1;
+    fragmentState.targets = &target;
+    wgpu::DepthStencilState depth;
+    depth.format = depthFormat;
+    depth.depthWriteEnabled = !blended;
+    depth.depthCompare = wgpu::CompareFunction::Greater;
+    const std::array groups{m_layeredSceneLayout, m_layeredMaterialLayout, m_meshDrawLayout};
+    wgpu::RenderPipelineDescriptor descriptor;
+    descriptor.label = "Mesh with details";
+    descriptor.layout = pipelineLayout(m_device, groups);
+    descriptor.vertex.module = module;
+    descriptor.vertex.entryPoint = skinned ? "layeredSkinnedVertex" : "layeredMeshVertex";
+    descriptor.vertex.bufferCount = skinned ? 3 : 2;
+    descriptor.vertex.buffers = buffers.data();
+    descriptor.primitive.frontFace = wgpu::FrontFace::CCW;
+    descriptor.primitive.cullMode = (index & bothSidesBit) != 0 ? wgpu::CullMode::None : wgpu::CullMode::Back;
+    descriptor.depthStencil = &depth;
+    descriptor.fragment = &fragmentState;
+    pipeline = m_device.CreateRenderPipeline(&descriptor);
+    return pipeline;
+}
+
+const wgpu::Buffer& WebGpuRenderer::plainExtras(std::uint32_t vertexCount)
+{
+    if (m_plainExtraCount < vertexCount)
+    {
+        m_plainExtraCount = std::bit_ceil(vertexCount);
+        const std::vector<asset::VertexExtra> plain(m_plainExtraCount);
+        wgpu::BufferDescriptor descriptor;
+        descriptor.label = "Plain vertex colours";
+        descriptor.size = plain.size() * sizeof(asset::VertexExtra);
+        descriptor.usage = wgpu::BufferUsage::Vertex | wgpu::BufferUsage::CopyDst;
+        m_plainExtras = m_device.CreateBuffer(&descriptor);
+        m_queue.WriteBuffer(m_plainExtras, 0, plain.data(), plain.size() * sizeof(asset::VertexExtra));
+    }
+    return m_plainExtras;
+}
+
+void WebGpuRenderer::prepareScreenReads(std::span<const wgpu::BindGroupEntry> scene)
+{
+    if (m_screenRead && (!m_screenCopy || m_screenCopySize != m_sceneSize))
+    {
+        // As many levels as Vulkan keeps.
+        const std::uint32_t smallest = std::max(std::min(m_sceneSize.width, m_sceneSize.height), 1U);
+        wgpu::TextureDescriptor descriptor;
+        descriptor.label = "Behind blended surfaces";
+        descriptor.size = {m_sceneSize.width, m_sceneSize.height, 1};
+        descriptor.format = sceneFormat;
+        descriptor.mipLevelCount = static_cast<std::uint32_t>(std::clamp(static_cast<int>(std::bit_width(smallest)) - 2, 1, 8));
+        descriptor.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding;
+        m_screenCopy = m_device.CreateTexture(&descriptor);
+        m_screenCopySize = m_sceneSize;
+        // The materials that read it bind it again.
+        ++m_textureEpoch;
+    }
+    if (!m_layeredSeen)
+    {
+        return;
+    }
+    if (!m_noDepth)
+    {
+        wgpu::TextureDescriptor descriptor;
+        descriptor.label = "No depth";
+        descriptor.size = {1, 1, 1};
+        descriptor.format = depthFormat;
+        descriptor.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding;
+        m_noDepth = m_device.CreateTexture(&descriptor);
+    }
+    for (std::size_t blended = 0; blended < m_layeredSceneGroups.size(); ++blended)
+    {
+        std::vector<wgpu::BindGroupEntry> entries(scene.begin(), scene.begin() + 12);
+        entries.push_back(viewBinding(20, blended != 0 && m_screenCopy ? m_screenCopy.CreateView() : m_white.CreateView()));
+        if (m_manyTextures)
+        {
+            entries.insert(entries.end(), scene.begin() + 14, scene.begin() + 18);
+            entries.push_back(viewBinding(21, blended != 0 ? m_depthView : m_noDepth.CreateView()));
+        }
+        m_layeredSceneGroups[blended] = bindGroup(m_device, m_layeredSceneLayout, entries);
+    }
+}
+
+void WebGpuRenderer::copyScreen(const wgpu::CommandEncoder& encoder)
+{
+    if (!m_screenRead || !m_screenCopy)
+    {
+        return;
+    }
+    if (!m_screenSettings)
+    {
+        // Over the whole image.
+        const BlitData blit{.rect = math::Vec4(0.0f, 0.0f, 1.0f, 1.0f), .targetWidth = 1.0f, .targetHeight = 1.0f};
+        wgpu::BufferDescriptor descriptor;
+        descriptor.label = "Behind blended surfaces";
+        descriptor.size = sizeof(blit);
+        descriptor.usage = wgpu::BufferUsage::Uniform | wgpu::BufferUsage::CopyDst;
+        m_screenSettings = m_device.CreateBuffer(&descriptor);
+        m_queue.WriteBuffer(m_screenSettings, 0, &blit, sizeof(blit));
+    }
+    const auto levelView = [this](std::uint32_t level) {
+        wgpu::TextureViewDescriptor view;
+        view.baseMipLevel = level;
+        view.mipLevelCount = 1;
+        return m_screenCopy.CreateView(&view);
+    };
+    // The scene, then every level from the one before it.
+    for (std::uint32_t level = 0; level < m_screenCopy.GetMipLevelCount(); ++level)
+    {
+        wgpu::RenderPassColorAttachment color;
+        color.view = levelView(level);
+        color.loadOp = wgpu::LoadOp::Clear;
+        color.storeOp = wgpu::StoreOp::Store;
+        wgpu::RenderPassDescriptor descriptor;
+        descriptor.label = "Behind blended surfaces";
+        descriptor.colorAttachmentCount = 1;
+        descriptor.colorAttachments = &color;
+        const std::array entries{bufferBinding(0, m_screenSettings, sizeof(BlitData)),
+                                 viewBinding(1, level == 0 ? m_sceneView : levelView(level - 1)), samplerBinding(2, m_clampSampler)};
+        const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
+        pass.SetPipeline(m_screenPipeline);
+        const std::uint32_t offset = 0;
+        pass.SetBindGroup(0, bindGroup(m_device, m_blitLayout, entries), 1, &offset);
+        pass.Draw(6);
+        pass.End();
+    }
 }
 
 WebGpuRenderer::GpuShader* WebGpuRenderer::shaderOf(const MaterialDesc& material, asset::ShaderKind kind)
@@ -838,6 +1063,24 @@ WebGpuRenderer::GpuShader* WebGpuRenderer::shaderOf(MaterialHandle material, ass
 {
     const GpuMaterial* const found = material.isValid() ? m_materials.find(material) : nullptr;
     return found != nullptr ? shaderOf(found->description, kind) : nullptr;
+}
+
+wgpu::BindGroupLayout WebGpuRenderer::customMaterialLayout(std::uint32_t depthTextures) const
+{
+    const wgpu::ShaderStage both = wgpu::ShaderStage::Vertex | wgpu::ShaderStage::Fragment;
+    std::array<wgpu::BindGroupLayoutEntry, 1 + 2 * customTextureCount> entries{};
+    entries[0] = uniformEntry(0, both, false, customSlotCount * sizeof(math::Vec4));
+    for (std::uint32_t texture = 0; texture < customTextureCount; ++texture)
+    {
+        entries[1 + texture] = textureEntry(1 + texture, both);
+        entries[1 + customTextureCount + texture] = samplerEntry(1 + customTextureCount + texture, both);
+        if ((depthTextures >> texture & 1U) != 0)
+        {
+            entries[1 + texture].texture.sampleType = wgpu::TextureSampleType::UnfilterableFloat;
+            entries[1 + customTextureCount + texture].sampler.type = wgpu::SamplerBindingType::NonFiltering;
+        }
+    }
+    return bindGroupLayout(m_device, "Shader material", entries);
 }
 
 wgpu::BindGroup WebGpuRenderer::customMaterialGroup(GpuMaterial& material)
@@ -853,8 +1096,8 @@ wgpu::BindGroup WebGpuRenderer::customMaterialGroup(GpuMaterial& material)
     {
         slots[slot] = description.parameters[slot];
     }
-    std::array<wgpu::Texture, customTextureCount> textures;
-    textures.fill(m_white);
+    std::array<wgpu::TextureView, customTextureCount> textures;
+    textures.fill(m_white.CreateView());
     std::array<wgpu::Sampler, customTextureCount> samplers;
     samplers.fill(m_linearSampler);
     for (std::uint32_t index = 0; index < std::min<std::size_t>(description.textures.size(), customTextureCount); ++index)
@@ -862,13 +1105,23 @@ wgpu::BindGroup WebGpuRenderer::customMaterialGroup(GpuMaterial& material)
         const MaterialTexture& bound = description.textures[index];
         const GpuTexture* const texture = m_textures.find(bound.texture);
         const bool bindable = texture != nullptr && texture->bindable;
-        textures[index] = bindable                                    ? texture->texture
-                          : bound.fallback == TextureFallback::Normal ? m_flatNormal
-                          : bound.fallback == TextureFallback::Black  ? m_black
-                                                                      : m_white;
+        const wgpu::Texture& shown = bindable                                    ? texture->texture
+                                     : bound.fallback == TextureFallback::Normal ? m_flatNormal
+                                     : bound.fallback == TextureFallback::Black  ? m_black
+                                     : bound.fallback == TextureFallback::Screen ? (m_screenCopy ? m_screenCopy : m_black)
+                                                                                 : m_white;
+        textures[index] = bound.fallback == TextureFallback::Depth ? m_depthView : shown.CreateView();
         if (bindable && texture->nearest)
         {
             samplers[index] = m_nearestSampler;
+        }
+        else if (bound.fallback == TextureFallback::Screen)
+        {
+            samplers[index] = m_clampSampler;
+        }
+        else if (bound.fallback == TextureFallback::Depth)
+        {
+            samplers[index] = m_depthSampler;
         }
         if (bound.slot < slots.size())
         {
@@ -888,10 +1141,11 @@ wgpu::BindGroup WebGpuRenderer::customMaterialGroup(GpuMaterial& material)
     entries[0] = bufferBinding(0, material.slots, sizeof(slots));
     for (std::uint32_t texture = 0; texture < customTextureCount; ++texture)
     {
-        entries[1 + texture] = viewBinding(1 + texture, textures[texture].CreateView());
+        entries[1 + texture] = viewBinding(1 + texture, textures[texture]);
         entries[1 + customTextureCount + texture] = samplerBinding(1 + customTextureCount + texture, samplers[texture]);
     }
-    material.customGroup = bindGroup(m_device, m_customMaterialLayout, entries);
+    const GpuShader* const shader = m_shaders.find(description.shader);
+    material.customGroup = bindGroup(m_device, shader != nullptr ? shader->materialLayout : m_customMaterialLayout, entries);
     material.customEpoch = m_textureEpoch;
     return material.customGroup;
 }
@@ -903,7 +1157,7 @@ const wgpu::RenderPipeline& WebGpuRenderer::customMeshPipeline(GpuShader& shader
     {
         return pipeline;
     }
-    const std::array<wgpu::VertexBufferLayout, 2> buffers = meshVertexBuffers();
+    const std::array<wgpu::VertexBufferLayout, 3> buffers = coloredVertexBuffers(skinned);
     // A blended surface leaves its colour premultiplied, and an additive one an alpha of zero.
     wgpu::BlendState blend;
     blend.color = {.operation = wgpu::BlendOperation::Add, .srcFactor = wgpu::BlendFactor::One, .dstFactor = wgpu::BlendFactor::OneMinusSrcAlpha};
@@ -920,13 +1174,13 @@ const wgpu::RenderPipeline& WebGpuRenderer::customMeshPipeline(GpuShader& shader
     depth.format = depthFormat;
     depth.depthWriteEnabled = !shader.transparent;
     depth.depthCompare = wgpu::CompareFunction::Greater;
-    const std::array groups{m_sceneLayout, m_customMaterialLayout, m_meshDrawLayout};
+    const std::array groups{m_sceneLayout, shader.materialLayout, m_meshDrawLayout};
     wgpu::RenderPipelineDescriptor descriptor;
     descriptor.label = "Shader of the project";
     descriptor.layout = pipelineLayout(m_device, groups);
     descriptor.vertex.module = shader.module;
     descriptor.vertex.entryPoint = skinned ? "skinnedVertex" : "meshVertex";
-    descriptor.vertex.bufferCount = skinned ? 2 : 1;
+    descriptor.vertex.bufferCount = skinned ? 3 : 2;
     descriptor.vertex.buffers = buffers.data();
     descriptor.primitive.frontFace = wgpu::FrontFace::CCW;
     descriptor.primitive.cullMode = shader.cull == asset::ShaderCull::Front    ? wgpu::CullMode::Front
@@ -945,7 +1199,7 @@ const wgpu::RenderPipeline& WebGpuRenderer::customShadowPipeline(GpuShader& shad
     {
         return pipeline;
     }
-    const std::array<wgpu::VertexBufferLayout, 2> buffers = meshVertexBuffers();
+    const std::array<wgpu::VertexBufferLayout, 3> buffers = coloredVertexBuffers(skinned);
     wgpu::FragmentState fragmentState;
     fragmentState.module = shader.module;
     fragmentState.entryPoint = "shadowFragment";
@@ -954,13 +1208,13 @@ const wgpu::RenderPipeline& WebGpuRenderer::customShadowPipeline(GpuShader& shad
     depth.depthWriteEnabled = true;
     depth.depthCompare = wgpu::CompareFunction::LessEqual;
     depth.depthBiasSlopeScale = atlas ? 2.0f : 1.5f;
-    const std::array groups{m_customShadowLayout, m_customMaterialLayout, m_meshDrawLayout};
+    const std::array groups{m_customShadowLayout, shader.materialLayout, m_meshDrawLayout};
     wgpu::RenderPipelineDescriptor descriptor;
     descriptor.label = "Shadow of a shader of the project";
     descriptor.layout = pipelineLayout(m_device, groups);
     descriptor.vertex.module = shader.module;
     descriptor.vertex.entryPoint = skinned ? "skinnedShadowVertex" : "shadowVertex";
-    descriptor.vertex.bufferCount = skinned ? 2 : 1;
+    descriptor.vertex.bufferCount = skinned ? 3 : 2;
     descriptor.vertex.buffers = buffers.data();
     descriptor.primitive.cullMode = wgpu::CullMode::None;
     descriptor.primitive.unclippedDepth = m_unclippedDepth;
@@ -1255,6 +1509,8 @@ void WebGpuRenderer::prepareMeshes(const ViewMatrices& matrices, const Frustum& 
         float distance;
     };
     std::vector<Visible> visible;
+    m_layeredSeen = false;
+    m_screenRead = false;
     for (const MeshInstance& instance : m_world.meshes)
     {
         const GpuMesh* const mesh = m_meshes.find(instance.mesh);
@@ -1275,11 +1531,18 @@ void WebGpuRenderer::prepareMeshes(const ViewMatrices& matrices, const Frustum& 
         if (const GpuShader* const shader = shaderOf(description, asset::ShaderKind::Spatial))
         {
             pipeline |= customBit | (shader->transparent ? blendedBit : 0);
+            m_screenRead = m_screenRead || shader->readsScreen;
         }
         else
         {
             pipeline |= description.doubleSided ? bothSidesBit : 0;
             pipeline |= description.alphaMode == asset::AlphaMode::Blend ? blendedBit : 0;
+            if (const std::uint32_t features = featuresOf(description); features != 0)
+            {
+                pipeline |= layeredBit;
+                m_layeredSeen = true;
+                m_screenRead = m_screenRead || ((pipeline & blendedBit) != 0 && (features & asset::surface::refraction) != 0);
+            }
         }
         visible.push_back({&instance, mesh, material, pipeline, sortDistance(math::Vec3(instance.transform[3]), matrices.cameraPosition)});
     }
@@ -1502,6 +1765,7 @@ void WebGpuRenderer::prepareMeshes(const ViewMatrices& matrices, const Frustum& 
                                   samplerBinding(17, m_clampSampler),
                                   bufferBinding(18, m_instanceParameterBuffer, m_instanceParameterCapacity)};
     m_sceneGroup = bindGroup(m_device, m_sceneLayout, sceneEntries);
+    prepareScreenReads(sceneEntries);
     const std::array liteEntries{sceneEntries[0],  sceneEntries[1],  sceneEntries[4],  sceneEntries[5], sceneEntries[6],
                                  sceneEntries[7],  sceneEntries[8],  sceneEntries[9],  sceneEntries[10], sceneEntries[11],
                                  sceneEntries[12], sceneEntries[13], sceneEntries[18]};
@@ -1576,6 +1840,11 @@ void WebGpuRenderer::drawShadows(const wgpu::CommandEncoder& encoder)
             {
                 pass.SetVertexBuffer(1, drawn.mesh->skin);
             }
+            if (shader != nullptr)
+            {
+                pass.SetVertexBuffer((drawn.pipeline & skinnedBit) != 0 ? 2 : 1,
+                                     drawn.mesh->extras ? drawn.mesh->extras : plainExtras(drawn.mesh->vertexCount));
+            }
             pass.SetIndexBuffer(drawn.mesh->indices, wgpu::IndexFormat::Uint32);
             const asset::Submesh& submesh = drawn.mesh->submeshes[drawn.submesh];
             pass.DrawIndexed(submesh.indexCount, drawn.instanceCount, submesh.firstIndex);
@@ -1633,6 +1902,7 @@ void WebGpuRenderer::drawMeshBatch(const wgpu::RenderPassEncoder& pass, std::uin
     }
     GpuShader* const shader =
         (drawn.pipeline & customBit) != 0 ? shaderOf(material->description, asset::ShaderKind::Spatial) : nullptr;
+    const bool layered = shader == nullptr && (drawn.pipeline & layeredBit) != 0;
     if (shader != nullptr)
     {
         // Each shader of the project has pipelines of its own.
@@ -1645,11 +1915,13 @@ void WebGpuRenderer::drawMeshBatch(const wgpu::RenderPassEncoder& pass, std::uin
     {
         if (drawn.pipeline != bound)
         {
-            pass.SetPipeline(m_meshPipelines[drawn.pipeline & ~customBit]);
-            pass.SetBindGroup(0, m_sceneGroup);
+            const std::uint32_t index = drawn.pipeline & ~(customBit | layeredBit);
+            pass.SetPipeline(layered ? layeredPipeline(index) : m_meshPipelines[index]);
+            pass.SetBindGroup(0, layered ? m_layeredSceneGroups[(drawn.pipeline & blendedBit) != 0 ? 1 : 0] : m_sceneGroup);
             bound = drawn.pipeline;
         }
-        pass.SetBindGroup(1, materialGroup(*material));
+        const wgpu::BindGroup group = materialGroup(*material);
+        pass.SetBindGroup(1, layered ? material->layeredGroup : group);
     }
     const auto offset = static_cast<std::uint32_t>(std::uint64_t{batch} * uniformStride);
     pass.SetBindGroup(2, m_meshDrawGroup, 1, &offset);
@@ -1657,6 +1929,11 @@ void WebGpuRenderer::drawMeshBatch(const wgpu::RenderPassEncoder& pass, std::uin
     if ((drawn.pipeline & skinnedBit) != 0)
     {
         pass.SetVertexBuffer(1, drawn.mesh->skin);
+    }
+    if (layered || shader != nullptr)
+    {
+        pass.SetVertexBuffer((drawn.pipeline & skinnedBit) != 0 ? 2 : 1,
+                             drawn.mesh->extras ? drawn.mesh->extras : plainExtras(drawn.mesh->vertexCount));
     }
     pass.SetIndexBuffer(drawn.mesh->indices, wgpu::IndexFormat::Uint32);
     const asset::Submesh& submesh = drawn.mesh->submeshes[drawn.submesh];

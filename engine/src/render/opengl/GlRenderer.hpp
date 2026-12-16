@@ -74,8 +74,11 @@ inline constexpr gl::GLint layerNormals = 13;
 // The atlases of the textures of the decals: their colours, then their normal and ORM maps.
 inline constexpr gl::GLint decalColors = 14;
 inline constexpr gl::GLint decalSurfaces = 15;
-// The eight textures of the material of a shader of the project.
+// The eight textures of the material of a shader of the project, or of the details of a surface.
 inline constexpr gl::GLint customTextures = 16;
+// What is behind a blended surface: the scene before it, blurrier at every level, and its depth.
+inline constexpr gl::GLint screen = 24;
+inline constexpr gl::GLint screenDepth = 25;
 } // namespace unit
 
 class GlRenderer final : public RenderBackend
@@ -139,13 +142,15 @@ private:
         bool nearest = false;
         std::uint32_t mips = 1;
     };
-    // A mesh in its buffers, and the vertex array that reads them: its vertices, then the skin of a skinned one; the
-    // attributes of its instances follow where each batch starts.
+    // A mesh in its buffers, and the vertex array that reads them: its vertices, then the skin of a skinned one, then the
+    // colours and the second coordinates of the few that have some; the attributes of its instances follow where each batch
+    // starts.
     struct GpuMesh
     {
         gl::GLuint vertices = 0;
         gl::GLuint indices = 0;
         gl::GLuint skin = 0;
+        gl::GLuint extras = 0;
         gl::GLuint array = 0;
         std::vector<asset::Submesh> submeshes;
         math::Aabb bounds;
@@ -183,6 +188,9 @@ private:
         asset::ShaderBlend blend = asset::ShaderBlend::Mix;
         bool transparent = false;
         bool castsShadows = true;
+        // Whether it samples what was drawn before the blended surfaces: its colours, its depth.
+        bool readsScreen = false;
+        bool readsDepth = false;
         std::vector<asset::GlslStage> glsl;
         std::array<gl::GLuint, customProgramCount> programs{};
         std::array<bool, customProgramCount> tried{};
@@ -355,6 +363,10 @@ private:
     void orderTransparent(const ViewMatrices& matrices);
     // The depth of the opaque surfaces, copied for the particles that fade into them: OpenGL cannot read what it draws into.
     void copySceneDepth(math::Extent2D size);
+    // Keeps the scene drawn so far, blurrier at every level, for the blended surfaces that bend what is behind them.
+    void copySceneColor(math::Extent2D size);
+    // The program of the surfaces with details, linked when first drawn: few projects have any.
+    [[nodiscard]] gl::GLuint layeredProgram(bool skinned);
     void drawParticles(std::uint32_t index);
     void fillTerrainLayers(TerrainLayers& layers, const RenderTerrain& terrain);
     void prepareTerrains(const ViewMatrices& matrices, const Frustum& frustum);
@@ -388,6 +400,8 @@ private:
     [[nodiscard]] gl::GLuint customProgram(GpuShader& shader, CustomProgram which);
     // Binds the uniforms and the textures of the material of a shader of the project.
     void bindCustomMaterial(GpuMaterial& material);
+    // The textures its slots name, from unit::customTextures on.
+    void bindParameterTextures(const MaterialDesc& description) const;
     // The values objects give the instance uniforms of their shaders this frame.
     void uploadInstanceParameters();
     // The sky shader of the environment, and its sky laid out and baked for the light of the environment when what it
@@ -545,6 +559,16 @@ private:
     gl::GLuint m_depthCopy = 0;
     gl::GLuint m_depthCopyFramebuffer = 0;
     math::Extent2D m_depthCopySize;
+    Target m_screenCopy;
+    // Whether a blended surface of the frame reads what is behind it, its colours or its depth, and how many levels the copy of
+    // the scene then has.
+    bool m_screenRead = false;
+    bool m_depthRead = false;
+    std::uint32_t m_screenLevels = 0;
+    // Whether a fragment shader reads the 22 textures of the surfaces with details; sixteen at least, with the fewer.
+    bool m_manyTextures = false;
+    std::array<Program, 2> m_layeredPrograms{};
+    std::array<bool, 2> m_layeredTried{};
     gl::GLuint m_spriteFrameBuffer = 0;
     gl::GLuint m_tonemapBuffer = 0;
     gl::GLuint m_uiDrawBuffer = 0;

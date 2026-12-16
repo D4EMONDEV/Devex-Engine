@@ -42,6 +42,17 @@ bool isSkinned(const MeshData& mesh) noexcept
     return !mesh.skin.empty();
 }
 
+std::uint32_t packVertexColor(math::Vec4 linear) noexcept
+{
+    std::uint32_t packed = 0;
+    for (int channel = 0; channel < 4; ++channel)
+    {
+        const float value = std::isfinite(linear[channel]) ? std::clamp(linear[channel], 0.0f, 1.0f) : 1.0f;
+        packed |= static_cast<std::uint32_t>(value * 255.0f + 0.5f) << (8 * channel);
+    }
+    return packed;
+}
+
 core::Result<void> validate(const MeshData& mesh)
 {
     if (mesh.vertices.empty() || mesh.indices.empty())
@@ -94,6 +105,15 @@ core::Result<void> validate(const MeshData& mesh)
                                "{} skinned vertices for {} vertices", mesh.skin.size(),
                                mesh.vertices.size());
     }
+    if (!mesh.extras.empty() && mesh.extras.size() != mesh.vertices.size())
+    {
+        return core::makeError(core::ErrorCode::InvalidArgument, "{} coloured vertices for {} vertices", mesh.extras.size(),
+                               mesh.vertices.size());
+    }
+    if (std::ranges::any_of(mesh.extras, [](const VertexExtra& extra) { return !finiteVector(extra.uv2); }))
+    {
+        return core::makeError(core::ErrorCode::InvalidArgument, "the mesh has non-finite second coordinates");
+    }
     if (!mesh.skin.empty() && mesh.inverseBind.empty())
     {
         return core::makeError(core::ErrorCode::InvalidArgument,
@@ -136,13 +156,14 @@ core::Result<void> validate(const MeshData& mesh)
     {
         if (!std::isfinite(lod.error) || lod.error < previousError ||
             lod.indices.size() >= previousIndices || lod.vertices.size() > mesh.vertices.size() ||
-            lod.skin.empty() != mesh.skin.empty())
+            lod.skin.empty() != mesh.skin.empty() || lod.extras.empty() != mesh.extras.empty())
             return core::makeError(core::ErrorCode::InvalidArgument,
                                    "invalid mesh LOD size or error");
         MeshData level{.vertices = lod.vertices,
                        .indices = lod.indices,
                        .submeshes = lod.submeshes,
                        .skin = lod.skin,
+                       .extras = lod.extras,
                        .inverseBind = mesh.inverseBind};
         if (auto valid = validate(level); !valid)
             return valid;
@@ -257,6 +278,7 @@ void computeTangents(MeshData& mesh)
     welded.reserve(job.corners.size());
     std::vector<Vertex> vertices;
     std::vector<VertexSkin> skin;
+    std::vector<VertexExtra> extras;
     vertices.reserve(mesh.vertices.size());
     for (std::size_t index = 0; index < job.corners.size(); ++index)
     {
@@ -267,6 +289,11 @@ void computeTangents(MeshData& mesh)
         {
             key.append(reinterpret_cast<const char*>(&corner), sizeof(VertexSkin));
         }
+        const VertexExtra extra = mesh.extras.empty() ? VertexExtra{} : mesh.extras[mesh.indices[index]];
+        if (!mesh.extras.empty())
+        {
+            key.append(reinterpret_cast<const char*>(&extra), sizeof(VertexExtra));
+        }
         const auto [found, inserted] =
             welded.try_emplace(std::move(key), static_cast<std::uint32_t>(vertices.size()));
         if (inserted)
@@ -276,11 +303,16 @@ void computeTangents(MeshData& mesh)
             {
                 skin.push_back(corner);
             }
+            if (!mesh.extras.empty())
+            {
+                extras.push_back(extra);
+            }
         }
         mesh.indices[index] = found->second;
     }
     mesh.vertices = std::move(vertices);
     mesh.skin = std::move(skin);
+    mesh.extras = std::move(extras);
 }
 
 } // namespace devex::asset

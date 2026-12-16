@@ -3,6 +3,7 @@
 module pbr;
 
 import common;
+import surface_details;
 
 float cascadeShadow(SceneData* scene, Surface surface, uint cascade)
 {
@@ -110,6 +111,10 @@ public interface ILightModel
     // normal incidence, of which `attenuation` reaches the surface past its range, its cone and the
     // shadows.
     float3 shade(Surface surface, float3 toLight, float3 color, float attenuation, bool directional);
+    // Whether shadows fall on it, and the side of the surface they are looked for from: its normal, or the other way for
+    // what light goes through.
+    bool shadowed();
+    float3 shadowSide(Surface surface, float3 toLight);
 };
 
 public struct PhysicalLight : ILightModel
@@ -118,7 +123,46 @@ public struct PhysicalLight : ILightModel
     {
         return shadeLight(surface, toLight, color * attenuation);
     }
+
+    public bool shadowed()
+    {
+        return true;
+    }
+
+    public float3 shadowSide(Surface surface, float3 toLight)
+    {
+        return surface.normal;
+    }
 };
+
+// The light of a surface with details: its varnish, its stretched reflections, what goes through it...
+public struct LayeredLight : ILightModel
+{
+    public SurfaceLayers layers;
+    public bool receivesShadows;
+
+    public float3 shade(Surface surface, float3 toLight, float3 color, float attenuation, bool directional)
+    {
+        return attenuation > 0.0 ? shadeLayers(surface, layers, toLight, color * attenuation) : float3(0.0);
+    }
+
+    public bool shadowed()
+    {
+        return receivesShadows;
+    }
+
+    public float3 shadowSide(Surface surface, float3 toLight)
+    {
+        return litSide(layers, surface.normal, toLight);
+    }
+};
+
+Surface seenFrom<Model : ILightModel>(Surface surface, Model model, float3 toLight)
+{
+    Surface seen = surface;
+    seen.normal = model.shadowSide(surface, toLight);
+    return seen;
+}
 
 float3 localLights<Model : ILightModel>(SceneData* scene, Surface surface, Model model)
 {
@@ -148,7 +192,10 @@ float3 localLights<Model : ILightModel>(SceneData* scene, Surface surface, Model
         {
             continue;
         }
-        attenuation *= localShadow(scene, surface, light, -toLight);
+        if (model.shadowed())
+        {
+            attenuation *= localShadow(scene, seenFrom(surface, model, direction), light, -toLight);
+        }
         luminance += model.shade(surface, direction, light.intensity, attenuation, false);
     }
     return luminance;
@@ -384,29 +431,50 @@ float4 screenReflection(SceneData* scene, Surface surface, float3 direction)
     return float4(0.0);
 }
 
-// `screen` is what the screen reflects there, with how much of the reflection it is.
-public float3 environmentLight(SceneData* scene, Surface surface, float4 screen)
+// The ambient light a surface facing a direction receives, over pi, and how much darker than under the open sky it is.
+struct AmbientLight
 {
-    const float NoV = saturate(dot(surface.normal, surface.view));
-    const float3 reflected = reflect(-surface.view, surface.normal);
-    const float angle = -scene.environmentRotation;
-    const float3 sky = scene.environmentColor * scene.environmentIntensity;
+    float3 irradiance;
+    float darkened;
+};
 
+AmbientLight ambientAt(SceneData* scene, float3 position, float3 normal)
+{
+    const float3 sky = scene.environmentColor * scene.environmentIntensity;
     const float3 skyIrradiance =
-        irradianceEnvironment.SampleLevel(clampSampler, rotateAroundY(surface.normal, angle), 0.0).rgb * sky;
-    const float4 volumes = volumeIrradiance(scene, surface.position, surface.normal);
-    const float3 irradiance = volumes.rgb + skyIrradiance * (1.0 - volumes.a);
-    const float lod = surface.roughness * (scene.specularMipCount - 1.0);
-    const float4 probes = probeReflection(scene, surface.position, reflected, lod);
+        irradianceEnvironment.SampleLevel(clampSampler, rotateAroundY(normal, -scene.environmentRotation), 0.0).rgb * sky;
+    const float4 volumes = volumeIrradiance(scene, position, normal);
+    AmbientLight ambient;
+    ambient.irradiance = volumes.rgb + skyIrradiance * (1.0 - volumes.a);
+    ambient.darkened = volumes.a > 0.0 ? saturate(luminanceOf(ambient.irradiance) / max(luminanceOf(skyIrradiance), 1e-4)) : 1.0;
+    return ambient;
+}
+
+// What the probes and the sky reflect towards a direction, prefiltered at a roughness.
+float3 reflectedAt(SceneData* scene, float3 position, float3 reflected, float roughness, float darkened)
+{
+    const float lod = roughness * (scene.specularMipCount - 1.0);
+    const float4 probes = probeReflection(scene, position, reflected, lod);
     float3 prefiltered = probes.rgb;
     if (probes.a < 0.999)
     {
         // Where a volume darkens the ambient light and no probe reflects the room, the sky it still
         // reflects darkens as much: a closed room does not mirror a bright sky.
-        const float darkened = volumes.a > 0.0 ? saturate(luminanceOf(irradiance) / max(luminanceOf(skyIrradiance), 1e-4)) : 1.0;
-        prefiltered += specularEnvironment.SampleLevel(clampSampler, rotateAroundY(reflected, angle), lod).rgb * sky *
-                       (1.0 - probes.a) * darkened;
+        const float3 sky = scene.environmentColor * scene.environmentIntensity;
+        prefiltered += specularEnvironment.SampleLevel(clampSampler, rotateAroundY(reflected, -scene.environmentRotation), lod).rgb *
+                       sky * (1.0 - probes.a) * darkened;
     }
+    return prefiltered;
+}
+
+// `screen` is what the screen reflects there, with how much of the reflection it is.
+public float3 environmentLight(SceneData* scene, Surface surface, float4 screen)
+{
+    const float NoV = saturate(dot(surface.normal, surface.view));
+    const float3 reflected = reflect(-surface.view, surface.normal);
+    const AmbientLight ambient = ambientAt(scene, surface.position, surface.normal);
+    const float3 irradiance = ambient.irradiance;
+    float3 prefiltered = reflectedAt(scene, surface.position, reflected, surface.roughness, ambient.darkened);
     // What the screen shows takes the place of what the probes and the sky would reflect.
     prefiltered = lerp(prefiltered, screen.rgb, screen.a);
     const float2 brdf = brdfLut.SampleLevel(clampSampler, float2(NoV, surface.roughness), 0.0).rg;
@@ -426,7 +494,9 @@ public float3 shadeLights<Model : ILightModel>(SceneData* scene, Surface surface
     float3 luminance = localLights(scene, surface, model);
     if ((scene.sunFlags & sunEnabled) != 0)
     {
-        luminance += model.shade(surface, -scene.sunDirection, scene.sunIlluminance, sunShadow(scene, surface), true);
+        const float3 toSun = -scene.sunDirection;
+        const float lit = model.shadowed() ? sunShadow(scene, seenFrom(surface, model, toSun)) : 1.0;
+        luminance += model.shade(surface, toSun, scene.sunIlluminance, lit, true);
     }
     return luminance;
 }
@@ -435,6 +505,43 @@ public float3 shadeLights<Model : ILightModel>(SceneData* scene, Surface surface
 public float3 shadeSurface(SceneData* scene, Surface surface)
 {
     return environmentLight(scene, surface) + shadeLights(scene, surface, PhysicalLight());
+}
+
+// The light around a surface with details, with what the screen reflects there.
+public float3 layeredEnvironment(SceneData* scene, Surface surface, SurfaceLayers layers)
+{
+    const float NoV = saturate(dot(surface.normal, surface.view));
+    const float3 reflected = reflectedDirection(surface, layers);
+    const AmbientLight ambient = ambientAt(scene, surface.position, surface.normal);
+    float3 behind = float3(0.0);
+    if (any(layers.backlight > 0.0) || any(layers.subsurface > 0.0))
+    {
+        behind = ambientAt(scene, surface.position, -surface.normal).irradiance;
+    }
+    const float4 screen = screenReflection(scene, surface, reflected);
+    const float3 prefiltered = lerp(reflectedAt(scene, surface.position, reflected, surface.roughness, ambient.darkened), screen.rgb, screen.a);
+    float3 varnish = float3(0.0);
+    if (layers.clearcoat > 0.0)
+    {
+        varnish = reflectedAt(scene, surface.position, reflect(-surface.view, layers.facing), layers.clearcoatRoughness, ambient.darkened);
+    }
+    const float2 brdf = brdfLut.SampleLevel(clampSampler, float2(NoV, surface.roughness), 0.0).rg;
+    return ambientLayers(surface, layers, ambient.irradiance, behind, prefiltered, brdf, varnish);
+}
+
+// The luminance the sun and the local lights give a surface with details.
+public float3 layeredLights(SceneData* scene, Surface surface, SurfaceLayers layers, bool receivesShadows)
+{
+    LayeredLight model;
+    model.layers = layers;
+    model.receivesShadows = receivesShadows;
+    return shadeLights(scene, surface, model);
+}
+
+// Both, as shadeSurface.
+public float3 shadeLayeredSurface(SceneData* scene, Surface surface, SurfaceLayers layers, bool receivesShadows)
+{
+    return layeredEnvironment(scene, surface, layers) + layeredLights(scene, surface, layers, receivesShadows);
 }
 
 // The same without reflecting the screen, for what writes the depth as it draws and cannot read it.

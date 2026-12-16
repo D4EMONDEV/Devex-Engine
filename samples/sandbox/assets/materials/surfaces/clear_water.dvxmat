@@ -1,0 +1,3 @@
+# See shaders/clear_water.dvxshader.
+[material format=2]
+shader = asset("2792e137-78ff-5cb7-b70b-9fc5e36c9245")

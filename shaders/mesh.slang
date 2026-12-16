@@ -21,3 +21,16 @@ float4 fragmentMain(SurfaceVertex input, bool frontFacing : SV_IsFrontFace) : SV
 {
     return surfaceFragment(draw.scene, draw.material, input, frontFacing);
 }
+
+// The materials that do more than the simple surface.
+[shader("vertex")]
+LayeredVertex layeredMain(uint vertexIndex : SV_VertexID)
+{
+    return layeredVertex(draw, vertexIndex);
+}
+
+[shader("fragment")]
+float4 layeredFragmentMain(LayeredVertex input, bool frontFacing : SV_IsFrontFace) : SV_Target
+{
+    return layeredFragment(draw.scene, draw.material, input, frontFacing);
+}

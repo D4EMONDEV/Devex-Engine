@@ -876,17 +876,10 @@ core::Result<std::vector<asset::AssetId>> assetReferences(asset::AssetType type,
         {
             return std::unexpected(material.error());
         }
-        for (const asset::AssetId texture : {material->baseColorTexture, material->metallicRoughnessTexture,
-                                             material->normalTexture, material->occlusionTexture, material->emissiveTexture})
-        {
-            ids.push_back(texture);
-        }
-        // Its shader, and the textures of its uniforms.
+        // Its shader, its textures and those of its uniforms.
         ids.push_back(material->shader);
-        for (const asset::MaterialParameter& parameter : material->parameters)
-        {
-            ids.push_back(parameter.texture);
-        }
+        const std::vector<asset::AssetId> textures = asset::texturesOf(*material);
+        ids.insert(ids.end(), textures.begin(), textures.end());
         break;
     }
     case asset::AssetType::Mesh: {

@@ -1,6 +1,7 @@
 // The WebGPU renderer, on a computer with Dawn: it draws a 2D scene as Vulkan does, and decodes the blocks of BC
 // textures for a device without them as basisu does.
 #include "RenderComparison.hpp"
+#include "SurfaceScene.hpp"
 #include "render/BlockDecoding.hpp"
 
 #include <devex/asset/Primitives.hpp>
@@ -346,6 +347,30 @@ TEST_CASE("WebGPU lights sprites with the 2D lights and their shadows as Vulkan 
         UNSCOPED_INFO(error);
     }
     CHECK(capture.errors().empty());
+}
+
+TEST_CASE("WebGPU shows the details of surfaces as Vulkan does", "[render][gpu][webgpu][surface]")
+{
+    const std::vector<devex::asset::MaterialData> materials = devex::test::surfaceMaterials();
+    const devex::test::SurfaceWall vulkan = devex::test::drawSurfaces(devex::render::RenderApi::Vulkan, materials);
+    const devex::test::SurfaceWall webgpu = devex::test::drawSurfaces(devex::render::RenderApi::WebGpu, materials);
+    devex::test::checkSurfaces(webgpu);
+    devex::test::checkSameSurfaces(vulkan, webgpu);
+    // Where a fragment shader reads sixteen textures alone, what is behind a surface is bent without knowing how far it lies, and
+    // nothing fades where surfaces meet.
+    const devex::test::SurfaceWall few = devex::test::drawSurfaces(devex::render::RenderApi::WebGpu, materials, false, 16);
+    devex::test::checkSameSurfaces(vulkan, few,
+                                   {devex::test::Shown::Bent, devex::test::Shown::BentAway, devex::test::Shown::Frosted, devex::test::Shown::Near});
+    CHECK(few.difference(devex::test::Shown::Bent, devex::test::Shown::Glass) > 10.0f);
+}
+
+TEST_CASE("The shaders of a project do with WebGPU what the details of surfaces do, and read the screen", "[render][gpu][webgpu][shader][surface]")
+{
+    const std::array shaders{compiledForEveryApi(coatedShader, "coated.dvxshader"),   compiledForEveryApi(brushedShader, "brushed.dvxshader"),
+                             compiledForEveryApi(leafShader, "leaf.dvxshader"),       compiledForEveryApi(paintedShader, "painted.dvxshader"),
+                             compiledForEveryApi(secondShader, "second.dvxshader"), compiledForEveryApi(behindShader, "behind.dvxshader")};
+    checkSurfaceShaders(devex::render::RenderApi::WebGpu, shaders);
+    checkSurfaceShaders(devex::render::RenderApi::WebGpu, shaders, false, 16);
 }
 
 TEST_CASE("Blocks of BC7 and BC5 decode as basisu decodes them", "[render][webgpu][texture][noweb]")

@@ -25,6 +25,15 @@ struct GpuVertex
     math::Vec4 tangent{1.0f, 0.0f, 0.0f, 1.0f};
 };
 
+// What few meshes carry past their vertices, after them in the same buffer.
+struct GpuVertexExtra
+{
+    math::Vec2 uv2{0.0f};
+    std::uint32_t color = 0xFFFFFFFFu;
+    std::uint32_t padding = 0;
+};
+static_assert(sizeof(GpuVertexExtra) == 16);
+
 // Texture fields are indices into the bindless texture array.
 struct GpuMaterial
 {
@@ -42,7 +51,8 @@ struct GpuMaterial
     float occlusionStrength = 1.0f;
     // 0 opaque, 1 mask, 2 blend.
     std::uint32_t alphaMode = 0;
-    std::uint32_t doubleSided = 0;
+    // What it does past the simple surface (asset::surface), or 0.
+    std::uint32_t features = 0;
     // Where the uniforms of its shader start in GpuSceneData::materialParameters.
     std::uint32_t parameterOffset = 0;
 };
@@ -367,7 +377,7 @@ static_assert(offsetof(GpuVertex, tangent) == 32);
 static_assert(sizeof(GpuMaterial) == 80);
 static_assert(offsetof(GpuMaterial, baseColorTexture) == 32);
 static_assert(offsetof(GpuMaterial, emissiveTexture) == 48);
-static_assert(offsetof(GpuMaterial, doubleSided) == 72);
+static_assert(offsetof(GpuMaterial, features) == 72);
 static_assert(sizeof(GpuLight) == 64);
 static_assert(sizeof(GpuShadowView) == 80);
 static_assert(offsetof(GpuLight, direction) == 16);

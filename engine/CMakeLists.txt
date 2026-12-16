@@ -221,6 +221,7 @@ target_sources(devex_asset
         src/asset/FontData.cpp
         src/asset/Localization.cpp
         src/asset/MaterialData.cpp
+        src/asset/SurfaceDetails.cpp
         src/asset/MeshData.cpp
         src/asset/MeshLods.cpp
         src/asset/ModelData.cpp
@@ -260,6 +261,7 @@ target_sources(devex_asset
             include/devex/asset/Localization.hpp
             include/devex/asset/ThemeData.hpp
             include/devex/asset/MaterialData.hpp
+            include/devex/asset/SurfaceDetails.hpp
             include/devex/asset/MeshData.hpp
             include/devex/asset/ModelData.hpp
             include/devex/asset/Package.hpp
@@ -551,6 +553,7 @@ if(DEVEX_OPENGL)
             lens_filter.slang
             particle_shape.slang
             sprite_shape.slang
+            surface_details.slang
             surface_shading.slang
             terrain_shading.slang
             tonemapping.slang

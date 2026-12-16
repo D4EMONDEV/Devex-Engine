@@ -1,6 +1,7 @@
 #include <devex/asset/Artifact.hpp>
 #include <devex/asset/import/Importer.hpp>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -120,6 +121,75 @@ TEST_CASE("glTF materials and textures become sub-assets with stable identifiers
     CHECK(findArtifact(again->artifacts, AssetType::Texture)->id == textureArtifact->id);
     CHECK(findArtifact(again->artifacts, AssetType::Material)->id == materialArtifact->id);
     CHECK(findArtifact(again->artifacts, AssetType::Mesh)->id == meshArtifact->id);
+}
+
+TEST_CASE("The colours of vertices and the surfaces of the extensions of glTF import", "[asset][gltf][surface]")
+{
+    using Catch::Approx;
+    ImportContext context = contextFor(dataDirectory / "surfaces.gltf");
+    const auto result = devex::asset::importGltfFile(context);
+    REQUIRE(result.has_value());
+    const auto material = [&result](std::string_view name) {
+        const auto found = std::ranges::find_if(result->artifacts, [name](const ImportedArtifact& artifact) {
+            return artifact.type == AssetType::Material && artifact.name == name;
+        });
+        INFO(name);
+        REQUIRE(found != result->artifacts.end());
+        return std::pair{found->id, *devex::asset::decodeMaterial(found->bytes)};
+    };
+    const auto [lacquerId, lacquer] = material("Lacquer");
+    CHECK(lacquer.details.vertexColor);
+    CHECK(lacquer.details.uvScale == devex::math::Vec2{3.0f, 2.0f});
+    CHECK(lacquer.details.uvOffset == devex::math::Vec2{0.5f, 0.25f});
+    CHECK(lacquer.details.clearcoat == Approx(0.75f));
+    CHECK(lacquer.details.clearcoatRoughness == Approx(0.2f));
+    CHECK(lacquer.details.clearcoatTexture.isValid());
+    // The varnish reads the image as data, the colour as a colour: two textures of one image.
+    CHECK(lacquer.details.clearcoatTexture != lacquer.baseColorTexture);
+    CHECK(lacquer.details.anisotropy == Approx(0.6f));
+    CHECK(lacquer.details.anisotropyRotation == Approx(1.0f));
+    CHECK(lacquer.details.specular == Approx(0.3536f).margin(0.001f));
+
+    // Glass lets its light through, and bends it by its index.
+    const devex::asset::MaterialData glass = material("Glass").second;
+    CHECK(glass.alphaMode == devex::asset::AlphaMode::Blend);
+    CHECK(glass.baseColorFactor.a == Approx(0.1f));
+    CHECK(glass.details.refraction == Approx(0.33f));
+    CHECK(glass.details.specular == Approx(0.3541f).margin(0.001f));
+    CHECK_FALSE(glass.details.vertexColor);
+
+    const devex::asset::MaterialData velvet = material("Velvet").second;
+    CHECK(velvet.details.rim == Approx(0.8f));
+    CHECK(velvet.details.rimTint == Approx(0.75f));
+    CHECK(velvet.details.backlight.x == Approx(0.5f));
+    CHECK(velvet.details.backlight.y == Approx(0.25f));
+    CHECK(velvet.details.specular == 0.5f);
+    const devex::asset::MaterialData sign = material("Sign").second;
+    CHECK(sign.details.unshaded);
+
+    // The part with colours and no material takes one that shows them.
+    const auto [paintedId, painted] = material("Vertex colours");
+    CHECK(painted.details.vertexColor);
+
+    const std::optional<ImportedArtifact> meshArtifact = findArtifact(result->artifacts, AssetType::Mesh);
+    REQUIRE(meshArtifact.has_value());
+    const auto mesh = devex::asset::decodeMesh(meshArtifact->bytes);
+    REQUIRE(mesh.has_value());
+    REQUIRE(mesh->submeshes.size() == 5);
+    CHECK(mesh->submeshes[0].material == lacquerId);
+    CHECK(mesh->submeshes[1].material == paintedId);
+    REQUIRE(mesh->extras.size() == mesh->vertices.size());
+    const auto extraAt = [&mesh](std::size_t submesh, std::size_t corner) {
+        return mesh->extras[mesh->indices[mesh->submeshes[submesh].firstIndex + corner]];
+    };
+    CHECK(extraAt(0, 0).color == 0xFF0000FFu);
+    CHECK(extraAt(0, 1).color == 0xFFFF8000u);
+    CHECK(extraAt(0, 2).color == 0x40FFFFFFu);
+    CHECK(extraAt(0, 1).uv2 == devex::math::Vec2{4.0f, 0.0f});
+    CHECK(extraAt(1, 0).color == 0xFF0000FFu);
+    CHECK(extraAt(1, 1).uv2 == devex::math::Vec2{0.0f, 0.0f});
+    // White where a part has no colours.
+    CHECK(extraAt(2, 0).color == 0xFFFFFFFFu);
 }
 
 TEST_CASE("Importing a missing glTF file reports an error", "[asset][gltf]")

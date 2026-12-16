@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <filesystem>
 #include <format>
 #include <functional>
@@ -22,6 +23,7 @@
 #include <span>
 #include <string>
 #include <system_error>
+#include <unordered_set>
 #include <vector>
 
 namespace devex::tools::detail {
@@ -86,6 +88,12 @@ using Button = PanelButton;
         break;
     case asset::ShaderHint::Normal:
         text += "  flat normal when empty";
+        break;
+    case asset::ShaderHint::Screen:
+        text += "  what is behind, on the screen";
+        break;
+    case asset::ShaderHint::Depth:
+        text += "  the depth of what is behind";
         break;
     case asset::ShaderHint::None:
         break;
@@ -326,9 +334,15 @@ struct Field
 {
     std::string label;
     std::string group;
+    // Its group starts folded: what few materials need.
+    bool folded = false;
     asset::ShaderParameterType type = asset::ShaderParameterType::Float;
     asset::ShaderHint hint = asset::ShaderHint::None;
     math::Vec3 range{0.0f, 1.0f, 0.0f};
+    // How far a pixel of drag moves it; 0 leaves it to its range.
+    float drag = 0.0f;
+    // Shown in degrees, held in radians.
+    bool angle = false;
     // A choice among names, whose index is the value.
     std::vector<std::string> options;
     std::string tooltip;
@@ -371,7 +385,80 @@ struct FieldRow
     };
 }
 
-// The values of the standard surface, as the parameters of glTF name them.
+// A detail of the standard surface (asset::SurfaceDetails), from the table that says them all.
+[[nodiscard]] Field detailField(const asset::SurfaceProperty& property)
+{
+    using Kind = asset::SurfaceKind;
+    Field field{
+        .label = std::string(property.label),
+        .hint = asset::ShaderHint::Range,
+        .range = {property.minimum, property.maximum, 0.0f},
+        .drag = property.maximum - property.minimum > 2.0f ? 0.02f : 0.0f,
+        .tooltip = std::string(property.tooltip),
+    };
+    void* (*const address)(asset::SurfaceDetails&) = property.address;
+    // The table gives a place to write to: reading goes through a copy of the details.
+    const auto read = [address]<typename T>(const asset::MaterialData& material, T) {
+        asset::SurfaceDetails details = material.details;
+        return *static_cast<const T*>(address(details));
+    };
+    switch (property.kind)
+    {
+    case Kind::Bool:
+        field.type = asset::ShaderParameterType::Bool;
+        field.get = [read](const asset::MaterialData& material) { return math::Vec4{read(material, bool{}) ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f}; };
+        field.set = [address](asset::MaterialData& material, math::Vec4 value) { *static_cast<bool*>(address(material.details)) = value.x != 0.0f; };
+        break;
+    case Kind::Choice:
+        field.type = asset::ShaderParameterType::Int;
+        field.options.assign(property.choiceLabels.begin(), property.choiceLabels.end());
+        field.get = [read](const asset::MaterialData& material) { return math::Vec4{static_cast<float>(read(material, std::uint8_t{})), 0.0f, 0.0f, 0.0f}; };
+        field.set = [address](asset::MaterialData& material, math::Vec4 value) {
+            *static_cast<std::uint8_t*>(address(material.details)) = static_cast<std::uint8_t>(value.x);
+        };
+        break;
+    case Kind::Integer:
+        field.type = asset::ShaderParameterType::Int;
+        field.get = [read](const asset::MaterialData& material) { return math::Vec4{static_cast<float>(read(material, std::int32_t{})), 0.0f, 0.0f, 0.0f}; };
+        field.set = [address](asset::MaterialData& material, math::Vec4 value) {
+            *static_cast<std::int32_t*>(address(material.details)) = static_cast<std::int32_t>(std::lround(value.x));
+        };
+        break;
+    case Kind::Number:
+        field.get = [read](const asset::MaterialData& material) { return math::Vec4{read(material, float{}), 0.0f, 0.0f, 0.0f}; };
+        field.set = [address](asset::MaterialData& material, math::Vec4 value) { *static_cast<float*>(address(material.details)) = value.x; };
+        break;
+    case Kind::Angle:
+        field.range = {math::degrees(property.minimum), math::degrees(property.maximum), 0.0f};
+        field.drag = 0.5f;
+        field.angle = true;
+        field.get = [read](const asset::MaterialData& material) { return math::Vec4{math::degrees(read(material, float{})), 0.0f, 0.0f, 0.0f}; };
+        field.set = [address](asset::MaterialData& material, math::Vec4 value) { *static_cast<float*>(address(material.details)) = math::radians(value.x); };
+        break;
+    case Kind::Vector2:
+        field.type = asset::ShaderParameterType::Float2;
+        field.get = [read](const asset::MaterialData& material) { return math::Vec4{read(material, math::Vec2{}), 0.0f, 0.0f}; };
+        field.set = [address](asset::MaterialData& material, math::Vec4 value) { *static_cast<math::Vec2*>(address(material.details)) = math::Vec2(value); };
+        break;
+    case Kind::Color:
+        field.type = asset::ShaderParameterType::Float3;
+        field.hint = asset::ShaderHint::Color;
+        field.get = [read](const asset::MaterialData& material) { return math::Vec4{read(material, math::Vec3{}), 1.0f}; };
+        field.set = [address](asset::MaterialData& material, math::Vec4 value) { *static_cast<math::Vec3*>(address(material.details)) = math::Vec3(value); };
+        break;
+    case Kind::Data:
+    case Kind::Image:
+    case Kind::Normals:
+        field.type = asset::ShaderParameterType::Texture;
+        field.hint = property.kind == Kind::Normals ? asset::ShaderHint::Normal : asset::ShaderHint::White;
+        field.texture = [read](const asset::MaterialData& material) { return read(material, asset::AssetId{}); };
+        field.setTexture = [address](asset::MaterialData& material, asset::AssetId id) { *static_cast<asset::AssetId*>(address(material.details)) = id; };
+        break;
+    }
+    return field;
+}
+
+// The values of the standard surface, as the parameters of glTF name them, then its details.
 [[nodiscard]] std::vector<Field> standardFields()
 {
     std::vector<Field> fields;
@@ -435,6 +522,18 @@ struct FieldRow
         .set = [](asset::MaterialData& material, math::Vec4 value)
         { material.doubleSided = value.x != 0.0f; },
     });
+    std::string_view group;
+    for (const asset::SurfaceProperty& property : asset::surfaceProperties())
+    {
+        Field& field = fields.emplace_back(detailField(property));
+        if (property.group != group)
+        {
+            group = property.group;
+            field.group = std::string(group);
+            // The coordinates are the first thing a texture asks for: they stay open.
+            field.folded = group != "Coordinates";
+        }
+    }
     return fields;
 }
 
@@ -444,8 +543,8 @@ struct FieldRow
     std::vector<Field> fields;
     for (const asset::ShaderParameter& parameter : shader.parameters)
     {
-        // Instance uniforms are given by each object, in its renderer.
-        if (parameter.instance)
+        // Instance uniforms are given by each object, in its renderer, and what is on the screen by the frame.
+        if (parameter.instance || parameter.hint == asset::ShaderHint::Screen || parameter.hint == asset::ShaderHint::Depth)
         {
             continue;
         }
@@ -569,7 +668,14 @@ public:
         for (const Field& field : m_fields)
         {
             if (!field.group.empty())
-                ui.addGroup(card, field.group);
+            {
+                const std::string key = foldKey(card, ui.addGroup(card, field.group));
+                // Once a session: what the user unfolds stays so from a material to the next.
+                if (field.folded && m_foldedOnce.insert(key).second)
+                {
+                    ui.folded.insert(key);
+                }
+            }
             FieldRow& made = m_rows.emplace_back();
             made.row = ui.formRow(card, field.label);
             // The uniforms of a shader of the project keep their names.
@@ -606,7 +712,12 @@ public:
                     settings.minValue = field.range.x;
                     settings.maxValue = field.range.y;
                     settings.step = field.range.z;
-                    settings.dragSpeed = (field.range.y - field.range.x) / 200.0f;
+                    settings.dragSpeed = field.drag > 0.0f ? field.drag : (field.range.y - field.range.x) / 200.0f;
+                }
+                if (field.angle)
+                {
+                    settings.decimals = 1;
+                    settings.format = "{}°";
                 }
                 if (field.type == asset::ShaderParameterType::Int)
                 {
@@ -876,6 +987,8 @@ private:
     std::uint64_t m_shaderRevision = 0;
     std::optional<asset::ShaderData> m_shader;
     std::vector<Field> m_fields;
+    // The groups folded for the first time this session, by their keys.
+    std::unordered_set<std::string> m_foldedOnce;
     std::vector<FieldRow> m_rows;
     Entity m_shaderChoice;
     std::vector<asset::AssetId> m_shaderOptions;

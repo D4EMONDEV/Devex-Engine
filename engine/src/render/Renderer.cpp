@@ -45,6 +45,28 @@ namespace {
 
 } // namespace
 
+void setSurface(MaterialDesc& material, const asset::PackedSurface& surface, const std::function<TextureHandle(asset::AssetId)>& textureOf)
+{
+    material.features = surface.features;
+    material.parameters.clear();
+    material.textures.clear();
+    if (surface.features == 0)
+    {
+        return;
+    }
+    // Where the uniforms of a shader would go: its numbers, then a slot a texture.
+    material.parameters.assign(surface.numbers.begin(), surface.numbers.end());
+    material.parameters.resize(asset::surfaceSlots, math::Vec4{0.0f});
+    for (std::size_t index = 0; index < surface.textures.size(); ++index)
+    {
+        material.textures.push_back({
+            .slot = static_cast<std::uint32_t>(asset::surfaceNumberSlots + index),
+            .texture = surface.textures[index].isValid() ? textureOf(surface.textures[index]) : TextureHandle{},
+            .fallback = index == asset::surfaceDetailNormal ? TextureFallback::Normal : TextureFallback::White,
+        });
+    }
+}
+
 #if defined(__EMSCRIPTEN__) && !DEVEX_RENDERER_WEBGPU
 // A player without WebGPU draws with WebGL2 at once.
 void requestBrowserDevice(std::function<void(core::Result<void>)> ready)

@@ -56,6 +56,23 @@ public struct sampler2D
     }
 };
 
+#if defined(DEVEX_READS_SCENE)
+// Marks the number of a texture that shows what was drawn before the blended surfaces (hint_screen_texture and
+// hint_depth_texture), which a material binds as one of its own: read at its largest level unless another is asked,
+// and stored from its bottom row, as OpenGL draws.
+public static const uint sceneTexture = 0x100u;
+
+uint numberOf(sampler2D sampler)
+{
+    return sampler.index & 0xFFu;
+}
+#else
+uint numberOf(sampler2D sampler)
+{
+    return sampler.index;
+}
+#endif
+
 // At a mip level given, which every stage may read.
 float4 sampleAtLevel(uint index, float2 uv, float lod)
 {
@@ -129,20 +146,32 @@ float4 sampleWithSlopes(uint index, float2 uv)
 // have none, sample the largest.
 public float4 texture(sampler2D sampler, float2 uv)
 {
+#if defined(DEVEX_READS_SCENE)
+    if ((sampler.index & sceneTexture) != 0)
+    {
+        return textureLod(sampler, uv, 0.0);
+    }
+#endif
     float4 result = float4(0.0);
     __stage_switch
     {
     case fragment:
-        result = sampleWithSlopes(sampler.index, uv);
+        result = sampleWithSlopes(numberOf(sampler), uv);
     case vertex:
-        result = sampleAtLevel(sampler.index, uv, 0.0);
+        result = sampleAtLevel(numberOf(sampler), uv, 0.0);
     }
     return result;
 }
 
 public float4 textureLod(sampler2D sampler, float2 uv, float lod)
 {
-    return sampleAtLevel(sampler.index, uv, lod);
+#if defined(DEVEX_READS_SCENE)
+    if ((sampler.index & sceneTexture) != 0)
+    {
+        return sampleAtLevel(numberOf(sampler), float2(uv.x, 1.0 - uv.y), lod);
+    }
+#endif
+    return sampleAtLevel(numberOf(sampler), uv, lod);
 }
 
 // The size of a mip level, in pixels: GLSL ES 3.00 cannot ask a texture how many levels it has, but halves the largest.
@@ -150,7 +179,7 @@ public int2 textureSize(sampler2D sampler, int lod)
 {
     uint width = 1;
     uint height = 1;
-    switch (sampler.index)
+    switch (numberOf(sampler))
     {
     case 0:
         customTexture0.GetDimensions(width, height);
@@ -196,8 +225,13 @@ public int2 textureSize(sampler2D sampler, int lod)
 // A pixel of a mip level, without filtering.
 public float4 texelFetch(sampler2D sampler, int2 texel, int lod)
 {
+#if defined(DEVEX_READS_SCENE)
+    const int row = (sampler.index & sceneTexture) != 0 ? textureSize(sampler, lod).y - 1 - texel.y : texel.y;
+    const int3 at = int3(texel.x, row, lod);
+#else
     const int3 at = int3(texel, lod);
-    switch (sampler.index)
+#endif
+    switch (numberOf(sampler))
     {
     case 0:
         return customTexture0.Load(at);

@@ -243,6 +243,58 @@ TEST_CASE("OBJ files import with their .mtl and the images beside them", "[asset
     CHECK(none->empty());
 }
 
+TEST_CASE("The colours of the vertices of an OBJ file import, and the varnish of its materials", "[asset][fbx][surface]")
+{
+    ImportContext context = contextFor(fbxDirectory / "painted.obj");
+    const auto result = devex::asset::importFbxFile(context);
+    REQUIRE(result.has_value());
+    const std::optional<ImportedArtifact> lacquer = findArtifact(result->artifacts, AssetType::Material, "Lacquer");
+    REQUIRE(lacquer.has_value());
+    const auto varnished = devex::asset::decodeMaterial(lacquer->bytes);
+    REQUIRE(varnished.has_value());
+    CHECK(varnished->details.clearcoat == Approx(0.8f));
+    CHECK(varnished->details.clearcoatRoughness == Approx(0.25f));
+    CHECK_FALSE(varnished->details.vertexColor);
+
+    // The square has colours and no material: it takes one that shows them.
+    const std::optional<ImportedArtifact> painted = findArtifact(result->artifacts, AssetType::Material, "Vertex colours");
+    REQUIRE(painted.has_value());
+    CHECK(devex::asset::decodeMaterial(painted->bytes)->details.vertexColor);
+    bool found = false;
+    for (const ImportedArtifact& artifact : result->artifacts)
+    {
+        if (artifact.type != AssetType::Mesh)
+        {
+            continue;
+        }
+        const auto mesh = devex::asset::decodeMesh(artifact.bytes);
+        REQUIRE(mesh.has_value());
+        for (const devex::asset::Submesh& submesh : mesh->submeshes)
+        {
+            if (submesh.material != painted->id)
+            {
+                continue;
+            }
+            found = true;
+            REQUIRE(mesh->extras.size() == mesh->vertices.size());
+            for (std::size_t vertex = 0; vertex < mesh->vertices.size(); ++vertex)
+            {
+                const Vec3 position = mesh->vertices[vertex].position;
+                if (position == Vec3{0.0f, 0.0f, 0.0f})
+                {
+                    CHECK(mesh->extras[vertex].color == 0xFF0000FFu);
+                }
+                // Half grey on the screen is a fifth of the light.
+                if (position == Vec3{1.0f, 0.0f, 0.0f})
+                {
+                    CHECK(mesh->extras[vertex].color == 0xFF373737u);
+                }
+            }
+        }
+    }
+    CHECK(found);
+}
+
 TEST_CASE("A skinned FBX file imports its skeleton, its skin and its animations", "[asset][fbx]")
 {
     ImportContext context = contextFor(fbxDirectory / "walker.fbx");

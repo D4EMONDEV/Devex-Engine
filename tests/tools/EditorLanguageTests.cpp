@@ -4,6 +4,7 @@
 #include "tools/ToolsState.hpp"
 
 #include <devex/asset/ProjectSettings.hpp>
+#include <devex/asset/SurfaceDetails.hpp>
 #include <devex/scene/ComponentRegistry.hpp>
 
 #include <catch2/catch_test_macros.hpp>
@@ -157,6 +158,23 @@ TEST_CASE("Every field of the components of the engine has its French", "[tools]
             {
                 missing.check(detail::displayName(name));
             }
+        }
+    }
+    CAPTURE(missing.list());
+    CHECK(missing.list().empty());
+}
+
+TEST_CASE("Every detail of a surface has its French", "[tools][language]")
+{
+    MissingTexts missing;
+    for (const devex::asset::SurfaceProperty& property : devex::asset::surfaceProperties())
+    {
+        missing.check(property.group);
+        missing.check(property.label);
+        missing.check(property.tooltip);
+        for (const std::string_view label : property.choiceLabels)
+        {
+            missing.check(label);
         }
     }
     CAPTURE(missing.list());

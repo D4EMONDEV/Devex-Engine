@@ -73,6 +73,44 @@ void writeQuat(BinaryWriter& writer, const math::Quat& rotation)
     return {w, x, y, z};
 }
 
+// Calls `visit` with a detail of a surface, as the type it has. A boolean goes as a byte.
+template <typename Visit>
+void forDetail(const SurfaceProperty& property, SurfaceDetails& details, Visit visit)
+{
+    void* const address = property.address(details);
+    switch (property.kind)
+    {
+    case SurfaceKind::Bool: {
+        auto& flag = *static_cast<bool*>(address);
+        std::uint8_t byte = flag ? 1 : 0;
+        visit(byte);
+        flag = byte != 0;
+        break;
+    }
+    case SurfaceKind::Choice:
+        visit(*static_cast<std::uint8_t*>(address));
+        break;
+    case SurfaceKind::Integer:
+        visit(*static_cast<std::int32_t*>(address));
+        break;
+    case SurfaceKind::Number:
+    case SurfaceKind::Angle:
+        visit(*static_cast<float*>(address));
+        break;
+    case SurfaceKind::Vector2:
+        visit(*static_cast<math::Vec2*>(address));
+        break;
+    case SurfaceKind::Color:
+        visit(*static_cast<math::Vec3*>(address));
+        break;
+    case SurfaceKind::Data:
+    case SurfaceKind::Image:
+    case SurfaceKind::Normals:
+        visit(*static_cast<AssetId*>(address));
+        break;
+    }
+}
+
 } // namespace
 
 std::uint32_t artifactVersion(AssetType type) noexcept
@@ -80,18 +118,18 @@ std::uint32_t artifactVersion(AssetType type) noexcept
     switch (type)
     {
     // 2: vertex tangents. 3: skinning weights and bind pose.
-    // 4: the box that holds the mesh. 5: compact levels of detail.
+    // 4: the box that holds the mesh. 5: compact levels of detail. 6: second coordinates and colours.
     case AssetType::Mesh:
-        return 5;
+        return 6;
     // 2: skins and animations.
     case AssetType::Model:
         return 2;
     // 3: the filter.
     case AssetType::Texture:
         return 3;
-    // 3: the shader and the values of its uniforms.
+    // 3: the shader and the values of its uniforms. 4: the details of the surface.
     case AssetType::Material:
-        return 3;
+        return 4;
     // 2: the kerning pairs. 3: the file of the font.
     case AssetType::Font:
         return 3;
@@ -163,6 +201,7 @@ std::vector<std::byte> encodeMesh(const MeshData& mesh)
         writer.write(submesh.material);
     }
     writer.writeArray(std::span<const VertexSkin>(mesh.skin));
+    writer.writeArray(std::span<const VertexExtra>(mesh.extras));
     writer.writeArray(std::span<const math::Mat4>(mesh.inverseBind));
     // An empty box is written as it is: the renderer measures the mesh when it loads it.
     writer.write(mesh.bounds.min);
@@ -174,6 +213,7 @@ std::vector<std::byte> encodeMesh(const MeshData& mesh)
         writer.writeArray(std::span<const Vertex>(lod.vertices));
         writer.writeArray(std::span<const std::uint32_t>(lod.indices));
         writer.writeArray(std::span<const VertexSkin>(lod.skin));
+        writer.writeArray(std::span<const VertexExtra>(lod.extras));
         writer.writeArray(std::span<const Submesh>(lod.submeshes));
     }
     return writer.take();
@@ -203,6 +243,7 @@ core::Result<MeshData> decodeMesh(std::span<const std::byte> bytes)
         submesh.material = reader.read<AssetId>();
     }
     mesh.skin = reader.readArray<VertexSkin>();
+    mesh.extras = reader.readArray<VertexExtra>();
     mesh.inverseBind = reader.readArray<math::Mat4>();
     mesh.bounds.min = reader.read<math::Vec3>();
     mesh.bounds.max = reader.read<math::Vec3>();
@@ -216,6 +257,7 @@ core::Result<MeshData> decodeMesh(std::span<const std::byte> bytes)
         lod.vertices = reader.readArray<Vertex>();
         lod.indices = reader.readArray<std::uint32_t>();
         lod.skin = reader.readArray<VertexSkin>();
+        lod.extras = reader.readArray<VertexExtra>();
         lod.submeshes = reader.readArray<Submesh>();
     }
     if (reader.failed())
@@ -297,6 +339,11 @@ std::vector<std::byte> encodeMaterial(const MaterialData& material)
     writer.write(material.alphaCutoff);
     writer.write(static_cast<std::uint8_t>(material.doubleSided ? 1 : 0));
     writer.write(material.shader);
+    SurfaceDetails details = material.details;
+    for (const SurfaceProperty& property : surfaceProperties())
+    {
+        forDetail(property, details, [&writer](const auto& value) { writer.write(value); });
+    }
     writer.write(static_cast<std::uint32_t>(material.parameters.size()));
     for (const MaterialParameter& parameter : material.parameters)
     {
@@ -333,6 +380,15 @@ core::Result<MaterialData> decodeMaterial(std::span<const std::byte> bytes)
     const auto doubleSided = reader.read<std::uint8_t>();
     material.doubleSided = doubleSided != 0;
     material.shader = reader.read<AssetId>();
+    bool known = true;
+    for (const SurfaceProperty& property : surfaceProperties())
+    {
+        forDetail(property, material.details, [&](auto& value) { value = reader.read<std::remove_cvref_t<decltype(value)>>(); });
+        if (property.kind == SurfaceKind::Choice)
+        {
+            known = known && *static_cast<const std::uint8_t*>(property.address(material.details)) < property.choices.size();
+        }
+    }
     const auto parameterCount = reader.read<std::uint32_t>();
     for (std::uint32_t index = 0; index < parameterCount && !reader.failed(); ++index)
     {
@@ -343,7 +399,7 @@ core::Result<MaterialData> decodeMaterial(std::span<const std::byte> bytes)
         parameter.texture = reader.read<AssetId>();
     }
 
-    if (reader.failed() || doubleSided > 1 || toString(material.alphaMode) == "unknown")
+    if (reader.failed() || doubleSided > 1 || !known || toString(material.alphaMode) == "unknown")
     {
         return std::unexpected(truncated(AssetType::Material));
     }
@@ -1359,7 +1415,7 @@ core::Result<ShaderData> decodeShader(std::span<const std::byte> bytes)
         parameter.defaultValue = reader.read<math::Vec4>();
         parameter.range = reader.read<math::Vec3>();
         parameter.instance = reader.read<std::uint8_t>() != 0;
-        valid = valid && toString(parameter.type) != "unknown" && static_cast<std::uint8_t>(parameter.hint) <= 5;
+        valid = valid && toString(parameter.type) != "unknown" && parameter.hint <= ShaderHint::Depth;
     }
     shader.code = reader.readArray<std::uint32_t>();
     const auto diagnosticCount = reader.read<std::uint32_t>();

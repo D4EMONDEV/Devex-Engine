@@ -25,5 +25,5 @@ ShadowVertex localVertex(uint vertexIndex : SV_VertexID)
 void fragmentMain(ShadowVertex input)
 {
     // Cut-out materials cast shadows only where they are opaque.
-    discardCutout(draw.scene, draw.material, input.uv);
+    discardCutout(draw.scene, draw.material, input.cutout);
 }

@@ -41,7 +41,7 @@ struct SceneData
     math::Vec3 sky{1.0f};
     float environmentRotation = 0.0f;
     float specularMipCount = 1.0f;
-    std::uint32_t padding0 = 0;
+    std::uint32_t screenLevels = 0;
     float viewportWidth = 0.0f;
     float viewportHeight = 0.0f;
     std::array<math::Mat4, 4> cascadeViewProjections{};
@@ -112,9 +112,15 @@ struct MaterialData
     float occlusionStrength = 1.0f;
     std::uint32_t alphaMode = 0;
     std::uint32_t doubleSided = 0;
-    std::uint32_t padding0 = 0;
+    std::uint32_t features = 0;
     std::uint32_t padding1 = 0;
+    std::array<math::Vec4, asset::surfaceNumberSlots> details{};
 };
+// What a material does past the simple surface; one with a shader of the project does what its shader says.
+[[nodiscard]] std::uint32_t featuresOf(const MaterialDesc& material) noexcept
+{
+    return material.shader.isValid() ? 0 : material.features;
+}
 // An instance as gl_mesh.slang reads its attributes: the columns of its matrix, the bytes of its lights, its bones, the
 // bytes of its decals.
 struct InstanceData
@@ -210,7 +216,7 @@ struct BakeData
     std::uint32_t padding1 = 0;
 };
 static_assert(sizeof(SceneData) == 688 && sizeof(GpuLight) == 64 && sizeof(LightData) == 2048 && sizeof(ShadowView) == 80 &&
-              sizeof(MaterialData) == 64 && sizeof(InstanceData) == 96 && sizeof(BakeData) == 32 && sizeof(ParticleDrawData) == 48 &&
+              sizeof(MaterialData) == 192 && sizeof(InstanceData) == 96 && sizeof(BakeData) == 32 && sizeof(ParticleDrawData) == 48 &&
               sizeof(GpuParticle) == 64 && sizeof(RibbonSegment) == 96 && sizeof(TerrainData) == 384 && sizeof(TerrainDrawData) == 32 &&
               sizeof(GpuTerrainNode) == 16 && sizeof(BlitData) == 32 && sizeof(AtlasDecalData) == 224 && sizeof(DecalData) == 14336);
 
@@ -579,6 +585,11 @@ void GlRenderer::destroySceneResources() noexcept
     {
         gl::DeleteProgram(program->program);
     }
+    for (const Program& program : m_layeredPrograms)
+    {
+        gl::DeleteProgram(program.program);
+    }
+    destroyTarget(m_screenCopy);
     gl::DeleteFramebuffers(1, &m_depthCopyFramebuffer);
     gl::DeleteTextures(1, &m_depthCopy);
     const GLuint samplers[] = {m_pointSampler, m_skySampler, m_cubeSampler, m_shadowSampler, m_clampMipSampler};
@@ -862,11 +873,22 @@ void GlRenderer::prepareMeshes(const ViewMatrices& matrices, const Frustum& frus
                std::tuple(right.flags, right.material.index, right.mesh, right.instance->submesh);
     });
     m_meshBatches.clear();
+    m_screenRead = false;
+    m_depthRead = false;
     std::vector<InstanceData> instances;
     instances.reserve(visible.size());
     for (const Visible& entry : visible)
     {
         const bool blended = (entry.flags & blendedFlag) != 0;
+        if (blended)
+        {
+            const MaterialDesc& description = m_materials.find(entry.material)->description;
+            const std::uint32_t features = featuresOf(description);
+            const GpuShader* const shader = shaderOf(description, asset::ShaderKind::Spatial);
+            m_screenRead = m_screenRead || (features & asset::surface::refraction) != 0 || (shader != nullptr && shader->readsScreen);
+            m_depthRead = m_depthRead || (shader != nullptr && shader->readsDepth) ||
+                          (m_manyTextures && (features & (asset::surface::refraction | asset::surface::proximityFade)) != 0);
+        }
         if (blended || m_meshBatches.empty() || m_meshBatches.back().mesh != entry.mesh ||
             m_meshBatches.back().submesh != entry.instance->submesh || m_meshBatches.back().material != entry.material ||
             m_meshBatches.back().flags != entry.flags)
@@ -1028,6 +1050,11 @@ void GlRenderer::prepareMeshes(const ViewMatrices& matrices, const Frustum& frus
     }
 
     // The scene the shaders read.
+    // As many levels as Vulkan keeps of what is behind the surfaces that read it.
+    const std::uint32_t smallest = std::max(std::min(sceneSize.width, sceneSize.height), 1U);
+    m_screenLevels = m_screenRead
+                         ? static_cast<std::uint32_t>(std::clamp(static_cast<int>(std::bit_width(smallest)) - 2, 1, 8))
+                         : 0;
     SceneData scene{
         .viewProjection = matrices.viewProjection,
         .view = m_world.camera.view,
@@ -1040,6 +1067,7 @@ void GlRenderer::prepareMeshes(const ViewMatrices& matrices, const Frustum& frus
         .sky = m_world.environment.color * m_world.environment.intensity,
         .environmentRotation = m_world.environment.rotation,
         .specularMipCount = static_cast<float>(m_environment.specularMips),
+        .screenLevels = m_screenLevels,
         .viewportWidth = static_cast<float>(sceneSize.width),
         .viewportHeight = static_cast<float>(sceneSize.height),
         .time = m_shaderTime,
@@ -1406,7 +1434,9 @@ void GlRenderer::prepareParticles(const ViewMatrices& matrices)
 
 void GlRenderer::copySceneDepth(math::Extent2D size)
 {
-    if (std::ranges::none_of(m_world.particleDraws, [](const ParticleDraw& draw) { return draw.count > 0 && draw.softness > 0.0f; }))
+    // Soft particles read it, and the blended surfaces that fade where they meet another or bend what is behind them.
+    if (!m_depthRead &&
+        std::ranges::none_of(m_world.particleDraws, [](const ParticleDraw& draw) { return draw.count > 0 && draw.softness > 0.0f; }))
     {
         return;
     }
@@ -1434,6 +1464,87 @@ void GlRenderer::copySceneDepth(math::Extent2D size)
     const auto height = static_cast<GLint>(size.height);
     gl::BlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
     gl::BindFramebuffer(GL_FRAMEBUFFER, m_scene.framebuffer);
+}
+
+void GlRenderer::copySceneColor(math::Extent2D size)
+{
+    if (m_screenLevels == 0)
+    {
+        return;
+    }
+    if (m_screenCopy.texture == 0 || m_screenCopy.size != size)
+    {
+        if (core::Result<void> target = ensureTarget(m_screenCopy, size, m_sceneFormat, GL_RGBA,
+                                                     m_sceneFormat == GL_RGBA16F ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE);
+            !target)
+        {
+            // Those surfaces then show white behind them.
+            DEVEX_LOG_WARNING("what is behind refracting surfaces cannot be kept: {}", target.error());
+            gl::BindFramebuffer(GL_FRAMEBUFFER, m_scene.framebuffer);
+            return;
+        }
+        gl::BindTexture(GL_TEXTURE_2D, m_screenCopy.texture);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, static_cast<GLint>(m_screenLevels) - 1);
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+    }
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, m_scene.framebuffer);
+    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, m_screenCopy.framebuffer);
+    const auto width = static_cast<GLint>(size.width);
+    const auto height = static_cast<GLint>(size.height);
+    gl::BlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, m_scene.framebuffer);
+    gl::ActiveTexture(GL_TEXTURE0);
+    gl::BindTexture(GL_TEXTURE_2D, m_screenCopy.texture);
+    gl::GenerateMipmap(GL_TEXTURE_2D);
+    gl::BindTexture(GL_TEXTURE_2D, 0);
+}
+
+GLuint GlRenderer::layeredProgram(bool skinned)
+{
+    const std::size_t index = skinned ? 1 : 0;
+    if (!m_layeredTried[index])
+    {
+        m_layeredTried[index] = true;
+        core::Result<Program> linked =
+            linkProgram(skinned ? "layeredSkinnedVertex" : "layeredMeshVertex", m_manyTextures ? "layeredFragment" : "fewLayeredFragment");
+        if (!linked)
+        {
+            DEVEX_LOG_ERROR("surfaces with details draw as simple ones: {}", linked.error());
+            return 0;
+        }
+        m_layeredPrograms[index] = *linked;
+        bindProgram(*linked,
+                    {{"SceneData", binding::scene},
+                     {"LightData", binding::lights},
+                     {"ShadowViewData", binding::shadowViews},
+                     {"MaterialData", binding::material},
+                     {"DecalData", binding::decals}},
+                    {{"irradianceEnvironment", unit::irradiance},
+                     {"specularEnvironment", unit::specular},
+                     {"brdfLut", unit::brdf},
+                     {"cascadeMap", unit::cascades},
+                     {"atlasMap", unit::atlas},
+                     {"baseColorTexture", unit::first},
+                     {"metallicRoughnessTexture", unit::second},
+                     {"normalTexture", unit::third},
+                     {"occlusionTexture", unit::fourth},
+                     {"emissiveTexture", unit::fifth},
+                     {"boneTexture", unit::bones},
+                     {"decalColors", unit::decalColors},
+                     {"decalSurfaces", unit::decalSurfaces},
+                     // In the order of asset::PackedSurface.
+                     {"heightTexture", unit::customTextures},
+                     {"clearcoatTexture", unit::customTextures + 1},
+                     {"anisotropyTexture", unit::customTextures + 2},
+                     {"subsurfaceTexture", unit::customTextures + 3},
+                     {"backlightTexture", unit::customTextures + 4},
+                     {"detailMaskTexture", unit::customTextures + 5},
+                     {"detailAlbedoTexture", unit::customTextures + 6},
+                     {"detailNormalTexture", unit::customTextures + 7},
+                     {"screenImage", unit::screen},
+                     {"sceneDepth", unit::screenDepth}});
+    }
+    return m_layeredPrograms[index].program;
 }
 
 void GlRenderer::drawParticles(std::uint32_t index)
@@ -1937,7 +2048,7 @@ GLuint GlRenderer::materialUniform(GpuMaterial& material) const
     if (!material.written)
     {
         const MaterialDesc& description = material.description;
-        const MaterialData data{
+        MaterialData data{
             .baseColorFactor = description.baseColorFactor,
             .emissiveFactor = description.emissiveFactor,
             .alphaCutoff = description.alphaCutoff,
@@ -1947,7 +2058,12 @@ GLuint GlRenderer::materialUniform(GpuMaterial& material) const
             .occlusionStrength = description.occlusionStrength,
             .alphaMode = static_cast<std::uint32_t>(description.alphaMode),
             .doubleSided = description.doubleSided ? 1U : 0U,
+            .features = featuresOf(description),
         };
+        if (data.features != 0)
+        {
+            std::copy_n(description.parameters.begin(), std::min(description.parameters.size(), data.details.size()), data.details.begin());
+        }
         gl::BindBuffer(GL_UNIFORM_BUFFER, material.uniform);
         gl::BufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(data), &data);
         material.written = true;
@@ -1975,6 +2091,10 @@ void GlRenderer::bindMaterial(GpuMaterial& material, bool shadow) const
     bind(unit::third, description.normalTexture, m_flatNormal);
     bind(unit::fourth, description.occlusionTexture, m_white);
     bind(unit::fifth, description.emissiveTexture, m_white);
+    if (featuresOf(description) != 0)
+    {
+        bindParameterTextures(description);
+    }
 }
 
 void GlRenderer::bindInstances(const GpuMesh& mesh, std::uint32_t firstInstance) const
@@ -1993,6 +2113,12 @@ void GlRenderer::bindInstances(const GpuMesh& mesh, std::uint32_t firstInstance)
     gl::VertexAttribIPointer(11, 2, GL_UNSIGNED_INT, stride, at(offsetof(InstanceData, firstBone)));
     gl::VertexAttribIPointer(12, 2, GL_UNSIGNED_INT, stride, at(offsetof(InstanceData, decals)));
     gl::VertexAttribIPointer(13, 1, GL_UNSIGNED_INT, stride, at(offsetof(InstanceData, instanceParameters)));
+    if (mesh.extras == 0)
+    {
+        // White, where the mesh gives its vertices no colour.
+        gl::VertexAttrib4f(14, 0.0f, 0.0f, 0.0f, 1.0f);
+        gl::VertexAttrib4f(15, 1.0f, 1.0f, 1.0f, 1.0f);
+    }
 }
 
 void GlRenderer::bindSceneTextures() const
@@ -2010,6 +2136,9 @@ void GlRenderer::bindSceneTextures() const
     bindTextureTarget(unit::decalColors, GL_TEXTURE_2D, m_decalColors.texture != 0 ? m_decalColors.texture : m_white, m_clampSampler);
     bindTextureTarget(unit::decalSurfaces, GL_TEXTURE_2D, m_decalSurfaces.texture != 0 ? m_decalSurfaces.texture : m_white,
                       m_clampSampler);
+    const bool copied = m_screenLevels != 0 && m_screenCopy.texture != 0;
+    bindTextureTarget(unit::screen, GL_TEXTURE_2D, copied ? m_screenCopy.texture : m_white, m_clampMipSampler);
+    bindTextureTarget(unit::screenDepth, GL_TEXTURE_2D, m_depthCopy != 0 ? m_depthCopy : m_white, m_pointSampler);
 }
 
 void GlRenderer::drawShadows()
@@ -2135,7 +2264,8 @@ void GlRenderer::drawMeshBatch(const MeshBatch& batch)
     // material.
     GpuShader* const shader = (batch.flags & customFlag) != 0 ? shaderOf(material->description, asset::ShaderKind::Spatial) : nullptr;
     const GLuint custom = shader != nullptr ? customProgram(*shader, skinned ? customSkinned : customMesh) : 0;
-    gl::UseProgram(custom != 0 ? custom : skinned ? m_skinnedProgram.program : m_meshProgram.program);
+    const GLuint layered = custom == 0 && featuresOf(material->description) != 0 ? layeredProgram(skinned) : 0;
+    gl::UseProgram(custom != 0 ? custom : layered != 0 ? layered : skinned ? m_skinnedProgram.program : m_meshProgram.program);
     const bool bothSides = custom != 0 ? shader->cull == asset::ShaderCull::Disabled : (batch.flags & bothSidesFlag) != 0;
     if (bothSides)
     {

@@ -1,0 +1,8 @@
+# A checkered wall, its squares laid on the world too.
+[material format=3]
+base_color = vec4(1, 1, 1, 1)
+base_color_texture = asset("0d958a7c-6376-440a-bd9b-4276675c6896")
+metallic = 0
+roughness = 0.5
+triplanar = "world"
+uv_scale = vec2(0.5, 0.5)

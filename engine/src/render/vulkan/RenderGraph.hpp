@@ -61,8 +61,10 @@ enum class ImageAccess : std::uint8_t
     GeneralAttachment,
     // A depth attachment that is tested but not written, and sampled by the same pass.
     DepthReadOnly,
-    // Copied to a buffer.
+    // Copied to a buffer or to another image.
     TransferRead,
+    // Receiving a copy of another image.
+    TransferWrite,
     Present,
 };
 

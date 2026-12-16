@@ -1,0 +1,7 @@
+# Bends what is behind it.
+[material format=3]
+base_color = vec4(0.95, 0.99, 1, 0.05)
+metallic = 0
+roughness = 0.02
+alpha_mode = "blend"
+refraction = 0.35

@@ -668,8 +668,8 @@ texture_quality = "normal"
 [subasset type="mesh" key="Crate" uuid="0a4571b3-aa2e-4421-a385-09466c6dee9c"]
 ```
 
-Matériau (`.dvxmat`, format 2 ; le format 1 se lit toujours), toutes les propriétés sont
-facultatives :
+Matériau (`.dvxmat`, format 2, ou 3 quand il a des détails de surface ; le format 1 se lit toujours), toutes les
+propriétés sont facultatives :
 
 ```text
 [material format=2]
@@ -685,6 +685,17 @@ double_sided = false
 Les autres propriétés sont `metallic_roughness_texture`, `normal_texture`, `normal_scale`,
 `occlusion_texture`, `occlusion_strength`, `emissive_texture` et `alpha_cutoff`. Sans texture,
 métal 0 et rugosité 1 par défaut (un import glTF écrit ses propres valeurs).
+
+Les détails d'une surface (vernis, anisotropie, triplanaire, réfraction...) s'écrivent à la suite, dans un fichier au
+format 3, et seulement ceux qui changent quelque chose :
+
+```text
+[material format=3]
+base_color = vec4(0.95, 0.99, 1, 0.05)
+roughness = 0.02
+alpha_mode = "blend"
+refraction = 0.35
+```
 
 Un matériau dessiné par un shader du projet le nomme, et donne ses uniforms dans une section à
 part : nombres, `vec2(...)` à `vec4(...)`, `true` ou `false`, `asset("...")` pour les textures.
@@ -1757,7 +1768,7 @@ les assets s'écrivent au fil de leur lecture.
     pour les courbes non linéaires, clés réduites quand elles s'alignent) à partir de zéro ; les
     pistes constantes égales à la pose de repos sont omises.
   - Non importés : caméras, lumières, morph targets, matériaux propres à une instance d'un
-    maillage partagé, couleurs de sommets, seconds jeux d'UV.
+    maillage partagé.
 - **Ajout de fichiers** : `AssetDatabase::addFile` copie un fichier extérieur dans un dossier du
   projet, avec les fichiers qu'il lit (`Importer::findDependencies` : buffers et images d'un
   `.gltf`, images d'un FBX, `.mtl` et images d'un OBJ), écrit son `.dvxmeta` et renvoie l'UUID du
@@ -3385,6 +3396,8 @@ Jalon 66, comme le langage de shaders de Godot, mais écrit en Slang :
 - **Uniforms** : `float`, `float2` à `float4`, `int`, `bool` et `sampler2D`, avec les indications
   de Godot : `hint_range(min, max, pas)`, `source_color` (sélecteur de couleur, linéaire comme
   toutes les couleurs du moteur), `hint_default_white`, `hint_default_black`, `hint_normal`. Les
+  Un shader `spatial` lit aussi ce qui a été dessiné avant lui, avec `hint_screen_texture` et
+  `hint_depth_texture` (voir « Les matériaux complets »). Les
   indications d'échantillonnage (`filter_nearest`...) sont ignorées avec un avertissement : une
   texture garde le filtre choisi à son import. Chaque uniform prend quatre nombres dans un tampon
   de paramètres que le matériau désigne.
@@ -6462,6 +6475,62 @@ Décidé avec l'utilisateur, comme Godot :
 - **Les notes** prennent la hauteur de ce qu'elles disent, au lieu d'un nombre de lignes fixé pour l'anglais. La colonne
   des noms de l'inspecteur est plus large hors de l'anglais, et la bulle d'un champ donne son nom entier.
 
+## Améliorer le moteur, en 3D et en 2D — plan décidé le 2026-12-16
+
+Demandé par l'utilisateur : « améliorer considérablement le moteur, surtout pour la 3D et 2D aussi ». Huit projets, choisis
+avec lui, faits l'un après l'autre en alternant la 3D et la 2D, chacun testé et enregistré à part :
+
+1. **Les matériaux complets** (fait, ci-dessous).
+2. **Les bases 2D** : caméra qui suit, ses limites et ses secousses, parallaxe, tri en Y, lignes et polygones texturés, modes
+   de mélange des sprites.
+3. **L'animation complète** : un AnimationPlayer dont les clés touchent n'importe quel champ, les morph targets de glTF et FBX,
+   la cinématique inverse.
+4. **Aseprite et les sprites** : import des `.aseprite`, éditeur de découpage libre.
+5. **La lumière en temps réel** : lumière indirecte dans l'esprit du SDFGI, ombres plus douces au loin de ce qui les porte,
+   ombres des surfaces transparentes.
+6. **Les tuiles avancées** : isométriques, hexagonales, tournées, tampons, calques, morceaux.
+7. **Les performances et les grands mondes** : mise à l'échelle temporelle, particules sur le GPU, niveaux chargés par zones.
+8. **Les lumières et la navigation 2D**.
+
+### Les matériaux complets (2026-12-16)
+
+La surface standard sait désormais ce que sait le StandardMaterial3D de Godot, dans les trois moteurs de rendu.
+
+- **Ce qu'elle gagne** : textures répétées et déplacées, projection triplanaire (de l'objet ou du monde), couleurs des sommets,
+  spéculaire, vernis, anisotropie, liseré, relief en parallaxe, lumière sous la peau, lumière au travers, réfraction, seconde
+  série de textures sous un masque, sans éclairage, sans ombres reçues, fondus selon la proximité et la distance.
+- **Rien à payer sans détails** : un matériau qui n'en a pas garde le pipeline d'avant. Les autres en ont un second, qui lit un
+  masque de ce qu'ils font (`MaterialDesc::features`). Écarté : un pipeline par combinaison, comme Godot, dont les
+  compilations font attendre à la première image.
+- **Une seule table** (`surfaceProperties()` dans `SurfaceDetails.cpp`) donne à chaque réglage sa clé, son nom, son groupe et sa
+  bulle d'aide : le fichier, l'artefact, l'inspecteur et les tests la lisent. Un seul module Slang (`surface_details.slang`) les
+  calcule, générique sur la lecture des textures, pour Vulkan, OpenGL et WebGPU.
+- **Le fichier** ne passe au format 3 que s'il a des détails : les versions d'avant lisent toujours les autres.
+- **La réfraction** copie l'image avant les surfaces mélangées, de plus en plus floue à chaque niveau, et seulement quand un
+  matériau visible la lit. Le décalage suit la distance de ce qui est derrière, quatre mètres au plus, pour que le bord de
+  l'eau reste où elle touche le sol. Deux surfaces qui réfractent ne se voient pas l'une au travers de l'autre, comme dans
+  Godot.
+- **Seize textures** : c'est tout ce qu'un shader lit sur certains appareils (OpenGL ES 3.0, WebGL2, un WebGPU au minimum). Une
+  seconde version s'y tient : sans décals, sans les textures d'anisotropie, de peau et de transparence (leurs réglages restent),
+  sans fondu de proximité, et une réfraction qui suppose ce qui est derrière à un mètre. Sous WebGPU, l'ombre d'une surface
+  découpée ignore l'opacité des couleurs de ses sommets.
+- **Les imports** : glTF donne ses couleurs de sommets, son second jeu de coordonnées et les extensions `clearcoat`, `specular`,
+  `ior`, `anisotropy`, `sheen` (en liseré), `transmission` et `volume` (en réfraction), `diffuse_transmission`, `unlit` et
+  `texture_transform` (celle de la couleur pour toutes, sans sa rotation). FBX et OBJ donnent les leurs d'après les matériaux
+  d'Autodesk, d'Arnold, de 3ds Max et les `.mtl` physiques. Un maillage coloré sans matériau en reçoit un qui montre ses
+  couleurs. Les modèles s'importent donc de nouveau à l'ouverture du projet : un modèle dont les sommets ont des couleurs les
+  montre, comme dans Godot.
+- **Les shaders `spatial`** écrivent `RIM`, `RIM_TINT`, `CLEARCOAT`, `CLEARCOAT_ROUGHNESS`, `ANISOTROPY`, `ANISOTROPY_FLOW`,
+  `SSS_STRENGTH`, `SSS_COLOR` et `BACKLIGHT`, et lisent `UV2` et la couleur des sommets dans `COLOR`. Avec
+  `hint_screen_texture`, `textureLod` donne l'image derrière la surface, plus floue à chaque niveau. Avec
+  `hint_depth_texture`, `texture` donne la profondeur, 0 au loin ; `sceneDistance(depth, uv)` la donne en mètres le long de la
+  vue, à comparer à `VIEW_DISTANCE`, celle de la surface, et `scenePosition(depth, uv)` donne le point du monde. Écarté : les
+  matrices de projection de Godot, dont le calcul change d'une API à l'autre. Un shader qui lit l'un des deux se dessine parmi
+  les surfaces mélangées, comme dans Godot. Les `canvas_item` ne les lisent pas encore.
+- **Trouvé en chemin** : OpenGL ES calculait en demi-précision ce que la traduction ne précisait pas, et la lumière du ciel s'y
+  effondrait sur les cartes récentes et les téléphones, avec des reflets nets sur les surfaces rugueuses. Tout y est désormais
+  en 32 bits. `MODEL_MATRIX` était aussi indéfinie dans le `fragment()` d'OpenGL et de WebGPU.
+
 ## Le web et Android comme Godot les exporte — décidé le 2026-11-29
 
 Trouvé en essayant la 0.13.1 installée, et décidé avec l'utilisateur :
@@ -6901,7 +6970,7 @@ publier. L'ordre retenu, à la manière de Godot :
 - **Textures partagées** : une image utilisée par un modèle et présente dans le projet est
   importée deux fois ; relier les deux demandera de connaître son rôle (couleur, normale).
 - **Import 3D, la suite** : caméras et lumières des fichiers, morph targets (glTF et FBX),
-  matériaux par instance, couleurs de sommets et seconds jeux d'UV, rétablir les chemins absolus
+  matériaux par instance, rétablir les chemins absolus
   des images, modèles placés qui suivent leur fichier (préfabs de modèles), options d'import
   des animations (découpage d'une pile en clips, fréquence d'échantillonnage).
 - **Autres plateformes de textures** : ASTC ou Basis Universal pour le mobile, produits à l'export.
@@ -6921,13 +6990,13 @@ publier. L'ordre retenu, à la manière de Godot :
   cuisson avec leur propre réglage, cuisson sur un worker avec sa progression dans la barre
   d'état.
 - **Transparence** : résolution sans tri (OIT pondéré) pour les surfaces qui s'entrecroisent,
-  ombres des surfaces transparentes, réfraction, tri par triangle plutôt que par instance.
+  ombres des surfaces transparentes, tri par triangle plutôt que par instance.
 - **Post-traitements** : mise à l'échelle temporelle (rendu sous la résolution de l'écran),
   occlusion ambiante par cônes plutôt que par points, bokeh en forme de lames du diaphragme,
   profondeur de champ de premier plan en pleine résolution, courbes et roues de couleurs.
 - **Shaders, la suite** : `light()` pour les `canvas_item`, simulation des
   particules sur le GPU (`start()` et `process()`), traînées dessinées par un shader, lecture de
-  l'image et de la profondeur de la scène (réfraction, `hint_screen_texture`), uniforms globaux
+  l'image par les `canvas_item` (`hint_screen_texture` en 2D), uniforms globaux
   (`global uniform` et réglages du projet), `#include` et modules partagés entre shaders, matrices
   en uniforms.
 - **Événements d'animation, la suite** : valeurs passées avec le nom (un nombre, un texte, comme

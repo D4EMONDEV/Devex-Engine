@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cctype>
 #include <cmath>
 #include <format>
@@ -283,20 +284,56 @@ struct MaterialImages
     std::optional<std::uint32_t> occlusion;
     std::optional<std::uint32_t> emission;
     PackedUse metallicRoughness;
+    std::optional<std::uint32_t> clearcoat;
+    std::optional<std::uint32_t> subsurface;
 };
 
 // Where a vertex attribute is found in a corner, whose floats are compared byte for byte to merge
-// identical corners into one vertex: position, normal and uv, then four joints and four weights.
-constexpr std::size_t cornerFloats = 16;
+// identical corners into one vertex: position, normal and uv, four joints and four weights, then the second uv and the bits of
+// the colour.
+constexpr std::size_t cornerFloats = 19;
 constexpr std::size_t cornerJoints = 8;
 constexpr std::size_t cornerWeights = 12;
+constexpr std::size_t cornerExtras = 16;
+
+// The colour of a corner, which the programs that write FBX and OBJ files keep as their screens show it.
+[[nodiscard]] std::uint32_t cornerColor(const ufbx_mesh& mesh, std::size_t corner)
+{
+    const ufbx_vec4 color = ufbx_get_vertex_vec4(&mesh.vertex_color, corner);
+    const auto linear = [](double value) {
+        const auto encoded = static_cast<float>(value);
+        return encoded <= 0.04045f ? encoded / 12.92f : std::pow((encoded + 0.055f) / 1.055f, 2.4f);
+    };
+    return packVertexColor({linear(color.x), linear(color.y), linear(color.z), static_cast<float>(color.w)});
+}
+
+// Whether a part of a mesh has vertices of another colour than white.
+[[nodiscard]] bool hasVertexColors(const ufbx_mesh& mesh, const ufbx_mesh_part& part)
+{
+    return mesh.vertex_color.exists && std::ranges::any_of(part.face_indices, [&mesh](std::uint32_t index) {
+        const ufbx_face face = mesh.faces.data[index];
+        for (std::uint32_t corner = face.index_begin; corner < face.index_begin + face.num_indices; ++corner)
+        {
+            if (cornerColor(mesh, corner) != VertexExtra{}.color)
+            {
+                return true;
+            }
+        }
+        return false;
+    });
+}
 
 // One mesh of the file, a submesh per material. Faces are triangulated, and skinned vertices keep
 // the four joints that weigh the most. The scale baked into the nodes that show the mesh multiplies
 // its positions, and the scales baked into its bones go into their bind pose.
-[[nodiscard]] core::Result<MeshData> importMesh(const ufbx_mesh& mesh, std::span<const AssetId> materials,
+// Parts with coloured vertices and no material take `colored`.
+[[nodiscard]] core::Result<MeshData> importMesh(const ufbx_mesh& mesh, std::span<const AssetId> materials, AssetId colored,
                                                 float scale, std::span<const float> nodeScales)
 {
+    const ufbx_vertex_vec2* const secondUv = mesh.uv_sets.count > 1 ? &mesh.uv_sets.data[1].vertex_uv : nullptr;
+    const bool hasSecondUv = secondUv != nullptr && secondUv->exists;
+    const bool hasColors =
+        std::ranges::any_of(mesh.material_parts, [&mesh](const ufbx_mesh_part& part) { return hasVertexColors(mesh, part); });
     const ufbx_skin_deformer* const skin = mesh.skin_deformers.count > 0 ? mesh.skin_deformers.data[0] : nullptr;
     std::vector<float> corners;
     corners.reserve(mesh.num_triangles * 3 * cornerFloats);
@@ -314,7 +351,9 @@ constexpr std::size_t cornerWeights = 12;
         const ufbx_material* const material = part.index < mesh.materials.count ? mesh.materials.data[part.index] : nullptr;
         Submesh submesh{
             .firstIndex = cornerCount,
-            .material = material != nullptr && material->typed_id < materials.size() ? materials[material->typed_id] : AssetId{},
+            .material = material != nullptr && material->typed_id < materials.size() ? materials[material->typed_id]
+                        : material == nullptr && hasVertexColors(mesh, part)         ? colored
+                                                                                     : AssetId{},
         };
         for (const std::uint32_t face : part.face_indices)
         {
@@ -345,6 +384,14 @@ constexpr std::size_t cornerWeights = 12;
                         values[cornerWeights + slot] = static_cast<float>(weight.weight);
                     }
                 }
+                if (hasSecondUv)
+                {
+                    const ufbx_vec2 second = ufbx_get_vertex_vec2(secondUv, index);
+                    values[cornerExtras] = static_cast<float>(second.x);
+                    values[cornerExtras + 1] = 1.0f - static_cast<float>(second.y);
+                }
+                // Its bits, which are only compared and read back.
+                values[cornerExtras + 2] = std::bit_cast<float>(hasColors ? cornerColor(mesh, index) : VertexExtra{}.color);
                 corners.insert(corners.end(), values.begin(), values.end());
             }
             cornerCount += count * 3;
@@ -375,6 +422,11 @@ constexpr std::size_t cornerWeights = 12;
         result.vertices[vertex].position = {values[0], values[1], values[2]};
         result.vertices[vertex].normal = {values[3], values[4], values[5]};
         result.vertices[vertex].uv = {values[6], values[7]};
+        if (hasSecondUv || hasColors)
+        {
+            result.extras.push_back({.uv2 = {values[cornerExtras], values[cornerExtras + 1]},
+                                     .color = std::bit_cast<std::uint32_t>(values[cornerExtras + 2])});
+        }
     }
 
     if (skin != nullptr && skin->clusters.count > 0)
@@ -638,6 +690,8 @@ private:
             images.metallicRoughness.glossiness = images.metallicRoughness.roughness.has_value();
         }
         images.metallicRoughness.metalness = imageOf(pbr.metalness);
+        images.clearcoat = material.features.coat.enabled ? imageOf(pbr.coat_factor) : std::nullopt;
+        images.subsurface = imageOf(pbr.subsurface_factor);
         return images;
     }
 
@@ -664,6 +718,8 @@ private:
             useTexture(images.emission, TextureRole::Color);
             useTexture(images.occlusion, TextureRole::Data);
             useTexture(images.normal, TextureRole::Normal);
+            useTexture(images.clearcoat, TextureRole::Data);
+            useTexture(images.subsurface, TextureRole::Data);
             if (isPacked(images.metallicRoughness))
             {
                 useTexture(images.metallicRoughness.roughness, TextureRole::Data);
@@ -839,7 +895,85 @@ private:
         material.emissiveFactor = emission * value(pbr.emission_factor, 1.0f);
         material.emissiveTexture = textureId(images.emission, TextureRole::Color);
         material.doubleSided = source.features.double_sided.enabled;
+        convertDetails(source, images, material);
         return material;
+    }
+
+    // What a material does past the simple surface, for the shading models that tell it: the Standard Surface of Autodesk and
+    // Arnold, the Physical Material of 3ds Max, OpenPBR.
+    void convertDetails(const ufbx_material& source, const MaterialImages& images, MaterialData& material) const
+    {
+        const ufbx_material_pbr_maps& pbr = source.pbr;
+        const ufbx_material_features& features = source.features;
+        const auto value = [](const ufbx_material_map& map, float fallback) {
+            return map.has_value ? static_cast<float>(map.value_real) : fallback;
+        };
+        const auto share = [&value](const ufbx_material_map& map, float fallback) { return std::clamp(value(map, fallback), 0.0f, 1.0f); };
+        SurfaceDetails& details = material.details;
+        details.unshaded = features.unlit.enabled;
+        if (features.coat.enabled)
+        {
+            details.clearcoat = images.clearcoat ? 1.0f : share(pbr.coat_factor, 0.0f);
+            details.clearcoatRoughness = features.coat_roughness_as_glossiness.enabled ? 1.0f - share(pbr.coat_glossiness, 0.9f)
+                                                                                       : share(pbr.coat_roughness, 0.1f);
+            details.clearcoatTexture = textureId(images.clearcoat, TextureRole::Data);
+        }
+        if (features.sheen.enabled)
+        {
+            const math::Vec3 sheen = pbr.sheen_color.has_value ? toVec3(pbr.sheen_color.value_vec3) : math::Vec3{1.0f};
+            const float strongest = std::max({sheen.x, sheen.y, sheen.z});
+            details.rim = std::clamp(share(pbr.sheen_factor, 0.0f) * strongest, 0.0f, 1.0f);
+            details.rimTint = strongest > 0.0f ? 1.0f - std::min({sheen.x, sheen.y, sheen.z}) / strongest : 0.0f;
+        }
+        details.subsurface = images.subsurface ? 1.0f : share(pbr.subsurface_factor, 0.0f);
+        details.subsurfaceTexture = textureId(images.subsurface, TextureRole::Data);
+        if (details.subsurface > 0.0f && pbr.subsurface_radius.has_value)
+        {
+            // How far each colour goes through: the farthest whole.
+            const math::Vec3 radius = toVec3(pbr.subsurface_radius.value_vec3);
+            if (const float farthest = std::max({radius.x, radius.y, radius.z}); farthest > 0.0f)
+            {
+                details.subsurfaceColor = math::clamp(radius / farthest, 0.0f, 1.0f);
+            }
+        }
+        if (features.transmission.enabled && share(pbr.transmission_factor, 0.0f) > 0.0f)
+        {
+            // Glass: what goes through in place of the light the surface scatters, bent by its index unless its walls are thin.
+            material.alphaMode = AlphaMode::Blend;
+            material.baseColorFactor.a *= 1.0f - share(pbr.transmission_factor, 0.0f);
+            constexpr float thin = 0.01f;
+            details.refraction = features.thin_walled.enabled ? thin : std::clamp(value(pbr.specular_ior, 1.5f) - 1.0f, thin, 1.0f);
+        }
+        if (source.typed_id < m_coloredMaterials.size())
+        {
+            details.vertexColor = m_coloredMaterials[source.typed_id];
+        }
+    }
+
+    // The materials whose faces have coloured vertices, which multiply their base colour.
+    void findColoredMaterials()
+    {
+        m_coloredMaterials.assign(m_scene.materials.count, false);
+        for (const ufbx_mesh* mesh : m_scene.meshes)
+        {
+            for (const ufbx_mesh_part& part : mesh->material_parts)
+            {
+                const ufbx_material* const material = part.index < mesh->materials.count ? mesh->materials.data[part.index] : nullptr;
+                const bool known = material != nullptr ? m_coloredMaterials[material->typed_id] : m_coloredDefault;
+                if (known || part.num_triangles == 0 || !hasVertexColors(*mesh, part))
+                {
+                    continue;
+                }
+                if (material != nullptr)
+                {
+                    m_coloredMaterials[material->typed_id] = true;
+                }
+                else
+                {
+                    m_coloredDefault = true;
+                }
+            }
+        }
     }
 
     void importMaterials()
@@ -850,6 +984,12 @@ private:
             std::string name = toString(material->name);
             names.push_back(name.empty() ? std::format("Material {}", material->typed_id) : std::move(name));
         }
+        findColoredMaterials();
+        if (m_coloredDefault)
+        {
+            // The meshes with coloured vertices and no material have nothing else to show them.
+            names.emplace_back("Vertex colours");
+        }
         const std::vector<std::string> keys = uniqueKeys(std::move(names));
 
         for (const ufbx_material* source : m_scene.materials)
@@ -858,6 +998,13 @@ private:
             const AssetId id = m_context.subAssets.acquire(AssetType::Material, key);
             m_materialIds.push_back(id);
             m_artifacts.push_back({id, AssetType::Material, key, encodeMaterial(convertMaterial(*source))});
+        }
+        if (m_coloredDefault)
+        {
+            MaterialData material;
+            material.details.vertexColor = true;
+            m_coloredDefaultId = m_context.subAssets.acquire(AssetType::Material, keys.back());
+            m_artifacts.push_back({m_coloredDefaultId, AssetType::Material, keys.back(), encodeMaterial(material)});
         }
     }
 
@@ -880,7 +1027,7 @@ private:
         std::vector<std::optional<MeshData>> meshes(m_scene.meshes.count);
         const auto build = [&](std::size_t index) {
             core::Result<MeshData> mesh =
-                importMesh(*m_scene.meshes.data[index], m_materialIds, m_meshScales[index], m_nodeScales);
+                importMesh(*m_scene.meshes.data[index], m_materialIds, m_coloredDefaultId, m_meshScales[index], m_nodeScales);
             if (!mesh)
             {
                 DEVEX_LOG_WARNING("Skipping mesh '{}' of '{}': {}", keys[index], fileName, mesh.error());
@@ -1080,6 +1227,10 @@ private:
     std::map<PackedUse, AssetId> m_packedIds;
     // By typed identifier of ufbx.
     std::vector<AssetId> m_materialIds;
+    std::vector<bool> m_coloredMaterials;
+    // Made for the meshes with coloured vertices and no material.
+    bool m_coloredDefault = false;
+    AssetId m_coloredDefaultId;
     // The scale baked into each node, that of its root, and into each mesh, that of the nodes showing
     // it.
     std::vector<float> m_nodeScales;

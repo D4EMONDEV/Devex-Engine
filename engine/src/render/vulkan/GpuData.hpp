@@ -178,7 +178,8 @@ struct DrawPushConstants
     // Where the values of the instance uniforms of the instance start in
     // GpuSceneData::instanceParameters, or noInstanceParameters.
     std::uint32_t instanceParameters = 0xFFFFFFFFU;
-    std::uint32_t padding0 = 0;
+    // How many vertices past the first the GpuVertexExtra start, or 0 for a mesh without any.
+    std::uint32_t extras = 0;
     std::uint32_t padding1 = 0;
     std::uint32_t padding2 = 0;
 };
@@ -207,7 +208,8 @@ struct GpuInstance
     VkDeviceAddress vertices = 0;
     // The views it is culled in: cullCamera, cullShadows.
     std::uint32_t flags = 0;
-    std::uint32_t padding = 0;
+    // As DrawPushConstants::extras.
+    std::uint32_t extras = 0;
     VkDeviceAddress skinnedVertices = 0;
     VkDeviceAddress skinnedBounds = 0;
 };

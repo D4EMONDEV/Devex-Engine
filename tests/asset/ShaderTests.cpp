@@ -445,6 +445,40 @@ TEST_CASE("Shaders compile for WebGPU too when the project draws with Compatibil
     CHECK(layered.diagnostics.front().message.find("eight textures") != std::string::npos);
 }
 
+TEST_CASE("A spatial shader reads what is behind it, and what its surface does past the simple one", "[asset][shader][noweb]")
+{
+    devex::asset::ShaderCompiler compiler = devex::asset::shaderCompiler();
+    compiler.web = true;
+    const ShaderData shader = devex::asset::compileShader(R"(shader_type spatial;
+uniform sampler2D screen : hint_screen_texture;
+uniform sampler2D depth : hint_depth_texture;
+void fragment()
+{
+    ALBEDO = texture(screen, SCREEN_UV).rgb * COLOR.rgb;
+    CLEARCOAT = saturate(sceneDistance(depth, UV2) - VIEW_DISTANCE);
+}
+)",
+                                                          "behind.dvxshader", compiler);
+    INFO((shader.diagnostics.empty() ? std::string{} : shader.diagnostics.front().message));
+    REQUIRE(shader.compiled());
+    CHECK(shader.diagnostics.empty());
+    CHECK_FALSE(shader.wgsl.empty());
+    // It is drawn once what it reads is.
+    CHECK(shader.transparent);
+    CHECK_FALSE(shader.castsShadows);
+    REQUIRE(shader.parameters.size() == 2);
+    CHECK(shader.parameters[0].hint == ShaderHint::Screen);
+    CHECK(shader.parameters[1].hint == ShaderHint::Depth);
+    const auto decoded = devex::asset::decodeShader(devex::asset::encodeShader(shader));
+    REQUIRE(decoded);
+    CHECK(*decoded == shader);
+
+    // Sprites do not read the screen yet, and no object gives it.
+    const auto errorsOf = [](std::string_view text) { return devex::asset::parseShaderSource(text).shader; };
+    CHECK(hasError(errorsOf("shader_type canvas_item;\nuniform sampler2D screen : hint_screen_texture;\n"), 2));
+    CHECK(hasError(errorsOf("shader_type spatial;\nuniform float screen : hint_screen_texture;\n"), 2));
+}
+
 TEST_CASE("The shaders of the sandbox compile without warnings, for WebGPU too", "[asset][shader][noweb]")
 {
     const std::filesystem::path folder = std::filesystem::path{DEVEX_SANDBOX_DIRECTORY} / "assets" / "shaders";
@@ -468,7 +502,7 @@ TEST_CASE("The shaders of the sandbox compile without warnings, for WebGPU too",
         CHECK(shader.wgsl.starts_with("diagnostic(off, derivative_uniformity);"));
         ++count;
     }
-    CHECK(count == 9);
+    CHECK(count == 10);
 }
 
 TEST_CASE("The shaders of the sandbox translate into GLSL for OpenGL, an entry point at a time", "[asset][shader][noweb]")
@@ -509,7 +543,7 @@ TEST_CASE("The shaders of the sandbox translate into GLSL for OpenGL, an entry p
         }
         ++count;
     }
-    CHECK(count == 9);
+    CHECK(count == 10);
 
     // A material binds eight textures with OpenGL: a shader that reads more still draws with Vulkan, and says so.
     std::string many = "shader_type spatial;\n";

@@ -14,8 +14,10 @@ using reflection::ValueKind;
 using serialization::TextSection;
 using serialization::TextValue;
 
-// 2: the shader, and the values of its uniforms.
-constexpr std::int64_t materialFormatVersion = 2;
+// 2: the shader, and the values of its uniforms. 3: the details of the surface, written only where they differ from the
+// defaults: a material without any stays in the format 2, which the versions before read.
+constexpr std::int64_t materialFormatVersion = 3;
+constexpr std::int64_t simpleFormatVersion = 2;
 
 struct MaterialField
 {
@@ -47,6 +49,56 @@ const std::array<MaterialField, 14> materialFields{{
     {"double_sided", ValueKind::Bool, [](MaterialData& m) -> void* { return &m.doubleSided; }},
     {"shader", ValueKind::AssetId, [](MaterialData& m) -> void* { return &m.shader; }},
 }};
+
+// The reflected kind of a detail of the surface, but for the choices, which the files name.
+[[nodiscard]] ValueKind valueKind(SurfaceKind kind) noexcept
+{
+    switch (kind)
+    {
+    case SurfaceKind::Bool:
+        return ValueKind::Bool;
+    case SurfaceKind::Integer:
+        return ValueKind::Int32;
+    case SurfaceKind::Vector2:
+        return ValueKind::Vec2;
+    case SurfaceKind::Color:
+        return ValueKind::Vec3;
+    case SurfaceKind::Data:
+    case SurfaceKind::Image:
+    case SurfaceKind::Normals:
+        return ValueKind::AssetId;
+    case SurfaceKind::Number:
+    case SurfaceKind::Angle:
+    case SurfaceKind::Choice:
+        break;
+    }
+    return ValueKind::Float;
+}
+
+[[nodiscard]] TextValue writeDetail(const SurfaceProperty& property, SurfaceDetails& details)
+{
+    if (property.kind == SurfaceKind::Choice)
+    {
+        return TextValue(std::string(property.choices[*static_cast<const std::uint8_t*>(property.address(details))]));
+    }
+    return scene::writeFieldValue(valueKind(property.kind), property.address(details));
+}
+
+[[nodiscard]] core::Result<void> readDetail(const SurfaceProperty& property, const TextValue& value, SurfaceDetails& details)
+{
+    if (property.kind != SurfaceKind::Choice)
+    {
+        return scene::readFieldValue(valueKind(property.kind), value, property.address(details));
+    }
+    const std::string* const word = serialization::asString(value);
+    const auto found = word != nullptr ? std::ranges::find(property.choices, std::string_view(*word)) : property.choices.end();
+    if (found == property.choices.end())
+    {
+        return core::makeError(core::ErrorCode::Parse, "expected \"{}\" or another of its choices", property.choices.front());
+    }
+    *static_cast<std::uint8_t*>(property.address(details)) = static_cast<std::uint8_t>(found - property.choices.begin());
+    return {};
+}
 
 // A value of the [parameters] section: a number, a vector, a boolean or a texture.
 [[nodiscard]] core::Result<MaterialParameter> readParameter(const serialization::TextProperty& property)
@@ -178,6 +230,16 @@ core::Result<MaterialData> parseMaterialFile(std::string_view text)
         }
         if (field == nullptr)
         {
+            const auto detail = std::ranges::find(surfaceProperties(), std::string_view(property.key), &SurfaceProperty::key);
+            if (detail != surfaceProperties().end())
+            {
+                if (core::Result<void> read = readDetail(*detail, property.value, material.details); !read)
+                {
+                    return core::makeError(core::ErrorCode::Parse, "line {}: {}: {}", property.line, property.key,
+                                           read.error().message);
+                }
+                continue;
+            }
             return core::makeError(core::ErrorCode::Parse, "line {}: unknown property '{}'",
                                    property.line, property.key);
         }
@@ -214,7 +276,7 @@ std::string writeMaterialFile(const MaterialData& material)
     serialization::TextDocument document;
     TextSection& section = document.sections.emplace_back();
     section.type = "material";
-    section.attributes.push_back({"format", TextValue(materialFormatVersion)});
+    section.attributes.push_back({"format", TextValue(material.details == SurfaceDetails{} ? simpleFormatVersion : materialFormatVersion)});
 
     MaterialData copy = material;
     for (const MaterialField& field : materialFields)
@@ -229,6 +291,15 @@ std::string writeMaterialFile(const MaterialData& material)
     }
     section.properties.push_back(
         {"alpha_mode", TextValue(std::string(toString(material.alphaMode)))});
+    SurfaceDetails defaults;
+    for (const SurfaceProperty& property : surfaceProperties())
+    {
+        TextValue value = writeDetail(property, copy.details);
+        if (value != writeDetail(property, defaults))
+        {
+            section.properties.push_back({std::string(property.key), std::move(value)});
+        }
+    }
     if (!material.parameters.empty())
     {
         TextSection& parameters = document.sections.emplace_back();

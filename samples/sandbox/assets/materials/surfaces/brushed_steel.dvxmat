@@ -1,0 +1,6 @@
+# Steel brushed around: its reflections stretch across the brushing.
+[material format=3]
+base_color = vec4(0.78, 0.79, 0.82, 1)
+metallic = 1
+roughness = 0.35
+anisotropy = 0.85

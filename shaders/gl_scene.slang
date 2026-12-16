@@ -5,6 +5,7 @@
 // shadows read here are those of Vulkan's clip space, Y down, which OpenGL drew its maps with, from their bottom row.
 module gl_scene;
 
+import surface_details;
 import surface_shading;
 
 public static const uint maxLights = 32;
@@ -27,7 +28,8 @@ public struct SceneData
     public float3 sky;
     public float environmentRotation;
     public float specularMipCount;
-    public uint padding0;
+    // How many levels the copy of the scene has that blended surfaces bend, or 0 when none does.
+    public uint screenLevels;
     // The size of the image in pixels.
     public float viewportWidth;
     public float viewportHeight;
@@ -211,6 +213,9 @@ public interface IGlLight
     // The luminance a light adds: it comes from `toLight`, with `color` the illuminance it brings at normal incidence, of
     // which `attenuation` reaches the surface past its range, its cone and the shadows.
     float3 shade(Surface surface, float3 toLight, float3 color, float attenuation, bool directional);
+    // Whether shadows fall on it, and the side of the surface they are looked for from, as pbr.slang's ILightModel.
+    bool shadowed();
+    float3 shadowSide(Surface surface, float3 toLight);
 };
 
 public struct GlPhysicalLight : IGlLight
@@ -219,7 +224,46 @@ public struct GlPhysicalLight : IGlLight
     {
         return shadeLight(surface, toLight, color * attenuation);
     }
+
+    public bool shadowed()
+    {
+        return true;
+    }
+
+    public float3 shadowSide(Surface surface, float3 toLight)
+    {
+        return surface.normal;
+    }
 };
+
+// The light of a surface with details (surface_details.slang).
+public struct GlLayeredLight : IGlLight
+{
+    public SurfaceLayers layers;
+    public bool receivesShadows;
+
+    public float3 shade(Surface surface, float3 toLight, float3 color, float attenuation, bool directional)
+    {
+        return attenuation > 0.0 ? shadeLayers(surface, layers, toLight, color * attenuation) : float3(0.0);
+    }
+
+    public bool shadowed()
+    {
+        return receivesShadows;
+    }
+
+    public float3 shadowSide(Surface surface, float3 toLight)
+    {
+        return litSide(layers, surface.normal, toLight);
+    }
+};
+
+Surface seenFrom<Model : IGlLight>(Surface surface, Model model, float3 toLight)
+{
+    Surface seen = surface;
+    seen.normal = model.shadowSide(surface, toLight);
+    return seen;
+}
 
 // The light of the local lights the object was given, at most eight, in the bytes of `lights`, and of the sun, through a
 // light model.
@@ -236,13 +280,18 @@ public float3 directLuminance<Model : IGlLight>(Surface surface, uint2 lights, M
         const Light light = lightData.lights[index];
         const float3 toLight = light.position - surface.position;
         const float3 direction = toLight * rsqrt(max(dot(toLight, toLight), 1e-8));
-        const float attenuation = localAttenuation(toLight, light.range, light.direction, light.spotScale, light.spotOffset) *
-                                  localShadow(surface, light, -toLight);
+        float attenuation = localAttenuation(toLight, light.range, light.direction, light.spotScale, light.spotOffset);
+        if (model.shadowed())
+        {
+            attenuation *= localShadow(seenFrom(surface, model, direction), light, -toLight);
+        }
         luminance += model.shade(surface, direction, light.intensity, attenuation, false);
     }
     if (scene.sunEnabled != 0)
     {
-        luminance += model.shade(surface, -scene.sunDirection, scene.sunIlluminance, sunShadow(surface), true);
+        const float3 toSun = -scene.sunDirection;
+        const float lit = model.shadowed() ? sunShadow(seenFrom(surface, model, toSun)) : 1.0;
+        luminance += model.shade(surface, toSun, scene.sunIlluminance, lit, true);
     }
     return luminance;
 }
@@ -253,6 +302,38 @@ public float3 surfaceLight(Surface surface, uint2 lights)
 {
     GlPhysicalLight physical;
     return environmentLuminance(surface) + directLuminance(surface, lights, physical);
+}
+
+// The light of the environment on a surface with details: its varnish, its stretched reflections, what goes through it...
+public float3 layeredEnvironment(Surface surface, SurfaceLayers layers)
+{
+    const float NoV = saturate(dot(surface.normal, surface.view));
+    const float angle = -scene.environmentRotation;
+    const float3 irradiance = irradianceEnvironment.SampleLevel(rotateAroundY(surface.normal, angle), 0.0).rgb * scene.sky;
+    const float3 behind = irradianceEnvironment.SampleLevel(rotateAroundY(-surface.normal, angle), 0.0).rgb * scene.sky;
+    const float levels = scene.specularMipCount - 1.0;
+    const float3 prefiltered =
+        specularEnvironment.SampleLevel(rotateAroundY(reflectedDirection(surface, layers), angle), surface.roughness * levels).rgb * scene.sky;
+    const float3 varnish =
+        specularEnvironment.SampleLevel(rotateAroundY(reflect(-surface.view, layers.facing), angle), layers.clearcoatRoughness * levels).rgb *
+        scene.sky;
+    const float2 brdf = brdfLut.SampleLevel(float2(NoV, surface.roughness), 0.0).rg;
+    return ambientLayers(surface, layers, irradiance, behind, prefiltered, brdf, varnish);
+}
+
+// The light of the local lights and of the sun on it.
+public float3 layeredLights(Surface surface, uint2 lights, SurfaceLayers layers, bool receivesShadows)
+{
+    GlLayeredLight model;
+    model.layers = layers;
+    model.receivesShadows = receivesShadows;
+    return directLuminance(surface, lights, model);
+}
+
+// Both, as surfaceLight.
+public float3 layeredLight(Surface surface, SurfaceLayers layers, uint2 lights, bool receivesShadows)
+{
+    return layeredEnvironment(surface, layers) + layeredLights(surface, lights, layers, receivesShadows);
 }
 
 // How far the fog is looked through towards the sky, in meters.

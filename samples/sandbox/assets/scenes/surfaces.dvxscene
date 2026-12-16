@@ -1,0 +1,355 @@
+[scene format=1 kind="3d"]
+
+[entity uuid="22c649c8-5868-505e-bbd6-b2657f2ce133" name="Sun"]
+
+[component type="Transform"]
+position = vec3(0, 0, 0)
+rotation = quat(-0.388835, 0.329014, 0.149552, 0.847461)
+scale = vec3(1, 1, 1)
+
+[component type="DirectionalLight"]
+color = vec3(1, 1, 1)
+temperature = 5600
+illuminance = 1e+05
+cast_shadows = true
+shadow_distance = 40
+
+[entity uuid="9c582ca1-de73-5f24-be6d-da606855d067" name="Sky"]
+
+[component type="Environment"]
+sky = asset("00000000-0000-0000-0000-000000000000")
+sky_material = asset("671fe598-6c1b-50b6-93ad-00329db53147")
+color = vec3(1, 1, 1)
+intensity = 30000
+rotation = 0
+
+[entity uuid="edad9796-8a99-50c4-be9b-376edd322d82" name="Camera"]
+
+[component type="Transform"]
+position = vec3(0, 2, 6.2)
+rotation = quat(-0.12, 0, 0, 0.9928)
+scale = vec3(1, 1, 1)
+
+[component type="Camera"]
+vertical_fov = 1.0471976
+near_plane = 0.1
+primary = true
+auto_exposure = true
+ev100 = 14
+exposure_compensation = 0
+min_ev100 = -2
+max_ev100 = 18
+adaptation_speed = 1.5
+tonemapper = "agx"
+antialiasing = "temporal"
+ambient_occlusion = 1
+ambient_occlusion_radius = 0.4
+bloom = 0.06
+bloom_threshold = 1
+vignette = 0.2
+grain = 0
+chromatic_aberration = 0
+
+[component type="FlyCamera"]
+speed = 4
+fast_speed = 12
+sensitivity = 0.0017453292
+yaw = 0
+pitch = -0.24
+
+[entity uuid="94b85d70-85a4-592f-99c9-1731e261c657" name="Ground"]
+
+[component type="Transform"]
+position = vec3(0, 0, 0)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(30, 1, 30)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000003")
+material = asset("78014e97-7de2-4e27-89db-74abd840010d")
+
+[entity uuid="d8034f8e-8485-53c4-b311-acc784da5d04" name="Wall"]
+
+[component type="Transform"]
+position = vec3(0, 1.2, -2.4)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(11, 2.4, 0.3)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("8bb75551-e4af-564b-8c5e-fa332ec49d22")
+
+[entity uuid="6427cf2a-52a3-5b9d-a773-ca01b4b9b86e" name="Car paint plinth"]
+
+[component type="Transform"]
+position = vec3(-3.75, 0.2, 0)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(1.1, 0.4, 1.1)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("cedaffb4-e230-5d8d-8cc8-8ddf2440cc9b")
+
+[entity uuid="aa44b2cd-0be9-5d42-a090-4a2b1abe46fb" name="Car paint"]
+
+[component type="Transform"]
+position = vec3(-3.75, 0.95, 0)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(1.1, 1.1, 1.1)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000002")
+material = asset("12aac3bd-697a-5ff2-a16f-c9a2b9558449")
+
+[entity uuid="d16a04c0-764f-59d8-a118-e4aa5454d985" name="Brushed steel plinth"]
+
+[component type="Transform"]
+position = vec3(-2.25, 0.2, 0)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(1.1, 0.4, 1.1)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("cedaffb4-e230-5d8d-8cc8-8ddf2440cc9b")
+
+[entity uuid="b61ad779-5bfe-5c6d-a56c-7cf1eea6033d" name="Brushed steel"]
+
+[component type="Transform"]
+position = vec3(-2.25, 0.95, 0)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(1.1, 1.1, 1.1)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000002")
+material = asset("3f9c979f-a63e-5cb2-86c6-9a530b320d24")
+
+[entity uuid="84d565f7-b30c-5846-be8b-197dab28f1c8" name="Velvet plinth"]
+
+[component type="Transform"]
+position = vec3(-0.75, 0.2, 0)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(1.1, 0.4, 1.1)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("cedaffb4-e230-5d8d-8cc8-8ddf2440cc9b")
+
+[entity uuid="c06df681-0ed5-5280-b5cb-ccb0bb96e075" name="Velvet"]
+
+[component type="Transform"]
+position = vec3(-0.75, 0.95, 0)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(1.1, 1.1, 1.1)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000002")
+material = asset("1a936b0a-158d-5241-b3f9-f72fcbc3b3f4")
+
+[entity uuid="966ca645-0ccf-5825-9477-8989de5a8386" name="Wax plinth"]
+
+[component type="Transform"]
+position = vec3(0.75, 0.2, 0)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(1.1, 0.4, 1.1)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("cedaffb4-e230-5d8d-8cc8-8ddf2440cc9b")
+
+[entity uuid="5998ff57-e20a-5d59-963b-f2b6b003df51" name="Wax"]
+
+[component type="Transform"]
+position = vec3(0.75, 0.95, 0)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(1.1, 1.1, 1.1)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000002")
+material = asset("fe9ffff1-9992-5240-92a8-2924e0309091")
+
+[entity uuid="2876700d-5d94-56f8-a688-3cf912ce66c4" name="Clear glass plinth"]
+
+[component type="Transform"]
+position = vec3(2.25, 0.2, 0)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(1.1, 0.4, 1.1)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("cedaffb4-e230-5d8d-8cc8-8ddf2440cc9b")
+
+[entity uuid="89883893-7acb-56f7-916b-774da5884887" name="Clear glass"]
+
+[component type="Transform"]
+position = vec3(2.25, 0.95, 0)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(1.1, 1.1, 1.1)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000002")
+material = asset("83b13004-1df4-5402-9dcd-3edd3eb95d5b")
+
+[entity uuid="e606e7f4-707c-56d4-8ade-4c4247cea671" name="Frosted glass plinth"]
+
+[component type="Transform"]
+position = vec3(3.75, 0.2, 0)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(1.1, 0.4, 1.1)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("cedaffb4-e230-5d8d-8cc8-8ddf2440cc9b")
+
+[entity uuid="bd3d76ee-c8f2-5df4-bbb7-4d3e595dc7f0" name="Frosted glass"]
+
+[component type="Transform"]
+position = vec3(3.75, 0.95, 0)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(1.1, 1.1, 1.1)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000002")
+material = asset("16c2a6cf-e2c1-528e-8e28-5f2e7f412ba6")
+
+[entity uuid="9fe54ac4-2f11-5012-a29e-aa0db1267aa0" name="Leaf 1"]
+
+[component type="Transform"]
+position = vec3(-3, 0.55, 2.4)
+rotation = quat(0.573576, 0, 0.172073, 0.819152)
+scale = vec3(0.5, 1, 0.8)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000003")
+material = asset("954ab3ef-e300-510f-ae3f-15848b379ed2")
+
+[entity uuid="fd60de73-322c-5449-a83e-d0d4c8d5aa0e" name="Leaf 2"]
+
+[component type="Transform"]
+position = vec3(-2.45, 0.75, 2.4)
+rotation = quat(0.573576, 0.114715, 0.172073, 0.819152)
+scale = vec3(0.5, 1, 0.8)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000003")
+material = asset("954ab3ef-e300-510f-ae3f-15848b379ed2")
+
+[entity uuid="b2a2cecf-9d74-5b5f-9f54-ad4922b9f2c5" name="Leaf 3"]
+
+[component type="Transform"]
+position = vec3(-1.9, 0.95, 2.4)
+rotation = quat(0.573576, 0.229431, 0.172073, 0.819152)
+scale = vec3(0.5, 1, 0.8)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000003")
+material = asset("954ab3ef-e300-510f-ae3f-15848b379ed2")
+
+[entity uuid="67d571a2-eab2-51ed-b3e6-413b6d4d8b32" name="Pool"]
+
+[component type="Transform"]
+position = vec3(1.6, 0.02, 2.6)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(5.2, 0.04, 2.2)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("78014e97-7de2-4e27-89db-74abd840010d")
+
+[entity uuid="86db6e52-3fe3-5ed8-af1f-2057735bdeb1" name="Edge 1"]
+
+[component type="Transform"]
+position = vec3(-1.05, 0.15, 2.6)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(0.2, 0.3, 2.4)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("cedaffb4-e230-5d8d-8cc8-8ddf2440cc9b")
+
+[entity uuid="27b6ec22-dd56-5b3a-9330-f31f49f9412b" name="Edge 2"]
+
+[component type="Transform"]
+position = vec3(4.25, 0.15, 2.6)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(0.2, 0.3, 2.4)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("cedaffb4-e230-5d8d-8cc8-8ddf2440cc9b")
+
+[entity uuid="da15b759-fd87-5a79-ae70-d5abdbf283a1" name="Edge 3"]
+
+[component type="Transform"]
+position = vec3(1.6, 0.15, 1.45)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(5.5, 0.3, 0.2)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("cedaffb4-e230-5d8d-8cc8-8ddf2440cc9b")
+
+[entity uuid="9e5507b9-e993-50b1-96da-64ee77cbe5e8" name="Edge 4"]
+
+[component type="Transform"]
+position = vec3(1.6, 0.15, 3.75)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(5.5, 0.3, 0.2)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("cedaffb4-e230-5d8d-8cc8-8ddf2440cc9b")
+
+[entity uuid="749474ad-27f3-5449-af0f-1ef9e9428fac" name="Stone 1"]
+
+[component type="Transform"]
+position = vec3(0.2, 0.08, 2.3)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(0.5, 0.4, 0.5)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000002")
+material = asset("cedaffb4-e230-5d8d-8cc8-8ddf2440cc9b")
+
+[entity uuid="73e8b41f-1be9-5a33-a7a0-4fd71b550d00" name="Stone 2"]
+
+[component type="Transform"]
+position = vec3(1.5, 0.08, 3)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(0.35, 0.28, 0.35)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000002")
+material = asset("cedaffb4-e230-5d8d-8cc8-8ddf2440cc9b")
+
+[entity uuid="231ea322-529b-5966-85c5-608c193e8196" name="Stone 3"]
+
+[component type="Transform"]
+position = vec3(2.9, 0.08, 2.2)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(0.6, 0.48, 0.6)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000002")
+material = asset("cedaffb4-e230-5d8d-8cc8-8ddf2440cc9b")
+
+[entity uuid="04b6ab26-8786-5224-b407-299a024d67fe" name="Stone 4"]
+
+[component type="Transform"]
+position = vec3(3.5, 0.08, 3.1)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(0.3, 0.24, 0.3)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000002")
+material = asset("cedaffb4-e230-5d8d-8cc8-8ddf2440cc9b")
+
+[entity uuid="d3080c2c-1c2a-5d6f-8b74-757c70198552" name="Clear water"]
+
+[component type="Transform"]
+position = vec3(1.6, 0.24, 2.6)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(5.1, 1, 2.1)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000003")
+material = asset("91733ad0-3b2f-51bb-b515-7f9402a42070")

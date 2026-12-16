@@ -34,6 +34,19 @@ struct DEVEX_API VertexSkin
     math::Vec4 weights{0.0f};
 };
 
+// What few meshes carry past their coordinates: a second set of them, for details laid apart from the first, and a colour
+// painted on each vertex, red first in the lowest byte, in linear light.
+struct DEVEX_API VertexExtra
+{
+    math::Vec2 uv2{0.0f};
+    std::uint32_t color = 0xFFFFFFFFu;
+
+    bool operator==(const VertexExtra&) const = default;
+};
+
+// The colour of a vertex, as VertexExtra keeps it.
+[[nodiscard]] DEVEX_API std::uint32_t packVertexColor(math::Vec4 linear) noexcept;
+
 // A range of the index buffer drawn with one material.
 struct DEVEX_API Submesh
 {
@@ -51,6 +64,7 @@ struct DEVEX_API MeshLod
     std::vector<std::uint32_t> indices;
     std::vector<Submesh> submeshes;
     std::vector<VertexSkin> skin;
+    std::vector<VertexExtra> extras;
     // Absolute object-space simplification error, used to choose a level in screen pixels.
     float error = 0.0f;
 };
@@ -63,6 +77,8 @@ struct DEVEX_API MeshData
     std::vector<Submesh> submeshes;
     // Empty for a static mesh; otherwise one entry per vertex.
     std::vector<VertexSkin> skin;
+    // Empty for a mesh without colours or second coordinates; otherwise one entry per vertex.
+    std::vector<VertexExtra> extras;
     // One per joint of a skinned mesh: from the space of the mesh to the space of the joint at
     // bind time. A bone matrix is the world transform of the joint times this matrix.
     std::vector<math::Mat4> inverseBind;

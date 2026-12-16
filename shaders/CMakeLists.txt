@@ -38,6 +38,7 @@ devex_add_shaders(devex_shaders
         particle_shape.slang
         pbr.slang
         sprite_shape.slang
+        surface_details.slang
         surface_shading.slang
         temporal.slang
         terrain_shading.slang
@@ -77,6 +78,7 @@ devex_ship_shader_modules(devex_shader_modules
         particle_shape.slang
         pbr.slang
         sprite_shape.slang
+        surface_details.slang
         surface_shading.slang
         webgpu_canvas.slang
         webgpu_custom.slang

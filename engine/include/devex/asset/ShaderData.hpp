@@ -65,6 +65,10 @@ enum class ShaderHint : std::uint8_t
     White = 3,
     Black = 4,
     Normal = 5,
+    // hint_screen_texture and hint_depth_texture: what was drawn before the blended surfaces, its colours, blurrier at every mip
+    // level, or its depth, 0 far away. Nothing a material gives.
+    Screen = 6,
+    Depth = 7,
 };
 
 // A uniform of a shader: what materials give it, and where the shader reads it. Each takes one

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <optional>
 #include <utility>
@@ -82,6 +83,9 @@ struct VulkanRenderer::FrameGraph
     std::array<std::optional<std::size_t>, DescriptorSets::postChainLength> lensIndices{};
     std::size_t lensOutputIndex = 0;
     std::size_t occlusionIndex = 0;
+    // The copy of the scene the blended surfaces that bend it read, and its levels.
+    std::optional<std::size_t> screenIndex;
+    std::uint32_t screenLevels = 1;
     std::size_t selectionMaskIndex = 0;
     std::size_t pickColorIndex = 0;
     std::size_t pickDepthIndex = 0;
@@ -162,11 +166,12 @@ core::Result<void> VulkanRenderer::createFrameImages(FrameGraph& view)
                   .usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
               })
             : 0;
+    const bool screenRead = readsScreen();
     const std::size_t sceneColorIndex = create({
         .format = sceneFormat,
         .extent = view.extent,
         .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
-                 (view.frame.captureRequest && view.frame.captureRadiance
+                 ((view.frame.captureRequest && view.frame.captureRadiance) || screenRead
                       ? VkImageUsageFlags{VK_IMAGE_USAGE_TRANSFER_SRC_BIT}
                       : VkImageUsageFlags{0}),
     });
@@ -185,6 +190,18 @@ core::Result<void> VulkanRenderer::createFrameImages(FrameGraph& view)
         .extent = view.extent,
         .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
     });
+    if (screenRead)
+    {
+        // Down to a few pixels, which the roughest glass spreads over.
+        const std::uint32_t smallest = std::max(std::min(view.extent.width, view.extent.height), 1u);
+        view.screenLevels = std::clamp(static_cast<std::uint32_t>(std::bit_width(smallest)) - 2u, 1u, 8u);
+        view.screenIndex = create({
+            .format = sceneFormat,
+            .extent = view.extent,
+            .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+            .mipLevels = view.screenLevels,
+        });
+    }
     // Every level halves the one before it, down to a few pixels.
     view.bloomed = m_world.camera.bloom > 0.0f;
 
@@ -528,6 +545,7 @@ void VulkanRenderer::bindFrameImages(FrameGraph& view)
         .postSource =
             view.antialiased ? m_history[writeSlot]->view() : view.graph.view(view.sceneColor),
         .screenReflection = m_screenReflections->view(),
+        .screen = view.screenIndex ? view.graph.view(*view.created[*view.screenIndex]) : m_whiteImage->view(),
     };
     for (std::uint32_t level = 0; level < DescriptorSets::bloomLevels; ++level)
     {
@@ -911,6 +929,64 @@ void VulkanRenderer::addScenePasses(FrameGraph& view)
             });
     }
 
+    // What lies behind the blended surfaces, copied for those that bend it, each level half the one before.
+    if (view.screenIndex)
+    {
+        const RenderGraph::ImageId screen = *view.created[*view.screenIndex];
+        view.graph.addPass(
+            "Screen copy", {{view.sceneColor, ImageAccess::TransferRead}, {screen, ImageAccess::TransferWrite}},
+            [this, &view, screen](VkCommandBuffer commands)
+            {
+                const auto blit = [&](VkImage source, std::uint32_t level, math::Extent2D from, std::uint32_t into, math::Extent2D to)
+                {
+                    const VkImageBlit region{
+                        .srcSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = level, .layerCount = 1},
+                        .srcOffsets = {{0, 0, 0}, {static_cast<std::int32_t>(from.width), static_cast<std::int32_t>(from.height), 1}},
+                        .dstSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = into, .layerCount = 1},
+                        .dstOffsets = {{0, 0, 0}, {static_cast<std::int32_t>(to.width), static_cast<std::int32_t>(to.height), 1}},
+                    };
+                    vkCmdBlitImage(commands, source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, view.graph.handle(screen),
+                                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region, VK_FILTER_LINEAR);
+                };
+                // A level written is read by the next, then goes back to what the graph left the whole image in.
+                const auto turn = [&](std::uint32_t first, std::uint32_t count, bool toRead)
+                {
+                    const VkImageMemoryBarrier2 barrier{
+                        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+                        .srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                        .srcAccessMask = toRead ? VK_ACCESS_2_TRANSFER_WRITE_BIT : VK_ACCESS_2_TRANSFER_READ_BIT,
+                        .dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                        .dstAccessMask = toRead ? VK_ACCESS_2_TRANSFER_READ_BIT : VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                        .oldLayout = toRead ? VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                        .newLayout = toRead ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                        .image = view.graph.handle(screen),
+                        .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, first, count, 0, 1},
+                    };
+                    const VkDependencyInfo dependency{
+                        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+                        .imageMemoryBarrierCount = 1,
+                        .pImageMemoryBarriers = &barrier,
+                    };
+                    vkCmdPipelineBarrier2(commands, &dependency);
+                };
+                blit(view.graph.handle(view.sceneColor), 0, view.extent, 0, view.extent);
+                math::Extent2D from = view.extent;
+                for (std::uint32_t level = 1; level < view.screenLevels; ++level)
+                {
+                    const math::Extent2D to{std::max(from.width / 2, 1u), std::max(from.height / 2, 1u)};
+                    turn(level - 1, 1, true);
+                    blit(view.graph.handle(screen), level - 1, from, level, to);
+                    from = to;
+                }
+                if (view.screenLevels > 1)
+                {
+                    turn(0, view.screenLevels - 1, false);
+                }
+            });
+    }
+
     // The blended surfaces and the particles come last, over the sky as over everything else. They
     // test the depth without writing it, which lets particles read it to fade into surfaces.
     std::vector<std::pair<RenderGraph::ImageId, ImageAccess>> transparentAccesses{
@@ -927,6 +1003,10 @@ void VulkanRenderer::addScenePasses(FrameGraph& view)
     {
         transparentAccesses.push_back(
             {*view.created[view.occlusionIndex], ImageAccess::FragmentRead});
+    }
+    if (view.screenIndex)
+    {
+        transparentAccesses.push_back({*view.created[*view.screenIndex], ImageAccess::FragmentRead});
     }
     view.graph.addPass("Transparent", std::move(transparentAccesses),
                        [&](VkCommandBuffer commands)

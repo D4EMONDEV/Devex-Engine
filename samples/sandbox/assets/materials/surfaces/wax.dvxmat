@@ -1,0 +1,7 @@
+# Light enters and leaves a little further: the edge of the shadow is soft and warm.
+[material format=3]
+base_color = vec4(0.9, 0.72, 0.55, 1)
+metallic = 0
+roughness = 0.4
+subsurface = 0.9
+subsurface_color = vec3(1, 0.45, 0.25)

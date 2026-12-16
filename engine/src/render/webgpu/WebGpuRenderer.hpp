@@ -98,6 +98,9 @@ private:
         wgpu::Buffer indices;
         // The joints and weights of a skinned mesh; null for a rigid one.
         wgpu::Buffer skin;
+        // The second coordinates and the colours of its vertices; null for a mesh without.
+        wgpu::Buffer extras;
+        std::uint32_t vertexCount = 0;
         std::vector<asset::Submesh> submeshes;
         math::Aabb bounds;
     };
@@ -107,6 +110,8 @@ private:
         wgpu::Buffer uniform;
         // Its uniforms and textures; made again when a texture it reads goes.
         wgpu::BindGroup group;
+        // The same with the textures of its details, for a surface that has some.
+        wgpu::BindGroup layeredGroup;
         std::uint64_t textureEpoch = 0;
         // The same for a shader of the project: the slots of its uniforms, and its textures.
         wgpu::Buffer slots;
@@ -123,6 +128,11 @@ private:
         asset::ShaderBlend blend = asset::ShaderBlend::Mix;
         bool transparent = false;
         bool castsShadows = true;
+        // Whether it samples what was drawn before the blended surfaces, and which of its textures show its depth, a bit each:
+        // a depth is never filtered, which takes a layout of their own.
+        bool readsScreen = false;
+        std::uint32_t depthTextures = 0;
+        wgpu::BindGroupLayout materialLayout;
         wgpu::ShaderModule module;
         std::array<wgpu::RenderPipeline, 2> meshes;
         std::array<wgpu::RenderPipeline, 4> shadows;
@@ -246,11 +256,21 @@ private:
     // The 3D, in WebGpuScene.cpp.
     [[nodiscard]] core::Result<void> createScenePipelines();
     [[nodiscard]] wgpu::BindGroup materialGroup(GpuMaterial& material);
+    // The pipeline of the surfaces with details, made when first drawn: few projects have any. The index is m_meshPipelines'.
+    [[nodiscard]] const wgpu::RenderPipeline& layeredPipeline(std::uint32_t index);
+    // White vertices without second coordinates, for a mesh that has no others.
+    [[nodiscard]] const wgpu::Buffer& plainExtras(std::uint32_t vertexCount);
+    // The image that keeps what is behind the blended surfaces that bend it, as large as the scene, and the groups of the
+    // scene the surfaces with details read.
+    void prepareScreenReads(std::span<const wgpu::BindGroupEntry> scene);
+    // Fills it, blurrier at every level, between the opaque surfaces and the blended ones.
+    void copyScreen(const wgpu::CommandEncoder& encoder);
     // The shaders of the project, in WebGpuScene.cpp: the one of a kind a material draws with, if WebGPU can; its
     // group, its pipelines.
     [[nodiscard]] GpuShader* shaderOf(const MaterialDesc& material, asset::ShaderKind kind);
     [[nodiscard]] GpuShader* shaderOf(MaterialHandle material, asset::ShaderKind kind);
     [[nodiscard]] wgpu::BindGroup customMaterialGroup(GpuMaterial& material);
+    [[nodiscard]] wgpu::BindGroupLayout customMaterialLayout(std::uint32_t depthTextures) const;
     [[nodiscard]] const wgpu::RenderPipeline& customMeshPipeline(GpuShader& shader, bool skinned);
     [[nodiscard]] const wgpu::RenderPipeline& customShadowPipeline(GpuShader& shader, bool skinned, bool atlas);
     [[nodiscard]] const wgpu::RenderPipeline& customSpritePipeline(GpuShader& shader);
@@ -357,6 +377,8 @@ private:
     wgpu::Sampler m_linearSampler;
     wgpu::Sampler m_nearestSampler;
     wgpu::Sampler m_clampSampler;
+    // Reads a depth, which WebGPU never filters.
+    wgpu::Sampler m_depthSampler;
     wgpu::BindGroupLayout m_textureLayout;
     wgpu::BindGroupLayout m_spriteLayout;
     // The texture and the normal map of a run of sprites, with their samplers.
@@ -473,6 +495,24 @@ private:
     wgpu::BindGroupLayout m_meshDrawLayout;
     // Rigid or skinned, one side or both, opaque or blended: the index is 1 skinned + 2 both sides + 4 blended.
     std::array<wgpu::RenderPipeline, 8> m_meshPipelines;
+    // The same for the surfaces with details, with the scene and the textures they read: all of them, or sixteen.
+    std::array<wgpu::RenderPipeline, 8> m_layeredPipelines;
+    bool m_manyTextures = false;
+    wgpu::BindGroupLayout m_layeredSceneLayout;
+    wgpu::BindGroupLayout m_layeredMaterialLayout;
+    // Read by the opaque surfaces, then by the blended ones, which see what is behind them.
+    std::array<wgpu::BindGroup, 2> m_layeredSceneGroups;
+    wgpu::Buffer m_plainExtras;
+    std::uint32_t m_plainExtraCount = 0;
+    // Whether the frame draws surfaces with details, and whether a blended one reads what is behind it.
+    bool m_layeredSeen = false;
+    bool m_screenRead = false;
+    wgpu::Texture m_screenCopy;
+    math::Extent2D m_screenCopySize;
+    wgpu::RenderPipeline m_screenPipeline;
+    wgpu::Buffer m_screenSettings;
+    // The depth opaque surfaces are given in place of the one they write.
+    wgpu::Texture m_noDepth;
     wgpu::RenderPipeline m_skyPipeline;
     wgpu::Buffer m_sceneBuffer;
     wgpu::Buffer m_lightBuffer;

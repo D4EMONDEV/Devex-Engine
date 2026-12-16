@@ -26,6 +26,22 @@ float4 sceneFragment(SurfaceVertex input, bool frontFacing : SV_IsFrontFace) : S
 }
 
 [shader("vertex")]
+LayeredVertex layeredSceneVertex(uint vertexIndex : SV_VertexID, uint slot : SV_VulkanInstanceID)
+{
+    GpuInstance instance;
+    const DrawData draw = instanceDraw(data, slot, instance);
+    if ((instance.flags & cullSkinned) != 0)
+        return posedLayeredVertex(draw, instance.skinnedVertices[vertexIndex], vertexIndex);
+    return layeredVertex(draw, vertexIndex);
+}
+
+[shader("fragment")]
+float4 layeredSceneFragment(LayeredVertex input, bool frontFacing : SV_IsFrontFace) : SV_Target
+{
+    return layeredFragment(data.scene, data.material, input, frontFacing);
+}
+
+[shader("vertex")]
 DepthVertex prepassVertex(uint vertexIndex : SV_VertexID, uint slot : SV_VulkanInstanceID)
 {
     GpuInstance instance;
@@ -66,7 +82,7 @@ ShadowVertex localShadowVertex(uint vertexIndex : SV_VertexID, uint slot : SV_Vu
 [shader("fragment")]
 void shadowFragment(ShadowVertex input)
 {
-    discardCutout(data.scene, data.material, input.uv);
+    discardCutout(data.scene, data.material, input.cutout);
 }
 
 [shader("vertex")]
@@ -82,6 +98,6 @@ ShadowVertex pickVertex(uint vertexIndex : SV_VertexID, uint slot : SV_VulkanIns
 [shader("fragment")]
 uint pickFragment(ShadowVertex input) : SV_Target
 {
-    discardCutout(data.scene, data.material, input.uv);
+    discardCutout(data.scene, data.material, input.cutout);
     return input.objectId;
 }

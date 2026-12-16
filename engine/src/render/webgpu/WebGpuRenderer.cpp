@@ -110,10 +110,25 @@ void reportError(wgpu::ErrorType type, wgpu::StringView message)
     core::logMessage(core::LogLevel::Error, std::string_view(message), std::source_location::current(), "webgpu");
 }
 
-[[nodiscard]] wgpu::DeviceDescriptor deviceDescriptor(const std::vector<wgpu::FeatureName>& features)
+// What the device reads past the limits every one has: the textures of the surfaces with details, where the adapter has room.
+[[nodiscard]] wgpu::Limits wantedLimits(const wgpu::Adapter& adapter)
+{
+    wgpu::Limits limits;
+    wgpu::Limits offered;
+    if (adapter.GetLimits(&offered) == wgpu::Status::Success && offered.maxSampledTexturesPerShaderStage != wgpu::kLimitU32Undefined &&
+        offered.maxSampledTexturesPerShaderStage >= layeredTextureCount)
+    {
+        limits.maxSampledTexturesPerShaderStage = layeredTextureCount;
+    }
+    return limits;
+}
+
+// `features` and `limits` outlive the request.
+[[nodiscard]] wgpu::DeviceDescriptor deviceDescriptor(const std::vector<wgpu::FeatureName>& features, const wgpu::Limits& limits)
 {
     wgpu::DeviceDescriptor descriptor;
     descriptor.label = "Devex";
+    descriptor.requiredLimits = &limits;
     descriptor.requiredFeatureCount = features.size();
     descriptor.requiredFeatures = features.data();
     descriptor.SetUncapturedErrorCallback(
@@ -325,6 +340,7 @@ void requestBrowserDevice(std::function<void(core::Result<void>)> ready)
     using webgpu::browserDevice;
     using webgpu::deviceDescriptor;
     using webgpu::wantedFeatures;
+    using webgpu::wantedLimits;
     BrowserDevice& stored = browserDevice();
     stored.instance = wgpu::CreateInstance(nullptr);
     // Shared by the two answers: the callbacks of WebGPU are not mutable.
@@ -343,7 +359,9 @@ void requestBrowserDevice(std::function<void(core::Result<void>)> ready)
             device.adapter = std::move(adapter);
             static std::vector<wgpu::FeatureName> features;
             features = wantedFeatures(device.adapter);
-            const wgpu::DeviceDescriptor descriptor = deviceDescriptor(features);
+            static wgpu::Limits limits;
+            limits = wantedLimits(device.adapter);
+            const wgpu::DeviceDescriptor descriptor = deviceDescriptor(features, limits);
             static_cast<void>(device.adapter.RequestDevice(
                 &descriptor, wgpu::CallbackMode::AllowSpontaneous,
                 [answer](wgpu::RequestDeviceStatus deviceStatus, wgpu::Device created, wgpu::StringView deviceMessage) {
@@ -446,7 +464,8 @@ core::Result<void> WebGpuRenderer::initialize()
         return core::makeError(core::ErrorCode::Graphics, "WebGPU found no GPU: {}", failure);
     }
     const std::vector<wgpu::FeatureName> features = wantedFeatures(m_adapter);
-    const wgpu::DeviceDescriptor descriptor = deviceDescriptor(features);
+    const wgpu::Limits limits = wantedLimits(m_adapter);
+    const wgpu::DeviceDescriptor descriptor = deviceDescriptor(features, limits);
     wait(m_instance, m_adapter.RequestDevice(&descriptor, wgpu::CallbackMode::WaitAnyOnly,
                                              [&](wgpu::RequestDeviceStatus status, wgpu::Device device, wgpu::StringView message) {
                                                  if (status == wgpu::RequestDeviceStatus::Success)
@@ -468,6 +487,11 @@ core::Result<void> WebGpuRenderer::initialize()
         return core::makeError(core::ErrorCode::Platform, "WebGPU cannot draw into this window");
     }
     m_queue = m_device.GetQueue();
+    wgpu::Limits given;
+    m_manyTextures = m_device.GetLimits(&given) == wgpu::Status::Success &&
+                     given.maxSampledTexturesPerShaderStage != wgpu::kLimitU32Undefined &&
+                     given.maxSampledTexturesPerShaderStage >= layeredTextureCount &&
+                     (m_config.textureUnits == 0 || m_config.textureUnits >= layeredTextureCount);
     m_blockCompression = m_device.HasFeature(wgpu::FeatureName::TextureCompressionBC);
 
     wgpu::AdapterInfo info;
@@ -548,6 +572,8 @@ core::Result<void> WebGpuRenderer::createPipelines()
     clamp.addressModeU = clamp.addressModeV = clamp.addressModeW = wgpu::AddressMode::ClampToEdge;
     clamp.maxAnisotropy = 1;
     m_clampSampler = m_device.CreateSampler(&clamp);
+    const wgpu::SamplerDescriptor unfiltered;
+    m_depthSampler = m_device.CreateSampler(&unfiltered);
 
     const std::array textureEntries{textureEntry(0, wgpu::ShaderStage::Fragment), samplerEntry(1, wgpu::ShaderStage::Fragment)};
     m_textureLayout = bindGroupLayout(m_device, "Texture", textureEntries);
@@ -765,6 +791,8 @@ void WebGpuRenderer::ensureSceneTarget(math::Extent2D size)
     m_depthTarget = m_device.CreateTexture(&depth);
     m_depthView = m_depthTarget.CreateView();
     m_sceneSize = size;
+    // The materials that read it bind it again.
+    ++m_textureEpoch;
 }
 
 const GpuInfo& WebGpuRenderer::gpu() const noexcept
@@ -828,6 +856,11 @@ core::Result<MeshHandle> WebGpuRenderer::createMesh(const asset::MeshData& mesh)
     {
         gpu.skin = upload(mesh.skin.data(), mesh.skin.size() * sizeof(asset::VertexSkin), wgpu::BufferUsage::Vertex, "Skin");
     }
+    if (!mesh.extras.empty())
+    {
+        gpu.extras = upload(mesh.extras.data(), mesh.extras.size() * sizeof(asset::VertexExtra), wgpu::BufferUsage::Vertex, "Vertex colours");
+    }
+    gpu.vertexCount = static_cast<std::uint32_t>(mesh.vertices.size());
     gpu.submeshes = mesh.submeshes;
     if (gpu.submeshes.empty())
     {
@@ -1020,7 +1053,18 @@ WebGpuRenderer::GpuShader WebGpuRenderer::gpuShaderOf(const asset::ShaderData& s
                   .cull = shader.cull,
                   .blend = shader.blend,
                   .transparent = shader.transparent,
-                  .castsShadows = shader.castsShadows};
+                  .castsShadows = shader.castsShadows,
+                  .readsScreen = std::ranges::contains(shader.parameters, asset::ShaderHint::Screen, &asset::ShaderParameter::hint)};
+    std::uint32_t texture = 0;
+    for (const asset::ShaderParameter& parameter : shader.parameters)
+    {
+        if (parameter.type == asset::ShaderParameterType::Texture && texture < 32)
+        {
+            gpu.depthTextures |= parameter.hint == asset::ShaderHint::Depth ? 1U << texture : 0;
+            ++texture;
+        }
+    }
+    gpu.materialLayout = gpu.depthTextures != 0 ? customMaterialLayout(gpu.depthTextures) : m_customMaterialLayout;
     if (!shader.wgsl.empty())
     {
         wgpu::ShaderSourceWGSL wgsl;
@@ -1515,6 +1559,7 @@ core::Result<void> WebGpuRenderer::endFrame()
         drawGrass(pass);
         pass.End();
     }
+    copyScreen(encoder);
     {
         // Blended meshes, particles and sprites, in Vulkan's order, testing the depth of the opaque surfaces without
         // writing it, which particles read to fade where they meet them.

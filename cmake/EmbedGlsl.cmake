@@ -66,8 +66,14 @@ foreach(input IN LISTS INPUTS)
             message(FATAL_ERROR "${input}: ${entry} is neither a vertex nor a fragment shader, which OpenGL ES 3.0 has alone")
         endif()
         set(spirv "${WORK}/${entry}.spv")
+        # The surfaces with details choose their textures in functions, whose dead branches only the optimizer removes: left,
+        # they would read one texture more than the sixteen OpenGL ES 3.0 promises.
+        set(optimization "")
+        if(entry MATCHES "[lL]ayered")
+            set(optimization -O2)
+        endif()
         devex_run("${SLANGC}" "${input}" -target spirv -entry "${entry}" -stage ${stage} -matrix-layout-column-major
-                  -DDEVEX_OPENGL=1 -o "${spirv}")
+                  -DDEVEX_OPENGL=1 ${optimization} -o "${spirv}")
         devex_run("${SPIRV_CROSS}" "${spirv}" --reflect)
         devex_locations("${devex_output}" ${renamed} locations)
         set(renames "")
@@ -75,6 +81,9 @@ foreach(input IN LISTS INPUTS)
             list(APPEND renames --rename-interface-variable ${direction} ${location} "devex_varying${location}")
         endforeach()
         devex_run("${SPIRV_CROSS}" "${spirv}" --es --version 300 --no-420pack-extension ${renames})
+        # Vulkan's floats have 32 bits. What spirv-cross leaves without a precision, such as float(a whole number), would be
+        # computed on the 16 of mediump by phones and recent cards, where the bits of a sample's number overflow.
+        string(REPLACE "precision mediump float;" "precision highp float;" devex_output "${devex_output}")
         devex_hex("${devex_output}" es)
         devex_run("${SPIRV_CROSS}" "${spirv}" --no-es --version 330 --no-420pack-extension ${renames})
         devex_hex("${devex_output}" core)

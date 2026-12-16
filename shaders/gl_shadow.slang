@@ -2,6 +2,8 @@
 // cascade of the sun's shadow map, or into the tile of the atlas that a local light was given. Each instance arrives as
 // attributes, laid out as those of gl_mesh.slang, and the bones from the same texture.
 
+import surface_details;
+
 struct ViewData
 {
     float4x4 viewProjection;
@@ -18,8 +20,9 @@ struct MaterialData
     float occlusionStrength;
     uint alphaMode;
     uint doubleSided;
-    uint padding0;
+    uint features;
     uint padding1;
+    float4 details[8];
 };
 
 ConstantBuffer<ViewData> shadowView;
@@ -33,8 +36,15 @@ static const uint bonesPerRow = 256;
 struct ShadowVertex
 {
     float4 position : SV_Position;
-    float2 uv : TEXCOORD0;
+    // What a cut-out material is cut by: coordinates, moved and repeated as it says, and the opacity of the vertex.
+    float3 cutout : TEXCOORD0;
 };
+
+float3 cutoutOf(float2 uv, float4 color)
+{
+    const float2 moved = (material.features & featureUvTransform) != 0 ? uv * material.details[0].xy + material.details[0].zw : uv;
+    return float3(moved, (material.features & featureVertexColor) != 0 ? color.a : 1.0);
+}
 
 // Every attribute of a draw in one structure, at the locations the vertex arrays give them: Slang counts the locations
 // of each parameter from where the one before ends. The vertex, then the skin of a skinned one, then the instance: the
@@ -51,6 +61,7 @@ struct MeshInput
     [[vk::location(9)]] float4 world3 : WORLD3;
     [[vk::location(10)]] uint2 lights : LIGHTS;
     [[vk::location(11)]] uint2 bones : BONES;
+    [[vk::location(15)]] float4 color : COLOR;
 };
 
 struct SkinnedInput
@@ -67,6 +78,7 @@ struct SkinnedInput
     [[vk::location(9)]] float4 world3 : WORLD3;
     [[vk::location(10)]] uint2 lights : LIGHTS;
     [[vk::location(11)]] uint2 bones : BONES;
+    [[vk::location(15)]] float4 color : COLOR;
 };
 
 // The matrix of an instance, from its columns.
@@ -101,7 +113,7 @@ ShadowVertex shadowVertex(MeshInput input)
     ShadowVertex output;
     const float4x4 world = worldOf(input.world0, input.world1, input.world2, input.world3);
     output.position = mul(shadowView.viewProjection, mul(world, float4(input.position, 1.0)));
-    output.uv = input.uv;
+    output.cutout = cutoutOf(input.uv, input.color);
     return output;
 }
 
@@ -110,7 +122,7 @@ ShadowVertex skinnedShadowVertex(SkinnedInput input)
 {
     ShadowVertex output;
     output.position = mul(shadowView.viewProjection, mul(skinnedWorld(input), float4(input.position, 1.0)));
-    output.uv = input.uv;
+    output.cutout = cutoutOf(input.uv, input.color);
     return output;
 }
 
@@ -118,7 +130,7 @@ ShadowVertex skinnedShadowVertex(SkinnedInput input)
 void shadowFragment(ShadowVertex input)
 {
     // Cut-out materials cast shadows only where they are opaque.
-    const float alpha = material.baseColorFactor.a * baseColorTexture.Sample(input.uv).a;
+    const float alpha = material.baseColorFactor.a * baseColorTexture.Sample(input.cutout.xy).a * input.cutout.z;
     if (material.alphaMode == alphaModeMask && alpha < material.alphaCutoff)
     {
         discard;

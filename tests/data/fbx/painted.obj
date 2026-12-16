@@ -1,0 +1,18 @@
+# A square whose corners have colours, as MeshLab and Blender write them after the positions, and no material; then a varnished triangle.
+mtllib painted.mtl
+o Painted
+v 0 0 0 1 0 0
+v 1 0 0 0.5 0.5 0.5
+v 1 1 0 1 1 1
+v 0 1 0 0 0 1
+vt 0 0
+vt 1 0
+vt 1 1
+vt 0 1
+f 1/1 2/2 3/3 4/4
+o Varnished
+v 0 0 1
+v 1 0 1
+v 1 1 1
+usemtl Lacquer
+f 5/1 6/2 7/3

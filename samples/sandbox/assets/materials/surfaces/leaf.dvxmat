@@ -1,0 +1,7 @@
+# A leaf against the light: what comes from behind goes through.
+[material format=3]
+base_color = vec4(0.13, 0.32, 0.05, 1)
+metallic = 0
+roughness = 0.6
+double_sided = true
+backlight = vec3(0.6, 1, 0.2)
