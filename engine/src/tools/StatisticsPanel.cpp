@@ -2,6 +2,7 @@
 // top, then a card for each measure of the frames with its curve over the last frames, what it is now
 // and the most it reached. The measures are recorded every frame, the panel shown or not.
 #include "SettingsUi.hpp"
+#include "EditorLanguage.hpp"
 
 #include <devex/animation/AnimationWorld.hpp>
 #include <devex/core/Profiler.hpp>
@@ -48,7 +49,7 @@ struct Measure
 
 [[nodiscard]] std::string megabytes(float value)
 {
-    return std::format("{:.1f} MB", value);
+    return editorFormat("{:.1f} MB", value);
 }
 
 const std::array measures{
@@ -274,11 +275,11 @@ void StatisticsUi::update(ToolsState& state, EditorUiKit& kit, const scene::Scen
         }
         // Read once: MSVC 14.52 takes each read of an empty history in Release for a division by zero below.
         const float latest = history.last();
-        std::string reading = std::format("{} now, {} at most", measure.format(latest), measure.format(history.maximum()));
+        std::string reading = editorFormat("{} now, {} at most", measure.format(latest), measure.format(history.maximum()));
         if (measure.history == &Monitors::frameTime && latest > 0.0f)
         {
-            reading = std::format("{} now ({:.0f} FPS), {} at most", measure.format(latest), 1000.0f / latest,
-                                  measure.format(history.maximum()));
+            reading = editorFormat("{} now ({:.0f} FPS), {} at most", measure.format(latest), 1000.0f / latest,
+                                   measure.format(history.maximum()));
         }
         this->scene().get<scene::UiText>(monitors[index].reading).text = std::move(reading);
     }
@@ -286,7 +287,7 @@ void StatisticsUi::update(ToolsState& state, EditorUiKit& kit, const scene::Scen
     this->scene().get<scene::UiText>(textures).text = std::format("{}", stats.textureCount);
     this->scene().get<scene::UiText>(materials).text = std::format("{}", stats.materialCount);
     this->scene().get<scene::UiText>(undoSteps).text = std::format("{}", state.history.undoCount());
-    layoutCards();
+    layoutCards(kit);
     panel.update(kit, delta, UiPanel::zoomFor(font));
     answerForm();
 
@@ -299,8 +300,8 @@ void StatisticsUi::update(ToolsState& state, EditorUiKit& kit, const scene::Scen
         if (at >= 0 && static_cast<std::size_t>(at) < plot.values.size())
         {
             const std::size_t ago = plot.values.size() - 1 - static_cast<std::size_t>(at);
-            tooltip(monitors[index].plot, ago == 0 ? std::format("{}, this frame", measures[index].format(plot.values[static_cast<std::size_t>(at)]))
-                                                   : std::format("{}, {} frames ago", measures[index].format(plot.values[static_cast<std::size_t>(at)]), ago));
+            tooltip(monitors[index].plot, ago == 0 ? editorFormat("{}, this frame", measures[index].format(plot.values[static_cast<std::size_t>(at)]))
+                                                   : editorFormat("{}, {} frames ago", measures[index].format(plot.values[static_cast<std::size_t>(at)]), ago));
         }
     }
     static_cast<void>(scene);

@@ -223,9 +223,9 @@ void AnimationUi::build(EditorUiKit& kit)
     bar = add({}, "Bar", UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 0.0f}, .offsetMin = {side, 0.0f}, .offsetMax = {-side, barHeight()}});
     scene().add<scene::UiLayout>(bar, scene::UiLayout{.kind = scene::UiLayoutKind::Row, .spacing = font * 0.6f, .align = scene::TextAlign::Left});
     glyph = icon(kit, bar, middle({iconSize, iconSize}), Icon::Film, {});
-    name = text(bar, middle({font * 6.0f, tall}), "", "text", true);
+    name = asWritten(text(bar, middle({font * 6.0f, tall}), "", "text", true));
     clipBox = add(bar, "Clip", middle({font * 14.0f, tall}));
-    clipList = choice(clipBox);
+    clipList = asWritten(choice(clipBox));
     tooltip(clipList, "The clip the Animator plays");
     play = button(kit, bar, Icon::Play, "Pause", "button", 0.0f, tall);
     stop = button(kit, bar, Icon::Square, "Stop", "button", 0.0f, tall);
@@ -354,8 +354,8 @@ void AnimationUi::fillTracks(const animation::Clip& clip)
         {
             scene().add<scene::UiImage>(row, scene::UiImage{.color = {1.0f, 1.0f, 1.0f, 0.025f}, .raycastTarget = false});
         }
-        text(row, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {0.0f, 1.0f}, .offsetMin = {font * 0.5f, 0.0f}, .offsetMax = {namesWidth() - 4.0f, 0.0f}},
-             made[index].joint, "text");
+        asWritten(text(row, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {0.0f, 1.0f}, .offsetMin = {font * 0.5f, 0.0f}, .offsetMax = {namesWidth() - 4.0f, 0.0f}},
+                       made[index].joint, "text"));
         const Entity keys = add(row, "Keys", UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {namesWidth(), 0.0f}, .offsetMax = {-rightPad(), 0.0f}});
         scene().add<scene::UiPlot>(keys, scene::UiPlot{.values = made[index].times,
                                                        .kind = scene::UiPlotKind::Marks,

@@ -4,6 +4,7 @@
 // gives it: those of the standard surface, or the uniforms of the shader as their hints show them.
 // Every change is written to the file and imported again, so that the scene follows at once.
 #include "InspectorUi.hpp"
+#include "EditorLanguage.hpp"
 
 #include <devex/asset/Artifact.hpp>
 #include <devex/asset/import/MaterialFile.hpp>
@@ -72,7 +73,7 @@ using Button = PanelButton;
     switch (parameter.hint)
     {
     case asset::ShaderHint::Range:
-        text += std::format("  [{:g} to {:g}]", parameter.range.x, parameter.range.y);
+        text += editorFormat("  [{:g} to {:g}]", parameter.range.x, parameter.range.y);
         break;
     case asset::ShaderHint::Color:
         text += "  colour";
@@ -204,7 +205,7 @@ public:
             }
         }
 
-        Section& uniforms = ui.card(kit, std::format("Uniforms ({})", shader.parameters.size()));
+        Section& uniforms = ui.card(kit, editorFormat("Uniforms ({})", shader.parameters.size()));
         if (shader.parameters.empty())
         {
             ui.note(&uniforms, "None: the materials of this shader give it no values.");
@@ -216,16 +217,16 @@ public:
 
         if (!shader.diagnostics.empty())
         {
-            Section& errors = ui.card(kit, std::format("Errors and warnings ({})", shader.diagnostics.size()));
+            Section& errors = ui.card(kit, editorFormat("Errors and warnings ({})", shader.diagnostics.size()));
             for (const asset::ShaderDiagnostic& diagnostic : shader.diagnostics)
             {
-                std::string where = diagnostic.line > 0 ? std::format("Line {}: ", diagnostic.line) : std::string{};
+                std::string where = diagnostic.line > 0 ? editorFormat("Line {}: ", diagnostic.line) : std::string{};
                 if (diagnostic.node != 0)
                 {
                     const asset::ShaderGraphNode* const node = state.shaderGraphEditor.asset == state.selectedAsset
                                                                    ? state.shaderGraphEditor.graph.find(diagnostic.node)
                                                                    : nullptr;
-                    where = node != nullptr ? std::format("{}: ", asset::nodeTitle(*node)) : std::format("Node {}: ", diagnostic.node);
+                    where = node != nullptr ? std::format("{}: ", asset::nodeTitle(*node)) : editorFormat("Node {}: ", diagnostic.node);
                 }
                 ui.note(&errors, where + diagnostic.message, diagnostic.error ? "error" : "warning", 2.0f);
             }
@@ -529,7 +530,7 @@ public:
         }
         Section& shaderCard = ui.card(kit, "Shader");
         const FormRow shaderRow = ui.formRow(shaderCard, "Shader");
-        m_shaderChoice = ui.choice(shaderRow.editor);
+        m_shaderChoice = ui.asWritten(ui.choice(shaderRow.editor));
         ui.tooltip(shaderRow.editor, "The standard surface, or a shader of the project that draws the material");
         if (m_material.shader.isValid())
         {
@@ -559,7 +560,7 @@ public:
             }
             if (!instances.empty())
             {
-                ui.note(&card, std::format("Instance uniforms ({}) are given by each object, under Instance Shader Parameters in its renderer.", instances),
+                ui.note(&card, editorFormat("Instance uniforms ({}) are given by each object, under Instance Shader Parameters in its renderer.", instances),
                         "dim", 2.0f);
             }
         }
@@ -571,6 +572,11 @@ public:
                 ui.addGroup(card, field.group);
             FieldRow& made = m_rows.emplace_back();
             made.row = ui.formRow(card, field.label);
+            // The uniforms of a shader of the project keep their names.
+            if (m_material.shader.isValid())
+            {
+                ui.asWritten(made.row.label);
+            }
             if (!field.tooltip.empty())
             {
                 ui.tooltip(made.row.editor, field.tooltip);
@@ -579,6 +585,10 @@ public:
             if (field.type == asset::ShaderParameterType::Texture || !field.options.empty())
             {
                 made.control = ui.choice(made.row.editor, field.options);
+                if (field.type == asset::ShaderParameterType::Texture)
+                {
+                    ui.asWritten(made.control);
+                }
             }
             else if (field.type == asset::ShaderParameterType::Bool)
             {
@@ -620,7 +630,7 @@ public:
         }
         // The standard surface, then the shaders of the project.
         m_shaderOptions.assign(1, asset::AssetId{});
-        std::vector<std::string> labels{"Standard"};
+        std::vector<std::string> labels{std::string(editorText("Standard"))};
         std::int32_t selected = 0;
         for (const asset::AssetInfo& info : state.database->assets(asset::AssetType::Shader))
         {

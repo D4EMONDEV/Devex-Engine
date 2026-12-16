@@ -1,4 +1,5 @@
 #include "SettingsUi.hpp"
+#include "EditorLanguage.hpp"
 #include "EditorModal.hpp"
 
 #include <devex/core/File.hpp>
@@ -175,13 +176,13 @@ void DebuggingUi::update(ToolsState& state, EditorUiKit& kit, core::Duration del
     scene().get<scene::UiText>(process).text =
         separate && !state.externalPlay.running
             ? "Start Play for the game PID"
-            : std::format("{}, process {}",
-                          state.externalPlay.running ? "devex-player" : "devex-editor",
-                          debugger.processId);
+            : editorFormat("{}, process {}",
+                           state.externalPlay.running ? "devex-player" : "devex-editor",
+                           debugger.processId);
     enable(copy, !separate || state.externalPlay.running);
     scene().get<scene::UiToggle>(wait).value = state.waitForDebugger;
     scene().get<UiRect>(stopWaiting.entity).visible = debugger.waiting;
-    layoutCards();
+    layoutCards(kit);
     panel.update(kit, delta, UiPanel::zoomFor(font));
     answerForm();
 

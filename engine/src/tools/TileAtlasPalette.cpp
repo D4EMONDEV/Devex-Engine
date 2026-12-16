@@ -1,4 +1,5 @@
 #include "TileAtlasPalette.hpp"
+#include "EditorLanguage.hpp"
 
 #include "FormUi.hpp"
 #include "ToolsState.hpp"
@@ -138,7 +139,7 @@ void TileAtlasPalette::build(FormUi& ui, EditorUiKit& kit, Section& section)
     const auto first = section.lines.size();
     const auto row = ui.formRow(section, "Source");
     m_sourceRow = row.row;
-    m_sourceChoice = ui.choice(row.editor);
+    m_sourceChoice = ui.asWritten(ui.choice(row.editor));
     ui.tooltip(m_sourceChoice, "The original image; tile positions and empty spaces are preserved");
     m_toolbar = ui.actions(&section);
     m_zoomOut = ui.button(kit, m_toolbar, Icon::Minus, "", "button", ui.line, ui.line - 4);
@@ -229,7 +230,7 @@ void TileAtlasPalette::sync(FormUi& ui, Section& section, const ToolsState& stat
             if (item.texture == previous)
                 m_source = i;
             const auto* info = state.database ? state.database->find(item.texture) : nullptr;
-            labels.push_back(!item.texture.isValid() ? "Tiles without an available sprite"
+            labels.push_back(!item.texture.isValid() ? std::string(editorText("Tiles without an available sprite"))
                              : info                  ? info->name
                                                      : item.texture.uuid.toString());
         }
@@ -419,7 +420,7 @@ std::optional<std::uint32_t> TileAtlasPalette::answer(FormUi& ui, ToolsState& st
                     : std::nullopt;
     ui.tooltip(m_pane,
                m_hovered.value_or(0) != 0
-                   ? std::format("Tile {}. Click to paint; wheel to zoom.", *m_hovered)
+                   ? editorFormat("Tile {}. Click to paint; wheel to zoom.", *m_hovered)
                    : "No tile here. Wheel to zoom; middle or right drag to move the sheet.");
     // The next layout must be drawn even when the editor sleeps between input events.
     if (beforeOffset != m_view.offset || beforeScale != m_view.scale || beforeHover != m_hovered ||

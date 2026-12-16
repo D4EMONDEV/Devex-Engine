@@ -1,4 +1,5 @@
 #include "RemoteScenePanel.hpp"
+#include "EditorLanguage.hpp"
 #include "ToolsState.hpp"
 
 #include <algorithm>
@@ -210,7 +211,7 @@ void RemoteSceneUi::update(ToolsState& state, EditorUiKit& kit, core::Duration d
             if (processes[index] == 0)
                 continue;
             choices.push_back(static_cast<std::uint32_t>(index + 1));
-            dropdown.options.push_back(std::format("Player {}", index + 1));
+            dropdown.options.push_back(editorFormat("Player {}", index + 1));
         }
         dropdown.interactable = choices.size() > 1;
     }
@@ -244,7 +245,7 @@ void RemoteSceneUi::update(ToolsState& state, EditorUiKit& kit, core::Duration d
     else if (!snapshot)
         message = "Waiting for the scene";
     else if (snapshot->treeLimited)
-        message = std::format("First {} entities shown", snapshot->entities.size());
+        message = editorFormat("First {} entities shown", snapshot->entities.size());
     else if (visible.empty())
         message = search.empty() ? "No entities" : "No matching entities";
     else

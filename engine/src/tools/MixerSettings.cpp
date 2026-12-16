@@ -99,7 +99,7 @@ void ProjectSettingsUi::buildAudio(EditorUiKit& kit)
         made.bypass = toggle(bypass.editor);
         tooltip(bypass.row, "The sounds go through without the effects");
         const FormRow send = formRow(card, "Send");
-        made.send = choice(send.editor);
+        made.send = asWritten(choice(send.editor));
         tooltip(send.row, "Where the sounds of the bus go on to: Master, or a bus before it");
         buildEffects(card, made, project.audio.buses[index].effects);
         if (index > 0)

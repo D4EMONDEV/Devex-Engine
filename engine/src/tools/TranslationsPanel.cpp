@@ -2,6 +2,7 @@
 // languages across, edited in place and written back to its .csv file; and the page of the
 // inspector for such a file.
 #include "EditorFrame.hpp"
+#include "EditorLanguage.hpp"
 #include "InspectorUi.hpp"
 #include "SettingsUi.hpp"
 
@@ -256,7 +257,9 @@ TranslationsUi::Row TranslationsUi::makeRow(EditorUiKit& kit, Entity parent, boo
         scene().add<scene::UiButton>(cell.entity);
         scene().add<scene::UiContextMenu>(cell.entity, scene::UiContextMenu{.popup = scene().reference(isHeader ? columnMenu : rowMenu)});
         scene().get<UiRect>(cell.entity).clipChildren = true;
-        cell.label = text(cell.entity, whole(math::Vec4{font * 0.45f, 0.0f, font * 0.45f, 0.0f}), "", isHeader ? "text" : "text", isHeader);
+        cell.label = text(cell.entity, whole(math::Vec4{font * 0.45f, 0.0f, font * 0.45f, 0.0f}), "", "text", isHeader);
+        // A table of the game: its keys and its messages show as written.
+        asWritten(cell.label);
         if (isHeader)
         {
             cell.badge = text(cell.entity, UiRect{.anchorMin = {1.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {-font * 2.6f, 0.0f}, .offsetMax = {-font * 0.4f, 0.0f}},
@@ -626,7 +629,7 @@ void TranslationsUi::fill(EditorUiKit& kit)
         const Cell& cell = header.cells[column];
         const std::string& name = cellOf(csv, 0, column);
         const bool language = isLanguageColumn(csv, column);
-        std::string label = column == 0 ? std::string("Key") : language ? std::format("{} ({})", asset::languageName(name), name) : name;
+        std::string label = column == 0 ? std::string(editorText("Key")) : language ? std::format("{} ({})", asset::languageName(name), name) : name;
         scene::UiText& shownLabel = scene().get<scene::UiText>(cell.label);
         if (shownLabel.text != label)
         {
@@ -641,10 +644,10 @@ void TranslationsUi::fill(EditorUiKit& kit)
         scene::UiText& badge = scene().get<scene::UiText>(cell.badge);
         badge.text = count > 0 ? std::format("{}", count) : std::string{};
         tooltip(cell.entity, column == 0 ? "The keys: what the interfaces and the code write. Click a cell to change it."
-                             : language  ? (count > 0 ? std::format("{} key{} not translated into {} yet. Click to change the code.", count,
-                                                                   count == 1 ? " is" : "s are", asset::languageName(name))
-                                                      : std::format("Everything is translated into {}. Click to change the code.",
-                                                                    asset::languageName(name)))
+                             : language  ? (count > 0 ? editorFormat("{} key{} not translated into {} yet. Click to change the code.", count,
+                                                                   count == 1 ? "" : "s", asset::languageName(name))
+                                                      : editorFormat("Everything is translated into {}. Click to change the code.",
+                                                                     asset::languageName(name)))
                                          : "A column of notes, which the game leaves out");
         scene().get<scene::UiImage>(cell.entity).color = linearColor(colors.outer);
     }
@@ -668,7 +671,7 @@ void TranslationsUi::fill(EditorUiKit& kit)
             const std::string& value = cellOf(csv, tableRow, column);
             const bool absent = keyed && value.empty() && isLanguageColumn(csv, column);
             scene::UiText& label = scene().get<scene::UiText>(cell.label);
-            const std::string& written = value.empty() && column == 0 ? std::string("(no key)") : value;
+            const std::string& written = value.empty() && column == 0 ? std::string(editorText("(no key)")) : value;
             if (label.text != written)
             {
                 label.text = written;
@@ -812,7 +815,7 @@ void TranslationsUi::update(ToolsState& state, EditorUiKit& kit, core::Duration 
     const std::string message = tables.empty() ? "No table of translations yet. New Table makes one: keys down, languages across, in a .csv "
                                                  "file that spreadsheets open too. The texts of the interfaces whose text is a key show its "
                                                  "translation, and Localization.Tr gives it to the code."
-                                : !error.empty() ? std::format("This table cannot be read: {}", error)
+                                : !error.empty() ? editorFormat("This table cannot be read: {}", error)
                                 : visible.empty() && csv.rows.size() > 1 ? "No key matches the filter."
                                 : visible.empty() ? "No key yet: + Key adds one."
                                                   : std::string{};
@@ -1071,14 +1074,14 @@ public:
         }
 
         Section& contents = ui.card(kit, "Translations");
-        ui.note(&contents, std::format("{} key{} in {} language{}", m_table.keys.size(), m_table.keys.size() == 1 ? "" : "s",
-                                       m_table.languages.size(), m_table.languages.size() == 1 ? "" : "s"));
+        ui.note(&contents, editorFormat("{} key{} in {} language{}", m_table.keys.size(), m_table.keys.size() == 1 ? "" : "s",
+                                        m_table.languages.size(), m_table.languages.size() == 1 ? "" : "s"));
         for (std::size_t language = 0; language < m_table.languages.size(); ++language)
         {
             const std::size_t count = missing(language);
             ui.note(&contents,
-                    count == 0 ? std::format("{} ({}): complete", asset::languageName(m_table.languages[language]), m_table.languages[language])
-                               : std::format("{} ({}): {} missing", asset::languageName(m_table.languages[language]), m_table.languages[language], count),
+                    count == 0 ? editorFormat("{} ({}): complete", asset::languageName(m_table.languages[language]), m_table.languages[language])
+                               : editorFormat("{} ({}): {} missing", asset::languageName(m_table.languages[language]), m_table.languages[language], count),
                     count == 0 ? "dim" : "warning");
         }
         ui.note(&contents, "The texts of the interfaces whose text is a key show its translation; Localization.Tr gives it to C#.", "dim", 2.0f);

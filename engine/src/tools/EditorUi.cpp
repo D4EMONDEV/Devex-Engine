@@ -403,7 +403,7 @@ const asset::FontData* EditorUiKit::fontData(asset::AssetId font)
     return baked(font).data.get();
 }
 
-float EditorUiKit::textWidth(asset::AssetId font, std::string_view text, float size)
+float EditorUiKit::textWidth(asset::AssetId font, std::string_view text, float size, bool translated)
 {
     const asset::FontData* const data = fontData(font);
     if (data == nullptr)
@@ -411,7 +411,7 @@ float EditorUiKit::textWidth(asset::AssetId font, std::string_view text, float s
         return 0.0f;
     }
     // Measured once for a font and a size; the fonts of the kit never change once baked.
-    const std::uint64_t face = font == boldFont() ? 1 : font == monoFont() ? 2 : 0;
+    const std::uint64_t face = (font == boldFont() ? 1u : font == monoFont() ? 2u : 0u) | (translated ? 0u : 4u);
     auto& widths = m_widths[(face << 32) | std::bit_cast<std::uint32_t>(size)];
     if (const auto known = widths.find(text); known != widths.end())
     {
@@ -422,8 +422,7 @@ float EditorUiKit::textWidth(asset::AssetId font, std::string_view text, float s
     {
         widths.clear();
     }
-    // As the panel shows it, in the language of the editor.
-    const float width = ui::measureText(*data, editorText(text), ui::TextStyle{.size = size, .wrap = false}).x;
+    const float width = ui::measureText(*data, translated ? editorText(text) : text, ui::TextStyle{.size = size, .wrap = false}).x;
     widths.emplace(std::string(text), width);
     return width;
 }
@@ -1081,8 +1080,26 @@ void PanelBuilder::relabel(EditorUiKit& kit, const PanelButton& target, std::str
     {
         shown.text = std::string(label);
         scene::UiRect& rect = scene().get<scene::UiRect>(target.label);
-        rect.offsetMax.x = rect.offsetMin.x + kit.textWidth(EditorUiKit::regularFont(), label, font) + 2.0f;
+        rect.offsetMax.x = rect.offsetMin.x + kit.textWidth(EditorUiKit::regularFont(), label, font, shown.translate) + 2.0f;
     }
+}
+
+scene::Entity PanelBuilder::asWritten(scene::Entity shown)
+{
+    scene().get<scene::UiText>(shown).translate = false;
+    return shown;
+}
+
+PanelButton PanelBuilder::asWritten(EditorUiKit& kit, const PanelButton& target)
+{
+    scene::UiText& label = scene().get<scene::UiText>(asWritten(target.label));
+    scene::UiRect& rect = scene().get<scene::UiRect>(target.label);
+    // A label that fills its row keeps filling it.
+    if (rect.anchorMin.x == rect.anchorMax.x)
+    {
+        rect.offsetMax.x = rect.offsetMin.x + kit.textWidth(label.font, label.text, label.size, false) + 2.0f;
+    }
+    return target;
 }
 
 void PanelBuilder::enable(const PanelButton& target, bool enabled)
@@ -1250,7 +1267,8 @@ PanelButton PanelBuilder::menuItem(EditorUiKit& kit, scene::Entity menu, std::op
         scene().get<scene::UiRect>(made.label) = rects::grow(font * 1.9f);
         scene().get<scene::UiRect>(made.label).style = "text";
         const scene::Entity keys = add(made.entity, "Shortcut", rects::middle({font * 5.5f, font * 1.9f}), "dim");
-        scene().add<scene::UiText>(keys, scene::UiText{.text = std::string(shortcut),
+        scene().add<scene::UiText>(keys, scene::UiText{.text = editorKeys(shortcut),
+                                                       .translate = false,
                                                        .font = EditorUiKit::regularFont(),
                                                        .size = font * 0.9f,
                                                        .align = scene::TextAlign::Right,

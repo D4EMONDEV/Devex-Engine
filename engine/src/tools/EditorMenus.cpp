@@ -1,4 +1,5 @@
 #include "EditorFrame.hpp"
+#include "EditorLanguage.hpp"
 #include "EditorModal.hpp"
 #include "SettingsUi.hpp"
 #include "ToolsState.hpp"
@@ -92,7 +93,7 @@ void openPath(ToolsState& state, const std::filesystem::path& path)
 void addHistoryEntries(ToolsState& state, std::vector<MenuEntry>& entries)
 {
     const Command* const nextUndo = state.history.nextUndo();
-    entries.push_back({.icon = Icon::Undo, .label = nextUndo != nullptr ? std::format("Undo {}", nextUndo->description()) : std::string("Undo"),
+    entries.push_back({.icon = Icon::Undo, .label = nextUndo != nullptr ? editorFormat("Undo {}", editorText(nextUndo->description())) : std::string("Undo"),
                        .shortcut = "Ctrl+Z", .enabled = nextUndo != nullptr,
                        .action = [](ToolsState& tools, scene::Scene& edited) {
                            if (tools.history.nextUndo() != nullptr)
@@ -101,7 +102,7 @@ void addHistoryEntries(ToolsState& state, std::vector<MenuEntry>& entries)
                            }
                        }});
     const Command* const nextRedo = state.history.nextRedo();
-    entries.push_back({.icon = Icon::Redo, .label = nextRedo != nullptr ? std::format("Redo {}", nextRedo->description()) : std::string("Redo"),
+    entries.push_back({.icon = Icon::Redo, .label = nextRedo != nullptr ? editorFormat("Redo {}", editorText(nextRedo->description())) : std::string("Redo"),
                        .shortcut = "Ctrl+Y", .enabled = nextRedo != nullptr,
                        .action = [](ToolsState& tools, scene::Scene& edited) {
                            if (tools.history.nextRedo() != nullptr)
@@ -227,7 +228,7 @@ void addPanelEntries(ToolsState& state, std::vector<MenuEntry>& entries)
     MenuEntry layouts{.icon = Icon::LayoutDashboard, .label = "Editor Layout"};
     for (std::size_t index = 0; index < state.savedLayouts.size(); ++index)
     {
-        layouts.children.push_back({.label = state.savedLayouts[index].first, .action = [index](ToolsState& tools, scene::Scene&) {
+        layouts.children.push_back({.label = state.savedLayouts[index].first, .written = true, .action = [index](ToolsState& tools, scene::Scene&) {
                                         if (index < tools.savedLayouts.size())
                                         {
                                             tools.dock = tools.savedLayouts[index].second;
@@ -453,7 +454,7 @@ void MenuBarUi::build(EditorUiKit& kit, ToolsMode mode)
             title(name);
         }
         add(left, "Gap", middle({font * 0.4f, 1.0f}));
-        project = text(left, middle({font * 14.0f, height}), "", "dim");
+        project = asWritten(text(left, middle({font * 14.0f, height}), "", "dim"));
 
         // The screens, in the middle of the bar whatever stands at its sides.
         struct Choice
@@ -533,7 +534,7 @@ constexpr std::size_t playInstancesMenuOwner = 900;
     std::vector<MenuEntry> entries;
     for (std::uint32_t count = 1; count <= maxPlayInstances; ++count)
     {
-        entries.push_back(MenuEntry{.label = count == 1 ? std::string("1 player") : std::format("{} players", count),
+        entries.push_back(MenuEntry{.label = count == 1 ? std::string("1 player") : editorFormat("{} players", count),
                                     .checked = state.scripts.playInstances == count,
                                     .action = [count](ToolsState& changed, scene::Scene&) {
                                         changed.scripts.playInstances = count;
@@ -745,14 +746,14 @@ void MenuBarUi::sync(ToolsState& state, EditorUiKit& kit)
         scene.get<UiRect>(bar.playInstances.entity).style = barStyle(panel.world(), bar.playInstances.entity, false);
         bar.enable(bar.playInstances, editing);
         scene.get<scene::UiText>(bar.playInstancesText).text = count > 1 ? std::to_string(count) : std::string{};
-        bar.tooltip(bar.playInstances.entity, count > 1 ? std::format("Play starts {} games side by side{}", count, state.scripts.connectPlayInstances ? ", connected to one another" : "")
+        bar.tooltip(bar.playInstances.entity, count > 1 ? editorFormat("Play starts {} games side by side{}", count, state.scripts.connectPlayInstances ? ", connected to one another" : "")
                                                         : std::string("How many games Play starts, to test multiplayer"));
     }
     if (state.externalPlay.running)
         bar.tooltip(
             bar.play[0].entity,
-            std::format("Game process {}. The editor remains available; Stop (F8) closes the game.",
-                        state.externalPlay.processId));
+            editorFormat("Game process {}. The editor remains available; Stop (F8) closes the game.",
+                         state.externalPlay.processId));
 }
 
 void drawEditorMenus(ToolsState& state, scene::Scene& scene)
@@ -846,13 +847,13 @@ void StatusBarUi::update(ToolsState& state, EditorUiKit& kit, const scene::Scene
     std::optional<Icon> glyph;
     if (pending > 0)
     {
-        message = std::format("Importing {} asset{}", pending, pending == 1 ? "" : "s");
+        message = editorFormat("Importing {} asset{}", pending, pending == 1 ? "" : "s");
         color = colors.warning;
         glyph = Icon::Loader;
     }
     else if (loading > 0)
     {
-        message = std::format("Loading {} asset{}", loading, loading == 1 ? "" : "s");
+        message = editorFormat("Loading {} asset{}", loading, loading == 1 ? "" : "s");
         color = colors.accent;
         glyph = Icon::Loader;
     }
@@ -864,7 +865,7 @@ void StatusBarUi::update(ToolsState& state, EditorUiKit& kit, const scene::Scene
     }
     else
     {
-        message = std::format("{} entities", edited.entityCount());
+        message = editorFormat("{} entities", edited.entityCount());
     }
     scene().get<UiRect>(stateIcon).visible = glyph.has_value();
     scene().get<scene::UiImage>(stateIcon).texture = kit.icon(glyph.value_or(Icon::Loader));
@@ -886,7 +887,7 @@ void StatusBarUi::update(ToolsState& state, EditorUiKit& kit, const scene::Scene
     counter(warnings, counts.warnings, colors.warning);
     counter(errors, counts.errors, colors.error);
     const float averageMilliseconds = state.frameTimes.average();
-    scene().get<scene::UiText>(fps).text = std::format("{:.0f} FPS", averageMilliseconds > 0.0f ? 1000.0f / averageMilliseconds : 0.0f);
+    scene().get<scene::UiText>(fps).text = editorFormat("{:.0f} FPS", averageMilliseconds > 0.0f ? 1000.0f / averageMilliseconds : 0.0f);
 
     panel.update(kit, delta, UiPanel::zoomFor(font));
     const ui::UiWorld& world = panel.world();

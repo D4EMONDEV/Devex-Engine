@@ -1,4 +1,5 @@
 #include "InspectorUi.hpp"
+#include "EditorLanguage.hpp"
 #include "SettingsUi.hpp"
 
 #include <devex/asset/Artifact.hpp>
@@ -158,7 +159,7 @@ void createTerrainData(ToolsState& state, scene::Scene& scene, scene::Entity ent
     const asset::TerrainMaps maps = asset::makeFlatTerrain(resolutionFor(terrain.size));
     if (core::Result<void> written = core::writeFileAtomically(file, asset::encodeTerrain(maps)); !written)
     {
-        painter.message = std::format("Not created: {}", written.error().message);
+        painter.message = editorFormat("Not created: {}", written.error().message);
         return;
     }
     state.database->refresh();

@@ -2,6 +2,7 @@
 // exported with the startup scene, the folders always included, and the export with its progress. Its
 // settings are part of the project, written once an edit ends and always before an export starts.
 #include "SettingsUi.hpp"
+#include "EditorLanguage.hpp"
 #include "EditorModal.hpp"
 
 #include <devex/core/Profiler.hpp>
@@ -304,7 +305,8 @@ void ExportUi::buildCards(ToolsState& state, EditorUiKit& kit)
     browse = toolButton(kit, outputRow.editor, Icon::FolderOpen, rightButton(tool, 0.0f));
     tooltip(browse.entity, "Choose the folder");
     // The engine of the other system comes in one configuration.
-    configuration = android || other || web ? Entity{} : choice(formRow(game, "Configuration").editor, {"Release", "Debug"});
+    // The names of the builds, as compilers know them.
+    configuration = android || other || web ? Entity{} : asWritten(choice(formRow(game, "Configuration").editor, {"Release", "Debug"}));
     terminal = Entity{};
     // The rows of the release key are only there with it on: what they were goes with the cards.
     androidKeystore = androidAlias = androidStorePassword = androidKeyPassword = Entity{};
@@ -437,7 +439,7 @@ void ExportUi::sync(ToolsState& state, EditorUiKit& kit)
         section.hidden = section.page != static_cast<int>(tab);
     }
     scene().get<scene::UiText>(executable).text =
-        web ? std::format("index.html, with {}-web.zip beside the folder", gameFile)
+        web ? editorFormat("index.html, with {}-web.zip beside the folder", gameFile)
             : gameFile + (android ? (settings.android.format == "aab" ? ".aab" : ".apk")
                           : other ? (desktopIsWindows ? "-linux-x64.tar.gz" : ".exe")
                                   : desktopSuffix);
@@ -493,7 +495,7 @@ void ExportUi::sync(ToolsState& state, EditorUiKit& kit)
         }
         else if (!asset::validAndroidPackage(package))
         {
-            problem = package + " is not a valid package name: words joined by dots, such as com.studio.game.";
+            problem = editorFormat("{} is not a valid package name: words joined by dots, such as com.studio.game.", package);
         }
         else if (phone.release && (signing.keystore.empty() || signing.alias.empty()))
         {
@@ -529,23 +531,23 @@ void ExportUi::sync(ToolsState& state, EditorUiKit& kit)
         const bool ready = state.otherDesktopProblem.empty();
         exportable = ready;
         buildText.text = !ready ? state.otherDesktopProblem + "."
-                                : std::format("With the engine for {} that comes with Devex. C# needs .NET for {}, which the first export downloads. "
-                                              "C++ code only builds on the system it runs on: a module that registers nothing is left out.{}",
-                                              otherPlatform, otherPlatform, desktopIsWindows ? " Extract the archive on Linux and start the game." : "");
+                                : editorFormat("With the engine for {} that comes with Devex. C# needs .NET for {}, which the first export downloads. "
+                                               "C++ code only builds on the system it runs on: a module that registers nothing is left out.{}",
+                                               otherPlatform, otherPlatform, desktopIsWindows ? " Extract the archive on Linux and start the game." : "");
         scene().get<UiRect>(buildNote).style = ready ? "dim" : "error";
     }
     else if (build == state.engineBuilds.end())
     {
-        buildText.text = std::format("There is no {} build of the engine next to the editor. Build it first, for instance with cmake --build --preset "
-                                     "build-x64-{}.",
-                                     settings.configuration, settings.configuration == "Debug" ? "debug" : "release");
+        buildText.text = editorFormat("There is no {} build of the engine next to the editor. Build it first, for instance with cmake --build --preset "
+                                      "build-x64-{}.",
+                                      settings.configuration, settings.configuration == "Debug" ? "debug" : "release");
         scene().get<UiRect>(buildNote).style = "error";
     }
     else
     {
-        buildText.text = std::format("With the engine build {}. {}", build->name,
-                                     settings.configuration == "Debug" ? "Debug games run slower and need Visual Studio."
-                                                                       : "Players need nothing else installed.");
+        buildText.text = editorFormat("With the engine build {}. {}", build->name,
+                                      settings.configuration == "Debug" ? "Debug games run slower and need Visual Studio."
+                                                                        : "Players need nothing else installed.");
         scene().get<UiRect>(buildNote).style = "dim";
     }
 
@@ -564,7 +566,7 @@ void ExportUi::sync(ToolsState& state, EditorUiKit& kit)
         scene().get<scene::UiToggle>(row.toggle).value = startup || listed;
         scene().get<scene::UiToggle>(row.toggle).interactable = !startup;
         scene().get<scene::UiButton>(row.toggle).interactable = !startup;
-        scene().get<scene::UiText>(row.label).text = startup ? std::format("{} (startup)", row.path) : row.path;
+        scene().get<scene::UiText>(row.label).text = startup ? editorFormat("{} (startup)", row.path) : row.path;
         scene().get<UiRect>(row.label).style = startup ? "dim" : "text";
     }
     for (std::size_t index = 0; index < folders.size() && index < settings.includeFolders.size(); ++index)
@@ -907,7 +909,7 @@ void ExportUi::update(ToolsState& state, EditorUiKit& kit, core::Duration delta)
     // The labels on one half and what they set on the other, as in the windows of settings.
     labelWidth = std::max(font * 8.0f, std::round((panel.size().x - font * 17.0f) * 0.5f));
     sync(state, kit);
-    layoutCards();
+    layoutCards(kit);
     panel.update(kit, delta, UiPanel::zoomFor(font));
     answerForm();
     answer(state);

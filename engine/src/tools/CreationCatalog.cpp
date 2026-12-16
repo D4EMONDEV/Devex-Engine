@@ -1,4 +1,5 @@
 #include "CreationCatalog.hpp"
+#include "EditorLanguage.hpp"
 
 #include <devex/asset/AssetId.hpp>
 #include <devex/core/File.hpp>
@@ -200,15 +201,6 @@ constexpr std::array engineComponents{
     return type == "Canvas" || type.starts_with("Ui");
 }
 
-[[nodiscard]] std::string lowered(std::string_view text)
-{
-    std::string result(text);
-    std::ranges::transform(result, result.begin(), [](char character) {
-        return static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
-    });
-    return result;
-}
-
 void addPreset(std::vector<CreationEntry>& entries, std::string_view name, Category category, std::string_view description,
                std::vector<std::string> components,
                std::function<void(scene::Scene&, scene::Entity)> adjust = {})
@@ -394,14 +386,15 @@ std::vector<CreationEntry> creationCatalog(const scene::ComponentRegistry& regis
 
 int matchScore(const CreationEntry& entry, std::string_view search)
 {
-    const std::string name = lowered(entry.name);
-    const std::string component = lowered(entry.component);
-    const std::string category = lowered(categoryName(entry.category));
-    const std::string description = lowered(entry.description);
+    // Found by its words in English and in the language of the editor, whichever answers best.
+    const std::array<std::string, 2> names{foldedText(entry.name), foldedText(editorText(entry.name))};
+    const std::string component = foldedText(entry.component);
+    const std::string category = searchTerms(categoryName(entry.category));
+    const std::string description = searchTerms(entry.description);
     int total = 0;
     std::size_t start = 0;
     bool any = false;
-    const std::string wanted = lowered(search);
+    const std::string wanted = foldedText(search);
     while (start < wanted.size())
     {
         const std::size_t end = std::min(wanted.find(' ', start), wanted.size());
@@ -414,19 +407,27 @@ int matchScore(const CreationEntry& entry, std::string_view search)
         any = true;
         // The start of the name first, then the start of one of its words, then anywhere in it.
         int score = 0;
-        if (name.starts_with(word))
+        for (const std::string& name : names)
         {
-            score = 400 - static_cast<int>(std::min<std::size_t>(name.size() - word.size(), 99));
+            if (name.starts_with(word))
+            {
+                score = std::max(score, 400 - static_cast<int>(std::min<std::size_t>(name.size() - word.size(), 99)));
+            }
+            else if (name.find(" " + std::string(word)) != std::string::npos)
+            {
+                score = std::max(score, 300);
+            }
+            else if (name.find(word) != std::string::npos)
+            {
+                score = std::max(score, 200);
+            }
         }
-        else if (name.find(" " + std::string(word)) != std::string::npos)
+        if (score > 0)
         {
-            score = 300;
+            total += score;
+            continue;
         }
-        else if (name.find(word) != std::string::npos)
-        {
-            score = 200;
-        }
-        else if (component.find(word) != std::string::npos)
+        if (component.find(word) != std::string::npos)
         {
             score = 150;
         }

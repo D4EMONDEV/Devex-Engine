@@ -1,4 +1,5 @@
 #include "EditorFrame.hpp"
+#include "EditorLanguage.hpp"
 #include "ToolsState.hpp"
 
 #include <devex/core/Log.hpp>
@@ -31,7 +32,7 @@ namespace {
 
 [[nodiscard]] std::string countedDescription(std::string_view action, std::size_t count)
 {
-    return count == 1 ? std::format("{} entity", action) : std::format("{} {} entities", action, count);
+    return count == 1 ? editorFormat("{} entity", action) : editorFormat("{} {} entities", action, count);
 }
 
 // Creates the copy under parent, renamed when a sibling or an earlier copy has its name.

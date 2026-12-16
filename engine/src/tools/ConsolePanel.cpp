@@ -2,6 +2,7 @@
 // engine and of the game, which read like a document. Its text is chosen with the mouse across lines
 // and copied, and only the lines on screen have entities.
 #include "EditorUi.hpp"
+#include "EditorLanguage.hpp"
 #include "ToolsState.hpp"
 
 #include <devex/core/Profiler.hpp>
@@ -526,7 +527,7 @@ void OutputUi::sync(ToolsState& state, EditorUiKit& kit)
             ++end;
         }
         const bool open = unfolded.contains(entries[passing[at]].sequence);
-        headers.push_back(std::format("Build output, {} line{}{}", count, count == 1 ? "" : "s", open ? "" : " (click to show)"));
+        headers.push_back(editorFormat("Build output, {} line{}{}", count, count == 1 ? "" : "s", open ? "" : " (click to show)"));
         shown.push_back(Line{.entry = passing[at], .header = true, .label = static_cast<std::uint32_t>(headers.size() - 1)});
         for (; at < end; ++at)
         {

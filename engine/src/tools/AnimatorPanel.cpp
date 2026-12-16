@@ -2,6 +2,7 @@
 // and the graph of its states and of the transitions between them, whose links are lines of that
 // interface. The pages the inspector shows for a state or a transition are at the end.
 #include "InspectorUi.hpp"
+#include "EditorLanguage.hpp"
 #include "SettingsUi.hpp"
 
 #include <devex/core/Profiler.hpp>
@@ -357,9 +358,9 @@ void maskBone(AnimatorLayer& layer, std::span<const AnimatorBone> skeleton, std:
     switch (node.blend)
     {
     case AnimatorBlend::Linear:
-        return std::format("Blend 1D: {}", node.parameter);
+        return editorFormat("Blend 1D: {}", node.parameter);
     case AnimatorBlend::Planar:
-        return std::format("Blend 2D: {}, {}", node.parameter, node.parameterY);
+        return editorFormat("Blend 2D: {}, {}", node.parameter, node.parameterY);
     case AnimatorBlend::None:
         break;
     }
@@ -367,7 +368,7 @@ void maskBone(AnimatorLayer& layer, std::span<const AnimatorBone> skeleton, std:
     {
         return clipName(node.motions.front().clip);
     }
-    return node.spriteAnimation.empty() ? std::string("no motion") : std::format("Sprite: {}", node.spriteAnimation);
+    return node.spriteAnimation.empty() ? std::string("no motion") : editorFormat("Sprite: {}", node.spriteAnimation);
 }
 
 // A condition in a few words: "Speed > 0.5", "Grounded", "!Grounded", "Jump".
@@ -401,7 +402,7 @@ void maskBone(AnimatorLayer& layer, std::span<const AnimatorBone> skeleton, std:
     }
     if (transition.exitTime >= 0.0f || transition.conditions.empty())
     {
-        text += std::format("{}exit {:g}", text.empty() ? "" : ", ", transition.exitTime >= 0.0f ? transition.exitTime : 1.0f);
+        text += editorFormat("{}exit {:g}", text.empty() ? "" : ", ", transition.exitTime >= 0.0f ? transition.exitTime : 1.0f);
     }
     return text;
 }
@@ -435,7 +436,7 @@ void loadAnimator(ToolsState& state, asset::AssetId id)
         text ? asset::parseAnimatorFile(*text) : core::Result<AnimatorData>(std::unexpected(text.error()));
     if (!animator)
     {
-        editor.error = std::format("The file could not be read: {}", animator.error().message);
+        editor.error = editorFormat("The file could not be read: {}", animator.error().message);
         editor.animator = {};
     }
     else
@@ -476,7 +477,7 @@ void commit(ToolsState& state)
     }
     if (core::Result<void> valid = asset::validate(editor.animator); !valid)
     {
-        editor.error = std::format("Not saved: {}", valid.error().message);
+        editor.error = editorFormat("Not saved: {}", valid.error().message);
         return;
     }
     editor.history.record(editor.saved);
@@ -734,7 +735,7 @@ void fillParameters(InspectorUi& ui, Entity list, const AnimatorData& animator, 
     if (none != nullptr)
     {
         names.emplace_back();
-        options.emplace_back(none);
+        options.emplace_back(editorText(none));
     }
     for (const asset::AnimatorParameter& parameter : animator.parameters)
     {
@@ -743,7 +744,7 @@ void fillParameters(InspectorUi& ui, Entity list, const AnimatorData& animator, 
             continue;
         }
         names.push_back(parameter.name);
-        options.push_back(std::format("{}  ({})", parameter.name, parameterTypeLabel(parameter.type)));
+        options.push_back(editorFormat("{}  ({})", parameter.name, parameterTypeLabel(parameter.type)));
     }
     scene::UiDropdown& dropdown = ui.scene().get<scene::UiDropdown>(list);
     if (dropdown.options != options)
@@ -752,7 +753,7 @@ void fillParameters(InspectorUi& ui, Entity list, const AnimatorData& animator, 
     }
     const auto found = std::ranges::find(names, value);
     dropdown.selected = found != names.end() ? static_cast<std::int32_t>(found - names.begin()) : -1;
-    dropdown.placeholder = value.empty() ? std::string("(none)") : value;
+    dropdown.placeholder = value.empty() ? std::string(editorText("(none)")) : value;
 }
 
 // The animation clips a list offers: all of them while it may open, the chosen one otherwise.
@@ -843,10 +844,10 @@ public:
             transitions += layer.transitions.size();
         }
         ui.scene().get<scene::UiText>(m_counts).text =
-            std::format("{} states, {} transitions, {} parameters{}", states, transitions, animator.parameters.size(),
-                        animator.layers.size() > 1 ? std::format(", {} layers", animator.layers.size()) : std::string{});
+            editorFormat("{} states, {} transitions, {} parameters{}", states, transitions, animator.parameters.size(),
+                         animator.layers.size() > 1 ? editorFormat(", {} layers", animator.layers.size()) : std::string{});
         const std::string_view entry = animator.layers.empty() ? std::string_view{} : std::string_view(animator.layers.front().entry);
-        ui.scene().get<scene::UiText>(m_entry).text = entry.empty() ? std::string{} : std::format("Starts in {}", entry);
+        ui.scene().get<scene::UiText>(m_entry).text = entry.empty() ? std::string{} : editorFormat("Starts in {}", entry);
     }
 
     void answer(InspectorUi& ui, ToolsState& state, EditorUiKit&) override
@@ -916,10 +917,12 @@ public:
         const std::string_view kind = editor.selected == AnimatorElement::State        ? "State"
                                       : editor.selected == AnimatorElement::Transition ? "Transition"
                                                                                        : "Layer";
-        const std::string where = info != nullptr ? info->name : std::string("the animator");
-        ui.heading(kit, icons::Workflow, colors.animation, std::string(kind),
-                   editor.selected == AnimatorElement::Layer || editor.layer == 0 ? std::format("in {}", where)
-                                                                                  : std::format("in {}, layer {}", where, layer.name));
+        const std::string where = info != nullptr ? info->name : std::string(editorText("the animator"));
+        const auto heading = ui.heading(kit, icons::Workflow, colors.animation, std::string(kind),
+                                        editor.selected == AnimatorElement::Layer || editor.layer == 0
+                                            ? editorFormat("in {}", where)
+                                            : editorFormat("in {}, layer {}", where, layer.name));
+        ui.scene().get<scene::UiText>(heading.title).translate = true;
         const Entity top = ui.actions(nullptr);
         m_back = ui.action(kit, top, Icon::Close, "Show the Selection Again");
         if (editor.selected == AnimatorElement::State)
@@ -1053,7 +1056,7 @@ private:
         if (node.blend == AnimatorBlend::None)
         {
             const FormRow clipRow = ui.formRow(card, "Clip");
-            m_clip = ui.choice(clipRow.editor);
+            m_clip = ui.asWritten(ui.choice(clipRow.editor));
             const math::Vec4 accent = linearColor(themeColors().accent);
             ui.scene().add<scene::UiDropTarget>(m_clip, scene::UiDropTarget{.accepts = {clipDrop()},
                                                                             .highlightColor = math::Vec4{accent.x, accent.y, accent.z, 0.35f}});
@@ -1061,11 +1064,11 @@ private:
         else
         {
             const FormRow parameterRow = ui.formRow(card, node.blend == AnimatorBlend::Linear ? "Parameter" : "Parameter X");
-            m_parameter = ui.choice(parameterRow.editor);
+            m_parameter = ui.asWritten(ui.choice(parameterRow.editor));
             if (node.blend == AnimatorBlend::Planar)
             {
                 const FormRow yRow = ui.formRow(card, "Parameter Y");
-                m_parameterY = ui.choice(yRow.editor);
+                m_parameterY = ui.asWritten(ui.choice(yRow.editor));
             }
         }
         const FormRow spriteRow = ui.formRow(card, "Sprite Animation");
@@ -1075,7 +1078,7 @@ private:
         const FormRow speedRow = ui.formRow(card, "Speed");
         m_speed = ui.numbers(speedRow.editor, one, {.minValue = -10.0f, .maxValue = 10.0f, .dragSpeed = 0.01f, .decimals = 2}).front();
         const FormRow speedParameterRow = ui.formRow(card, "Speed Parameter");
-        m_speedParameter = ui.choice(speedParameterRow.editor);
+        m_speedParameter = ui.asWritten(ui.choice(speedParameterRow.editor));
         ui.tooltip(speedParameterRow.editor, "Multiplies the speed");
         const FormRow loopRow = ui.formRow(card, "Loop");
         m_loop = ui.toggle(loopRow.editor);
@@ -1093,17 +1096,17 @@ private:
                 const Entity clipBox = ui.add(row, "Clip",
                                               scene::UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f},
                                                             .offsetMin = {ui.font * 0.35f, 2.0f}, .offsetMax = {-button - numbers - ui.font * 0.6f, -2.0f}});
-                motion.clip = ui.choice(clipBox);
+                motion.clip = ui.asWritten(ui.choice(clipBox));
                 const Entity numberBox = placed(ui, row, button + ui.font * 0.3f, numbers);
                 if (node.blend == AnimatorBlend::Linear)
                 {
                     motion.numbers = ui.numbers(numberBox, one, {.dragSpeed = 0.01f, .decimals = 2});
-                    ui.tooltip(numberBox, std::format("Where the clip plays alone, along {}", node.parameter));
+                    ui.tooltip(numberBox, editorFormat("Where the clip plays alone, along {}", node.parameter));
                 }
                 else
                 {
                     motion.numbers = ui.numbers(numberBox, axes, {.dragSpeed = 0.01f, .decimals = 2});
-                    ui.tooltip(numberBox, std::format("Where the clip plays alone: {}, {}", node.parameter, node.parameterY));
+                    ui.tooltip(numberBox, editorFormat("Where the clip plays alone: {}, {}", node.parameter, node.parameterY));
                 }
                 motion.remove = ui.toolButton(kit, row, Icon::Trash,
                                               scene::UiRect{.anchorMin = {1.0f, 0.5f}, .anchorMax = {1.0f, 0.5f},
@@ -1150,7 +1153,7 @@ private:
         const AnimatorData& animator = state.animatorEditor.animator;
         const AnimatorLayer& layer = editedLayer(state.animatorEditor);
         const ui::UiWorld& world = ui.panel.world();
-        ui.scene().get<scene::UiText>(ui.sections[m_card].title).text = node.name;
+        ui.scene().get<scene::UiText>(ui.asWritten(ui.sections[m_card].title)).text = node.name;
         if (world.editedField() != m_name)
         {
             ui.scene().get<scene::UiText>(m_name).text = node.name;
@@ -1373,7 +1376,7 @@ private:
     {
         const AnimatorData& animator = state.animatorEditor.animator;
         const std::array<std::string_view, 1> one{""};
-        const Entity route = ui.note(nullptr, std::format("{}  ->  {}", transition.from.empty() ? "Any State" : transition.from, transition.to),
+        const Entity route = ui.note(nullptr, std::format("{}  ->  {}", transition.from.empty() ? editorText("Any State") : std::string_view(transition.from), transition.to),
                                      "text");
         ui.scene().get<scene::UiText>(route).font = EditorUiKit::boldFont();
         Section& card = ui.card(kit, "Transition", EntityIcon{icons::Workflow, themeColors().animation});
@@ -1408,7 +1411,7 @@ private:
                 ui.add(row, "Parameter",
                        scene::UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {ui.font * 0.35f, 2.0f},
                                      .offsetMax = {-button - valueWidth - testWidth - ui.font * 0.9f, -2.0f}});
-            condition.parameter = ui.choice(parameterBox);
+            condition.parameter = ui.asWritten(ui.choice(parameterBox));
             condition.test = ui.choice(placed(ui, row, button + valueWidth + ui.font * 0.6f, testWidth));
             condition.value = ui.numbers(placed(ui, row, button + ui.font * 0.3f, valueWidth), one, {.dragSpeed = 0.01f, .decimals = 2}).front();
             condition.remove = ui.toolButton(kit, row, Icon::Trash,
@@ -1601,7 +1604,7 @@ private:
         m_weight = ui.numbers(weightRow.editor, one, {.minValue = 0.0f, .maxValue = 1.0f, .dragSpeed = 0.01f, .decimals = 2}).front();
         ui.tooltip(weightRow.editor, "How much of its pose shows, until code sets another");
         const FormRow parameterRow = ui.formRow(card, "Weight Parameter");
-        m_weightParameter = ui.choice(parameterRow.editor);
+        m_weightParameter = ui.asWritten(ui.choice(parameterRow.editor));
         ui.tooltip(parameterRow.editor, "Multiplies the weight");
 
         // The bones of the mask, as a tree of the skeleton of the entity followed.
@@ -1631,6 +1634,7 @@ private:
                 const Entity name =
                     ui.text(row, scene::UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {left + size + ui.font * 0.45f, 0.0f}},
                             bone.name, "text");
+                ui.asWritten(name);
                 m_bones.push_back({box, name});
             }
         }
@@ -1651,7 +1655,7 @@ private:
         const AnimatorEditor& editor = state.animatorEditor;
         const AnimatorLayer& layer = editor.animator.layers[index];
         const ui::UiWorld& world = ui.panel.world();
-        ui.scene().get<scene::UiText>(ui.sections[m_card].title).text = layer.name;
+        ui.scene().get<scene::UiText>(ui.asWritten(ui.sections[m_card].title)).text = layer.name;
         if (index == 0)
         {
             return;
@@ -1674,7 +1678,7 @@ private:
             {
                 names += (names.empty() ? "but " : ", but ") + bone;
             }
-            ui.scene().get<scene::UiText>(m_maskNames).text = names.empty() ? std::string("The whole skeleton") : std::format("Bones: {}", names);
+            ui.scene().get<scene::UiText>(m_maskNames).text = names.empty() ? std::string("The whole skeleton") : editorFormat("Bones: {}", names);
         }
         // A bone the lists name shows bright, one that takes what is above it dim.
         const std::vector<bool> inside = maskOf(layer, editor.skeleton);
@@ -1993,8 +1997,8 @@ void AnimatorUi::build(EditorUiKit& kit)
     toolbar = add({}, "Toolbar", UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 0.0f}, .offsetMin = {edge, 0.0f}, .offsetMax = {-edge, barHeight()}});
     scene().add<scene::UiLayout>(toolbar, scene::UiLayout{.kind = scene::UiLayoutKind::Row, .spacing = font * 0.5f, .align = scene::TextAlign::Left});
     glyph = icon(kit, toolbar, middle({iconSize, iconSize}), Icon::Workflow, {});
-    title = text(toolbar, middle({font * 6.0f, tall}), "", "text", true);
-    liveText = text(toolbar, middle({font * 6.0f, tall}), "", "success");
+    title = asWritten(text(toolbar, middle({font * 6.0f, tall}), "", "text", true));
+    liveText = asWritten(text(toolbar, middle({font * 6.0f, tall}), "", "success"));
     undo = toolButton(kit, toolbar, Icon::Undo, middle({tool, tool}));
     tooltip(undo.entity, "Undo (Ctrl+Z)");
     redo = toolButton(kit, toolbar, Icon::Redo, middle({tool, tool}));
@@ -2012,7 +2016,7 @@ void AnimatorUi::build(EditorUiKit& kit)
     // The list at the left: the parameters, or the layers, as the tabs of its header choose.
     side = add(body, "Parameters", whole());
     const Entity header = add(side, "Header", UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 0.0f}, .offsetMin = {edge, 0.0f}, .offsetMax = {-edge, tall}});
-    const Entity tabs = add(header, "Tabs", UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMax = {-tool - 4.0f, 0.0f}});
+    const Entity tabs = add(header, "Tabs", UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {0.0f, 0.0f}, .offsetMax = {-tool - 4.0f, 0.0f}});
     scene().add<scene::UiLayout>(tabs, scene::UiLayout{.kind = scene::UiLayoutKind::Row, .spacing = font * 0.3f, .align = scene::TextAlign::Left});
     parametersTab = button(kit, tabs, std::nullopt, "Parameters", "primary", std::round(font * 6.2f), tall - 4.0f);
     layersTab = button(kit, tabs, std::nullopt, "Layers", "button", std::round(font * 4.6f), tall - 4.0f);
@@ -2325,7 +2329,7 @@ void AnimatorUi::fillLayers(ToolsState& state, bool live)
         const bool additive = layer.blending == asset::AnimatorLayerBlend::Additive;
         made.blending = text(made.row, middle({font * 1.1f, tall}), index == 0 ? "B" : additive ? "A" : "O", "dim", false, scene::TextAlign::Center);
         tooltip(made.blending, index == 0 ? "The base layer" : additive ? "Additive" : "Override");
-        made.name = text(made.row, grow(tall), layer.name, "text");
+        made.name = asWritten(text(made.row, grow(tall), layer.name, "text"));
         if (index > 0)
         {
             // Its menu removes it; the base layer stays.
@@ -2613,6 +2617,7 @@ void AnimatorUi::showGraph(ToolsState& state, const std::optional<animation::Ani
         {
             nameText.text = std::string(name);
         }
+        nameText.translate = node.element != AnimatorElement::State;
         nameText.size = textSize;
         nameText.verticalAlign = summary.empty() ? scene::TextVerticalAlign::Middle : scene::TextVerticalAlign::Bottom;
         scene().get<UiRect>(shown.title).anchorMax = {1.0f, summary.empty() ? 1.0f : 0.5f};
@@ -2828,7 +2833,7 @@ void AnimatorUi::answerGraph(ToolsState& state, EditorUiKit& kit, const ui::Laid
     if (hovered && hoveredArrow != nullptr)
     {
         const AnimatorTransition& transition = animator.transitions[static_cast<std::size_t>(hoveredArrow->transition)];
-        kit.showTooltip(std::format("{} to {}\n{}", transition.from.empty() ? "Any State" : transition.from, transition.to, transitionText(transition)),
+        kit.showTooltip(editorFormat("{} to {}\n{}", transition.from.empty() ? editorText("Any State") : std::string_view(transition.from), transition.to, transitionText(transition)),
                         state.input.mouse());
     }
 
@@ -2893,8 +2898,8 @@ void AnimatorUi::update(ToolsState& state, EditorUiKit& kit, scene::Scene& edite
         editor.entity = edited.uuid(selected);
         if (!target.isValid())
         {
-            sayOnly(std::format("The Animator of {} has no controller.\nChoose one in its Controller field, or make one with New Animator in the FileSystem.",
-                                edited.name(selected)));
+            sayOnly(editorFormat("The Animator of {} has no controller.\nChoose one in its Controller field, or make one with New Animator in the FileSystem.",
+                                 edited.name(selected)));
             return;
         }
     }

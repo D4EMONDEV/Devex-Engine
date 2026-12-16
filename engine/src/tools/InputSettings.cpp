@@ -3,6 +3,7 @@
 // window, which listens for the next key or gamepad button pressed and lists every key, button, axis
 // and stick by device, with a filter.
 #include "FileSearch.hpp"
+#include "EditorLanguage.hpp"
 #include "SettingsUi.hpp"
 
 #include <devex/platform/InputSource.hpp>
@@ -55,8 +56,8 @@ const std::vector<std::string> kindNames{"Button", "Axis", "Vector"};
     {
         return platform::displayName(source);
     }
-    const std::string printed = state.platform.keyLabel(static_cast<platform::Key>(source.code));
-    const std::string place = platform::displayName(source);
+    const std::string printed = editorKeys(state.platform.keyLabel(static_cast<platform::Key>(source.code)));
+    const std::string place = editorKeys(platform::displayName(source));
     if (printed.empty() || printed == place)
     {
         return place;
@@ -71,7 +72,7 @@ const std::vector<std::string> kindNames{"Button", "Axis", "Vector"};
     {
         return labelOf(state, *source);
     }
-    return input.empty() ? std::string("(none)") : std::format("{} (unknown)", input);
+    return input.empty() ? std::string(editorText("(none)")) : editorFormat("{} (unknown)", input);
 }
 
 [[nodiscard]] const char* deviceOf(const std::string& input)
@@ -84,7 +85,7 @@ const std::vector<std::string> kindNames{"Button", "Axis", "Vector"};
     switch (source->device)
     {
     case InputDevice::Key:
-        return "Key";
+        return "Keyboard";
     case InputDevice::MouseButton:
         return "Mouse";
     default:
@@ -138,7 +139,7 @@ void openEventDialog(ProjectSettingsUi& ui, ToolsState& state, EditorUiKit& kit,
     const std::span<const InputDirection> allowed = directionsOf(action.kind);
     map.directions.assign(allowed.begin(), allowed.end());
     ui.scene().get<scene::UiText>(map.dialogTitle).text =
-        std::format("{} of {}", existing ? "Binding" : "New binding", action.name.empty() ? "(unnamed)" : action.name);
+        editorFormat("{} of {}", existing ? "Binding" : "New binding", action.name.empty() ? editorText("(unnamed)") : std::string_view(action.name));
     ui.scene().get<scene::UiText>(map.eventSearch).text.clear();
     map.lastSearch.clear();
     ui.scene().get<scene::UiScroll>(map.sourceScroll).offset = math::Vec2{0.0f};
@@ -162,6 +163,8 @@ void openEventDialog(ProjectSettingsUi& ui, ToolsState& state, EditorUiKit& kit,
         for (const InputSource source : platform::inputSources(group.device))
         {
             const Button row = ui.button(kit, map.sourceList, std::nullopt, labelOf(state, source), "row", -1.0f, rowHeight, scene::TextAlign::Left);
+            // The name a keyboard gives a key, not a word of the editor.
+            ui.scene().get<scene::UiText>(row.label).translate = group.device != InputDevice::Key;
             map.sources.emplace_back(source, row);
         }
     }
@@ -198,7 +201,7 @@ void syncEventDialog(ProjectSettingsUi& ui, ToolsState& state)
     scene::Scene& scene = ui.scene();
     const std::string chosen = map.chosen ? labelOf(state, *map.chosen) : std::string{};
     scene.get<scene::UiText>(map.listenText).text =
-        map.listening ? (chosen.empty() ? std::string("Press a key or a gamepad button...") : std::format("{}   (or press another)", chosen))
+        map.listening ? (chosen.empty() ? std::string("Press a key or a gamepad button...") : editorFormat("{}   (or press another)", chosen))
                       : (chosen.empty() ? std::string("Click here, then press a key or a gamepad button") : chosen);
     scene.get<UiRect>(map.listen).style = map.listening ? "row_selected" : "row";
 
@@ -221,7 +224,7 @@ void syncEventDialog(ProjectSettingsUi& ui, ToolsState& state)
         {
             const auto& [control, row] = map.sources[source];
             UiRect& rect = scene.get<UiRect>(row.entity);
-            rect.visible = containsIgnoringCase(scene.get<scene::UiText>(row.label).text, wanted);
+            rect.visible = searchTerms(scene.get<scene::UiText>(row.label).text).contains(foldedText(wanted));
             rect.style = map.chosen == control ? "row_selected" : "row";
             if (rect.visible)
             {
@@ -386,9 +389,9 @@ void buildInputMap(ProjectSettingsUi& ui, EditorUiKit& kit, std::size_t page)
     {
         InputMapUi::Action made;
         made.card = ui.sections.size();
-        const std::string title = action.name.empty() ? std::string("(unnamed)") : action.name;
+        const std::string title = action.name.empty() ? std::string(editorText("(unnamed)")) : action.name;
         Section& card = ui.pageCard(kit, page, "Input/" + title);
-        ui.scene().get<scene::UiText>(card.title).text = title;
+        ui.scene().get<scene::UiText>(ui.asWritten(card.title)).text = title;
         if (map.knownActions.insert(card.name).second)
             ui.folded.insert(card.name);
         made.add = ui.toolButton(kit, card.header, Icon::Plus, rightButton(tool, tool + ui.gap));
@@ -410,7 +413,7 @@ void buildInputMap(ProjectSettingsUi& ui, EditorUiKit& kit, std::size_t page)
         made.kind = ui.choice(kindRow.editor, kindNames);
         ui.tooltip(kindRow.row, "A button is pressed or not; an axis goes from -1 to 1; a vector gives a direction");
         const FormRow contextRow = ui.formRow(card, "Context");
-        made.context = ui.choice(contextRow.editor);
+        made.context = ui.asWritten(ui.choice(contextRow.editor));
         ui.tooltip(contextRow.row, "The context whose actions the game turns on and off together");
         const bool directed = action.kind != InputActionKind::Button;
         if (directed)
@@ -456,7 +459,7 @@ void buildInputMap(ProjectSettingsUi& ui, EditorUiKit& kit, std::size_t page)
     const float right = tool + ui.font * 0.6f + box + ui.font * 0.4f + word;
     for (std::size_t index = 0; index < input.contexts.size(); ++index)
     {
-        const FormRow row = ui.formRow(contexts, std::format("Context {}", index + 1));
+        const FormRow row = ui.formRow(contexts, editorFormat("Context {}", index + 1));
         InputMapUi::Context made;
         made.name = ui.field(row.editor,
                              UiRect{.anchorMin = {0.0f, 0.0f},
@@ -540,7 +543,7 @@ void syncInputMap(ProjectSettingsUi& ui, ToolsState& state, EditorUiKit& kit)
         ui.setText(map.contexts[index].name, input.contexts[index].name);
         ui.scene().get<scene::UiToggle>(map.contexts[index].active).value = input.contexts[index].activeAtStart;
     }
-    std::vector<std::string> contextNames{"(always read)"};
+    std::vector<std::string> contextNames{std::string(editorText("(always read)"))};
     for (const asset::InputContext& context : input.contexts)
     {
         contextNames.push_back(context.name);
@@ -560,7 +563,7 @@ void syncInputMap(ProjectSettingsUi& ui, ToolsState& state, EditorUiKit& kit)
                      action.context.empty()           ? 0
                      : context != input.contexts.end() ? static_cast<std::int32_t>(context - input.contexts.begin()) + 1
                                                        : -1);
-        ui.scene().get<scene::UiDropdown>(made.context).placeholder = std::format("{} (missing)", action.context);
+        ui.scene().get<scene::UiDropdown>(made.context).placeholder = editorFormat("{} (missing)", action.context);
         if (made.deadZone.isValid())
         {
             ui.setNumber(made.deadZone, action.deadZone);
@@ -570,6 +573,8 @@ void syncInputMap(ProjectSettingsUi& ui, ToolsState& state, EditorUiKit& kit)
         {
             const InputMapUi::Binding& shown = made.bindings[binding];
             const asset::InputBinding& bound = action.bindings[binding];
+            const std::optional<InputSource> pressed = platform::parseInputSource(bound.input);
+            ui.scene().get<scene::UiText>(shown.input.label).translate = !pressed || pressed->device != InputDevice::Key;
             ui.relabel(kit, shown.input, bindingLabel(state, bound.input));
             ui.scene().get<scene::UiText>(shown.device).text = deviceOf(bound.input);
             if (shown.direction.isValid())
@@ -587,9 +592,9 @@ void syncInputMap(ProjectSettingsUi& ui, ToolsState& state, EditorUiKit& kit)
                                                                                   : "Where the key or button pushes the action");
             }
         }
-        ui.scene().get<scene::UiText>(card.title).text = action.name.empty() ? std::string("(unnamed)") : action.name;
-        ui.scene().get<scene::UiText>(made.summary).text = std::format(
-            "{}  ·  {} {}", kindNames[static_cast<std::size_t>(action.kind)],
+        ui.scene().get<scene::UiText>(card.title).text = action.name.empty() ? std::string(editorText("(unnamed)")) : action.name;
+        ui.scene().get<scene::UiText>(made.summary).text = editorFormat(
+            "{}  ·  {} {}", editorText(kindNames[static_cast<std::size_t>(action.kind)]),
             action.bindings.size(), action.bindings.size() == 1 ? "binding" : "bindings");
     }
     const auto& proposed = ui.scene().get<scene::UiText>(map.newAction).text;
@@ -620,7 +625,7 @@ void filterInputMap(ProjectSettingsUi& ui)
             std::string terms = action.name + " " + action.context;
             for (const auto& binding : made.bindings)
                 terms += " " + ui.scene().get<scene::UiText>(binding.input.label).text;
-            match = matchesFileSearch(terms, map.actionQuery);
+            match = matchesFileSearch(foldedText(terms), foldedText(map.actionQuery));
         }
         auto& card = ui.sections[made.card];
         card.hidden = ui.selected != 6 || !match;
@@ -686,7 +691,7 @@ void answerInputMap(ProjectSettingsUi& ui, ToolsState& state, EditorUiKit& kit)
     }
     if (world.wasClicked(map.addContext.entity))
     {
-        input.contexts.push_back({.name = std::format("Context {}", input.contexts.size() + 1)});
+        input.contexts.push_back({.name = editorFormat("Context {}", input.contexts.size() + 1)});
     }
 
     // Actions and their bindings.

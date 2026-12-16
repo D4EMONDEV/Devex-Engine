@@ -1,5 +1,6 @@
 #include "NativeWindow.hpp"
 #include "EditorFrame.hpp"
+#include "EditorLanguage.hpp"
 #include "EditorModal.hpp"
 #include "EditorUi.hpp"
 #include "SettingsUi.hpp"
@@ -130,7 +131,7 @@ void requestInstantiateModel(ToolsState& state, asset::AssetId model, core::Uuid
     }
     const core::Uuid rootUuid = scratch.uuid(root);
     state.pendingCommand = makeCreateEntityTreeCommand(scene::saveEntityTree(scratch, root), rootUuid, parent,
-                                                       std::format("Place {}", info->name));
+                                                       editorFormat("Place {}", info->name));
     state.selection.set(rootUuid);
 }
 
@@ -171,7 +172,7 @@ void requestInstantiatePrefab(ToolsState& state, asset::AssetId prefab, core::Uu
     }
     const core::Uuid rootUuid = scratch.uuid(*root);
     state.pendingCommand = makeCreateEntityTreeCommand(scene::saveEntityTree(scratch, *root), rootUuid, parent,
-                                                       std::format("Place {}", name));
+                                                       editorFormat("Place {}", name));
     state.selection.set(rootUuid);
 }
 

@@ -1,4 +1,5 @@
 #include "ToolsState.hpp"
+#include "EditorLanguage.hpp"
 #include "TwoDScreen.hpp"
 
 #include <devex/asset/Primitives.hpp>
@@ -533,7 +534,7 @@ void saveAsPrefab(ToolsState& state, scene::Scene& scene, std::filesystem::path 
         transform->position = position;
     }
     state.pendingCommand = makeReplaceEntityTreeCommand(state.prefabEntity, scene::saveEntityTree(scratch, *instance),
-                                                        std::format("Save {} as prefab", scene.name(entity)));
+                                                        editorFormat("Save {} as prefab", scene.name(entity)));
     state.selection.set(state.prefabEntity);
     DEVEX_LOG_INFO("Saved {} as {}", scene.name(entity), resource);
 }
@@ -549,7 +550,7 @@ void requestCreatePreset(ToolsState& state, core::Uuid parent, const char* name,
     build(scratch, entity);
     const core::Uuid uuid = scratch.uuid(entity);
     state.pendingCommand = makeCreateEntityTreeCommand(scene::saveEntityTree(scratch, entity), uuid, parent,
-                                                       std::format("Create {}", name));
+                                                       editorFormat("Create {}", name));
     state.selection.set(uuid);
 }
 
@@ -1497,7 +1498,7 @@ void updateEditorSession(ToolsState& state, scene::Scene& scene)
 
 void updateWindowTitle(ToolsState& state, const scene::Scene& /*scene*/)
 {
-    std::string title = "Devex - Project Manager";
+    std::string title(editorText("Devex - Project Manager"));
     if (state.database != nullptr)
     {
         const char* const play = state.externalPlay.running
@@ -1510,7 +1511,7 @@ void updateWindowTitle(ToolsState& state, const scene::Scene& /*scene*/)
                                                                          : "";
         const bool modified = state.history.stateId() != state.savedState && state.playState == PlayState::Editing;
         title = std::format("{}{} - {} - Devex Editor{}", tabName(state.scenePath), modified ? "*" : "",
-                            state.database->project().name, play);
+                            state.database->project().name, editorText(play));
     }
     if (title != state.windowTitle)
     {
@@ -1534,7 +1535,7 @@ void requestCreateSprite(ToolsState& state, asset::AssetId sprite, math::Vec3 po
     scratch.add<scene::SpriteRenderer>(entity, scene::SpriteRenderer{.sprite = sprite});
     const core::Uuid uuid = scratch.uuid(entity);
     state.pendingCommand = makeCreateEntityTreeCommand(scene::saveEntityTree(scratch, entity), uuid, core::Uuid{},
-                                                       std::format("Create {}", name));
+                                                       editorFormat("Create {}", name));
     state.selection.set(uuid);
 }
 

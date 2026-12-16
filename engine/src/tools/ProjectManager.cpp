@@ -1,6 +1,7 @@
 // The project manager, the first screen of the editor, made with the interface of the engine: a
 // canvas of entities in a panel of its own, drawn into an image that its host shows.
 #include "EditorUi.hpp"
+#include "EditorLanguage.hpp"
 #include "ToolsState.hpp"
 
 #include <devex/core/Profiler.hpp>
@@ -450,6 +451,7 @@ void ProjectManagerUi::buildRows(ToolsState& state, EditorUiKit& kit, const std:
                                .offsetMin = {left, top},
                                .offsetMax = {-dateWidth, top + font * 1.4f}},
                         projectName(state, entry), "text", true);
+        asWritten(row.name);
         const float updateWidth = kit.textWidth(EditorUiKit::regularFont(), "Code update required", font) + 4.0f;
         row.update = text(row.row,
                           UiRect{.anchorMin = {1.0f, 0.0f},
@@ -537,10 +539,10 @@ void ProjectManagerUi::update(ToolsState& state, EditorUiKit& kit, core::Duratio
         scene().get<UiRect>(row.update).visible = needsUpdate;
         if (needsUpdate)
         {
-            tooltip(row.update, info->code.message + "\nOpening this project will rebuild its game code.");
+            tooltip(row.update, info->code.message + std::string(editorText("\nOpening this project will rebuild its game code.")));
         }
         const std::string folder = core::toUtf8(entry.file.parent_path());
-        scene().get<scene::UiText>(row.path).text = exists ? folder : "Missing: " + folder;
+        scene().get<scene::UiText>(row.path).text = exists ? folder : editorFormat("Missing: {}", folder);
         scene().get<UiRect>(row.path).style = exists ? "dim" : "error";
         scene().get<scene::UiImage>(row.pathIcon).texture = kit.icon(exists ? Icon::Folder : Icon::TriangleAlert);
         scene().get<UiRect>(row.pathIcon).style = exists ? "icon_dim" : "icon_error";
@@ -571,7 +573,7 @@ void ProjectManagerUi::update(ToolsState& state, EditorUiKit& kit, core::Duratio
         shown.text = value;
         if (const asset::FontData* const data = kit.fontData(shown.font))
         {
-            const float height = ui::measureText(*data, value, ui::TextStyle{.size = font, .wrap = true}, sideWidth).y;
+            const float height = ui::measureText(*data, editorText(value), ui::TextStyle{.size = font, .wrap = true}, sideWidth).y;
             UiRect& rect = scene().get<UiRect>(part);
             rect.offsetMax.y = rect.offsetMin.y + height + 2.0f;
         }
@@ -627,7 +629,7 @@ void ProjectManagerUi::update(ToolsState& state, EditorUiKit& kit, core::Duratio
     if (!announced.empty())
     {
         std::string& shown = scene().get<scene::UiText>(updateNotice.label).text;
-        if (std::string said = std::format("Devex {} is available", announced); said != shown)
+        if (std::string said = editorFormat("Devex {} is available", announced); said != shown)
         {
             notice.offsetMin.x = notice.offsetMax.x - kit.textWidth(EditorUiKit::regularFont(), said, font) - font * 3.0f;
             shown = std::move(said);
@@ -754,7 +756,7 @@ void ProjectManagerUi::update(ToolsState& state, EditorUiKit& kit, core::Duratio
     {
         const ProjectInfo* const info = infoOf(state, manager.selected);
         scene().get<scene::UiText>(removeText).text =
-            std::format("Remove {} from the list?", info != nullptr ? info->name : std::string("the project"));
+            editorFormat("Remove {} from the list?", info != nullptr ? info->name : std::string(editorText("the project")));
         world.openPopup(scene(), removeDialog);
     }
     if (world.isPopupOpen(scene(), renameDialog))
@@ -835,16 +837,16 @@ void ProjectManagerUi::update(ToolsState& state, EditorUiKit& kit, core::Duratio
     if (opened)
     {
         const ProjectInfo* const info = infoOf(state, *opened);
-        const std::string saved = info != nullptr && !info->engineVersion.empty() ? std::format("Devex {}", info->engineVersion) : std::string("an older Devex");
+        const std::string saved = info != nullptr && !info->engineVersion.empty() ? std::format("Devex {}", info->engineVersion) : std::string(editorText("an older Devex"));
         manager.pendingOpen = *opened;
         if (info != nullptr && info->exists && info->age == asset::ProjectAge::Older)
         {
-            scene().get<scene::UiText>(upgradeText).text = std::format("{} was last saved with {}. This is Devex {}.", info->name, saved, core::version());
+            scene().get<scene::UiText>(upgradeText).text = editorFormat("{} was last saved with {}. This is Devex {}.", info->name, saved, core::version());
             world.openPopup(scene(), upgradeDialog);
         }
         else if (info != nullptr && info->exists && info->age == asset::ProjectAge::Newer)
         {
-            scene().get<scene::UiText>(newerText).text = std::format("{} was last saved with {}, newer than this Devex {}.", info->name, saved, core::version());
+            scene().get<scene::UiText>(newerText).text = editorFormat("{} was last saved with {}, newer than this Devex {}.", info->name, saved, core::version());
             world.openPopup(scene(), newerDialog);
         }
         else

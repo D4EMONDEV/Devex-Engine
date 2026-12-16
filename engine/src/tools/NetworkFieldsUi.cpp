@@ -1,6 +1,7 @@
 // The fields a NetworkSync keeps the same on every player's game, in the Inspector: those of the
 // components of the entity, to check one by one, as Godot's replication panel lists its properties.
 #include "InspectorUi.hpp"
+#include "EditorLanguage.hpp"
 
 #include <devex/scene/FieldValue.hpp>
 #include <devex/scene/NetworkComponents.hpp>
@@ -24,13 +25,17 @@ void InspectorUi::addNetworkFields(Section& section, const scene::Scene& edited,
         return;
     }
     std::vector<std::string> listed = sync->fields;
-    const auto addRow = [&](int group, std::string fullName, std::string label) {
+    const auto addRow = [&](int group, std::string fullName, std::string label, bool written) {
         NetworkFieldRow& made = networkRows.emplace_back();
         made.name = std::move(fullName);
         made.form = formRow(section, std::move(label));
+        if (written)
+        {
+            asWritten(made.form.label);
+        }
         section.lines.back().group = group;
         made.control = toggle(made.form.editor);
-        tooltip(made.form.label, std::format("Its authority keeps {} the same on the other players' games", made.name));
+        tooltip(made.form.label, editorFormat("Its authority keeps {} the same on the other players' games", made.name));
         std::erase(listed, made.name);
     };
     for (const scene::ComponentType& type : scene::componentRegistry().types())
@@ -48,9 +53,9 @@ void InspectorUi::addNetworkFields(Section& section, const scene::Scene& edited,
             }
             if (group < 0)
             {
-                group = addGroup(section, std::string(type.name()));
+                group = addGroup(section, std::string(type.name()), true);
             }
-            addRow(group, std::format("{}.{}", type.name(), field.name), displayName(field.name));
+            addRow(group, std::format("{}.{}", type.name(), field.name), displayName(field.name), isGameComponent(type.name()));
         }
     }
     // What it lists and the entity no longer has: a way to take them off.
@@ -60,7 +65,7 @@ void InspectorUi::addNetworkFields(Section& section, const scene::Scene& edited,
         const std::vector<std::string> missing = listed;
         for (const std::string& name : missing)
         {
-            addRow(group, name, name);
+            addRow(group, name, name, true);
         }
     }
 }

@@ -3,6 +3,7 @@
 // strips too thin to draw them. It is drawn only while a menu is open or a tooltip shows, and takes
 // the mouse only for a menu.
 #include "EditorFrame.hpp"
+#include "EditorLanguage.hpp"
 
 #include <devex/core/Profiler.hpp>
 #include <devex/ui/TextLayout.hpp>
@@ -168,8 +169,8 @@ math::Vec2 EditorLayerUi::fill(EditorUiKit& kit, Entity parent, const std::vecto
         {
             continue;
         }
-        labels = std::max(labels, kit.textWidth(EditorUiKit::regularFont(), entry.label, font));
-        rights = std::max(rights, entry.shortcut.empty() ? iconSize : kit.textWidth(EditorUiKit::regularFont(), entry.shortcut, font * 0.9f));
+        labels = std::max(labels, kit.textWidth(EditorUiKit::regularFont(), entry.label, font, !entry.written));
+        rights = std::max(rights, entry.shortcut.empty() ? iconSize : kit.textWidth(EditorUiKit::regularFont(), editorKeys(entry.shortcut), font * 0.9f, false));
     }
     const float width = std::round(font * 1.4f + iconSize + font * 0.45f + labels + font * 2.0f + rights + padding * 2.0f);
     float height = padding * 2.0f;
@@ -189,10 +190,12 @@ math::Vec2 EditorLayerUi::fill(EditorUiKit& kit, Entity parent, const std::vecto
                   .entry = index};
         scene().get<UiRect>(item.button.label) = grow(rowHeight);
         scene().get<UiRect>(item.button.label).style = "text";
+        scene().get<scene::UiText>(item.button.label).translate = !entry.written;
         if (!entry.shortcut.empty())
         {
             const Entity keys = add(item.button.entity, "Shortcut", middle({rights + 2.0f, rowHeight}), "dim");
-            scene().add<scene::UiText>(keys, scene::UiText{.text = entry.shortcut,
+            scene().add<scene::UiText>(keys, scene::UiText{.text = editorKeys(entry.shortcut),
+                                                           .translate = false,
                                                            .font = EditorUiKit::regularFont(),
                                                            .size = font * 0.9f,
                                                            .align = scene::TextAlign::Right,
@@ -258,7 +261,7 @@ void EditorLayerUi::update(ToolsState& state, EditorUiKit& kit, scene::Scene& ed
         const bool preview = tooltip->image.isValid();
         const float wrapWidth = std::max(std::min(room.x - padding * 2.0f - 8.0f, font * (preview ? 18.0f : 56.0f)), font * 4.0f);
         const math::Vec2 measured =
-            letters != nullptr ? ui::measureText(*letters, tooltip->text, ui::TextStyle{.size = font, .wrap = true}, wrapWidth) : math::Vec2{0.0f};
+            letters != nullptr ? ui::measureText(*letters, editorText(tooltip->text), ui::TextStyle{.size = font, .wrap = true}, wrapWidth) : math::Vec2{0.0f};
         const float imageSize = preview ? std::max(0.0f, std::min({font * 12.0f, wrapWidth,
             room.y - std::ceil(measured.y) - padding * 3.0f - 8.0f})) : 0.0f;
         const float textTop = padding + (preview ? imageSize + padding : 0.0f);

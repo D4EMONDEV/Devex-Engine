@@ -1,4 +1,6 @@
 #include "tools/CreationCatalog.hpp"
+#include "tools/Icons.hpp"
+#include "tools/Theme.hpp"
 
 #include <devex/asset/AssetId.hpp>
 #include <devex/core/Uuid.hpp>
@@ -11,6 +13,7 @@
 #include <filesystem>
 #include <set>
 #include <string>
+#include <string_view>
 
 using devex::scene::Entity;
 using devex::scene::Scene;
@@ -43,7 +46,11 @@ TEST_CASE("The creation catalog offers every component and the presets, once eac
     // Every registered component, as each type of node is in Godot.
     for (const devex::scene::ComponentType& type : registry.types())
     {
+        CAPTURE(type.name());
         CHECK(keys.contains("component:" + std::string(type.name())));
+        // None is taken for one of the game, whose piece of puzzle it would show.
+        CHECK_FALSE(devex::tools::detail::isGameComponent(type.name()));
+        CHECK(std::string_view(devex::tools::detail::componentIcon(type.name()).icon) != std::string_view(devex::tools::detail::icons::Puzzle));
     }
     CHECK(keys.contains("preset:Cube"));
     CHECK(keys.contains("preset:Rigid box"));

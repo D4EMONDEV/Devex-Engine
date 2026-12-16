@@ -1,6 +1,7 @@
 // The page of a sound in the inspector: its wave, which plays in the editor, what the file holds, and
 // how it loads, applied by Reimport.
 #include "InspectorUi.hpp"
+#include "EditorLanguage.hpp"
 
 #include <devex/asset/Artifact.hpp>
 #include <devex/audio/AudioEngine.hpp>
@@ -50,9 +51,9 @@ constexpr std::size_t waveBars = 256;
     }
     if (bytes < 1024 * 1024)
     {
-        return std::format("{:.1f} KB", static_cast<double>(bytes) / 1024.0);
+        return editorFormat("{:.1f} KB", static_cast<double>(bytes) / 1024.0);
     }
-    return std::format("{:.2f} MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
+    return editorFormat("{:.2f} MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
 }
 
 // Reads what the inspector shows of the selected clip, without its file.

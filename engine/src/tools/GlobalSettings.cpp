@@ -50,7 +50,7 @@ void ProjectSettingsUi::buildGlobals(EditorUiKit& kit)
                                  .offsetMin = {0, 0},
                                  .offsetMax = {nameWidth, 0}},
                           "", "GlobalName");
-        made.path = choice(row.editor);
+        made.path = asWritten(choice(row.editor));
         auto& path = scene().get<UiRect>(made.path);
         path.offsetMin.x = nameWidth + gap;
         path.offsetMax.x = -tools;

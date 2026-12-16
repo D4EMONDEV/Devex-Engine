@@ -2,6 +2,7 @@
 // and the pivot of each sprite, how it imports and how it is cut, applied by Reimport, and the ways
 // to animate its sprites or to paint with them.
 #include "InspectorUi.hpp"
+#include "EditorLanguage.hpp"
 
 #include <devex/asset/import/Importer.hpp>
 #include <devex/core/Log.hpp>
@@ -319,7 +320,7 @@ public:
                 sprites += sprite != nullptr && sprite->type == asset::AssetType::Sprite ? 1 : 0;
             }
             ui.scene().get<scene::UiText>(m_count).text =
-                std::format("{} {}, under the texture in the FileSystem: drag one into the view or onto a SpriteRenderer.", sprites,
+                editorFormat("{} {}, under the texture in the FileSystem: drag one into the view or onto a SpriteRenderer.", sprites,
                             sprites == 1 ? "sprite" : "sprites");
             ui.enable(m_newFrames, sprites > 0);
             ui.enable(m_newTileset, sprites > 0);
@@ -534,7 +535,7 @@ private:
         const bool loaded = requested && size.width > 0 && size.height > 0;
         UiRect& preview = ui.scene().get<UiRect>(m_preview);
         preview.visible = loaded;
-        std::string caption = loaded ? std::format("{} x {} pixels", size.width, size.height) : std::string("Loading the preview...");
+        std::string caption = loaded ? editorFormat("{} x {} pixels", size.width, size.height) : std::string("Loading the preview...");
         if (ui.scene().get<scene::UiText>(m_size).text != caption)
         {
             ui.scene().get<scene::UiText>(m_size).text = std::move(caption);

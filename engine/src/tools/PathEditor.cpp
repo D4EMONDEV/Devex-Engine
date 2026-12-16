@@ -1,6 +1,7 @@
 // Drawing a Path3D in the 3D view, as Godot's Path3D tools do: adding points at its end and pulling their
 // handles out, moving what is there, and taking points away.
 #include "InspectorUi.hpp"
+#include "EditorLanguage.hpp"
 #include "ToolsState.hpp"
 
 #include <devex/scene/Components.hpp>
@@ -218,7 +219,7 @@ void syncPathEditor(InspectorUi& ui, const ToolsState& state, const scene::Scene
     if (path != nullptr)
     {
         const scene::PathCurve curve(*path);
-        ui.scene().get<scene::UiText>(shown.hint).text = std::format("{} points, {:.1f} m. Escape stops drawing.", path->points.size(), curve.length());
+        ui.scene().get<scene::UiText>(shown.hint).text = editorFormat("{} points, {:.1f} m. Escape stops drawing.", path->points.size(), curve.length());
     }
 }
 

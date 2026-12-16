@@ -1,5 +1,6 @@
 #include "LanguageServer.hpp"
 #include "../runtime/GameCodeBuilder.hpp"
+#include "EditorLanguage.hpp"
 
 #include <devex/core/BuildInfo.hpp>
 #include <devex/core/Path.hpp>
@@ -259,7 +260,7 @@ class Session
             return;
         }
         process = std::move(*launched);
-        state = "Starting " + core::toUtf8(executable.filename());
+        state = std::string(editorText("Starting ")) + core::toUtf8(executable.filename());
         Json params = {
             {"processId", platform::currentProcessId()},
             {"clientInfo", {{"name", "Devex Script"}, {"version", "0.1"}}},
@@ -664,8 +665,8 @@ class Session
         std::erase_if(requests,
                       [](const auto& entry) { return Clock::now() - entry.second.sent > 15s; });
         if (const auto code = process->exitCode())
-            fail(std::format("Language server stopped (code {}); restart it in Script Editors",
-                             *code));
+            fail(editorFormat("Language server stopped (code {}); restart it in Script Editors",
+                              *code));
     }
 };
 } // namespace

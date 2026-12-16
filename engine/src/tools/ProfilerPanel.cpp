@@ -3,6 +3,7 @@
 // a timeline, a lane per thread, zoomed with the wheel and moved by dragging; and its zones as a tree
 // of times, the passes of the GPU, and the memory of the loaded assets, in tabs.
 #include "SettingsUi.hpp"
+#include "EditorLanguage.hpp"
 
 #include <devex/core/Profiler.hpp>
 
@@ -113,13 +114,13 @@ constexpr std::array<std::string_view, 4> waitingZones{"Frame limit", "Wait for 
     }
     if (value < kilobyte * kilobyte)
     {
-        return std::format("{:.1f} KB", value / kilobyte);
+        return editorFormat("{:.1f} KB", value / kilobyte);
     }
     if (value < kilobyte * kilobyte * kilobyte)
     {
-        return std::format("{:.1f} MB", value / (kilobyte * kilobyte));
+        return editorFormat("{:.1f} MB", value / (kilobyte * kilobyte));
     }
-    return std::format("{:.2f} GB", value / (kilobyte * kilobyte * kilobyte));
+    return editorFormat("{:.2f} GB", value / (kilobyte * kilobyte * kilobyte));
 }
 
 // A time of the ruler, with as many decimals as the step between two marks needs.
@@ -379,10 +380,10 @@ void ProfilerUi::syncToolbar(EditorUiKit& kit, const core::ProfileFrame* frame)
     const double total = milliseconds(frame->duration());
     const double working = milliseconds(frame->duration() - waitingTime(*frame));
     scene().get<UiRect>(frameText).style = "text";
-    fitText(kit, frameText, std::format("Frame {}", frame->index));
+    fitText(kit, frameText, editorFormat("Frame {}", frame->index));
     fitText(kit, cpuText, std::format("CPU {:.2f} ms", total));
     scene().get<scene::UiText>(cpuText).color = linearColor(frameColor(total));
-    fitText(kit, workingText, std::format("(working {:.2f} ms)", working));
+    fitText(kit, workingText, editorFormat("(working {:.2f} ms)", working));
     fitText(kit, gpuText, frame->gpuMeasured ? std::format("GPU {:.2f} ms", milliseconds(frame->gpuDuration)) : std::string("GPU -"));
     static_cast<void>(colors);
 }
@@ -818,7 +819,7 @@ void ProfilerUi::buildTable(ToolsState& state, EditorUiKit& kit, const core::Pro
             const Entity name = text(row, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {left + arrow + 2.0f, 0.0f},
                                                  .offsetMax = {-totalRight - number, 0.0f}, .clipChildren = true},
                                      summary.name, "text");
-            scene().get<scene::UiText>(name).raycastTarget = true;
+            scene().get<scene::UiText>(asWritten(name)).raycastTarget = true;
             tooltip(name, summary.name);
             cell(row, totalRight, number, std::format("{:.3f}", milliseconds(summary.inclusive)), "text");
             if (!narrow)
@@ -871,8 +872,8 @@ void ProfilerUi::buildTable(ToolsState& state, EditorUiKit& kit, const core::Pro
         for (const Pass& pass : passes)
         {
             const Entity row = tableRow();
-            text(row, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {font * 0.4f, 0.0f}, .offsetMax = {-msRight - number, 0.0f}},
-                 pass.count > 1 ? std::format("{}  x{}", pass.name, pass.count) : std::string(pass.name), "text");
+            asWritten(text(row, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {font * 0.4f, 0.0f}, .offsetMax = {-msRight - number, 0.0f}},
+                           pass.count > 1 ? std::format("{}  x{}", pass.name, pass.count) : std::string(pass.name), "text"));
             cell(row, msRight, number, std::format("{:.3f}", milliseconds(pass.duration)), "text");
             cell(row, shareRight, number, std::format("{:.0f}%", 100.0 * milliseconds(pass.duration) / total), "dim");
         }
@@ -900,8 +901,8 @@ void ProfilerUi::buildTable(ToolsState& state, EditorUiKit& kit, const core::Pro
         gpu += type.gpuBytes;
     }
     const render::RendererStats stats = state.renderer.stats();
-    message(std::format("{} assets loaded: {} in memory, {} on the GPU", count, formatBytes(cpu), formatBytes(gpu)), "text");
-    message(std::format("The GPU memory of the engine, buffers of the frame included: {} of {}", formatBytes(stats.gpuMemoryUsage),
+    message(editorFormat("{} assets loaded: {} in memory, {} on the GPU", count, formatBytes(cpu), formatBytes(gpu)), "text");
+    message(editorFormat("The GPU memory of the engine, buffers of the frame included: {} of {}", formatBytes(stats.gpuMemoryUsage),
                      formatBytes(stats.gpuMemoryBudget)));
     const float bytes = std::round(font * 5.5f);
     const std::array<std::pair<const char*, float>, 3> typeColumns{{{"Count", std::round(font * 3.5f)}, {"Memory", bytes}, {"GPU", bytes}}};
@@ -926,9 +927,9 @@ void ProfilerUi::buildTable(ToolsState& state, EditorUiKit& kit, const core::Pro
         for (const asset::AssetMemory& entry : report.largest)
         {
             const Entity row = tableRow();
-            text(row, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {font * 0.4f, 0.0f},
-                             .offsetMax = {-typeRight - assetColumns[0].second, 0.0f}, .clipChildren = true},
-                 entry.name, "text");
+            asWritten(text(row, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {font * 0.4f, 0.0f},
+                                       .offsetMax = {-typeRight - assetColumns[0].second, 0.0f}, .clipChildren = true},
+                           entry.name, "text"));
             cell(row, typeRight, assetColumns[0].second, std::string(asset::toString(entry.type)), "dim");
             cell(row, memoryRight, bytes, formatBytes(entry.cpuBytes), "text");
             cell(row, gpuRight, bytes, formatBytes(entry.gpuBytes), "text");
@@ -1023,13 +1024,13 @@ void ProfilerUi::update(ToolsState& state, EditorUiKit& kit, core::Duration delt
             const core::ProfileFrame& pointedFrame = **found;
             const auto known = waited.find(pointedFrame.index);
             const std::uint64_t waiting = known != waited.end() ? known->second : waitingTime(pointedFrame);
-            std::string text = std::format("Frame {}\nCPU {:.2f} ms, {:.2f} ms of them waiting", pointedFrame.index,
-                                           milliseconds(pointedFrame.duration()), milliseconds(waiting));
+            std::string text = editorFormat("Frame {}\nCPU {:.2f} ms, {:.2f} ms of them waiting", pointedFrame.index,
+                                            milliseconds(pointedFrame.duration()), milliseconds(waiting));
             if (pointedFrame.gpuMeasured)
             {
                 text += std::format("\nGPU {:.2f} ms", milliseconds(pointedFrame.gpuDuration));
             }
-            tooltip(bars, text + "\nClick to look at this frame");
+            tooltip(bars, text + std::string(editorText("\nClick to look at this frame")));
             if (world.wasClicked(bars))
             {
                 view.frame = index;
@@ -1055,9 +1056,9 @@ void ProfilerUi::update(ToolsState& state, EditorUiKit& kit, core::Duration delt
                 continue;
             }
             const double duration = milliseconds(shown.zone->duration());
-            tooltip(shown.box, std::format("{}\n{:.3f} ms, {:.1f}% of the frame\n{}", shown.zone->name, duration,
-                                           100.0 * duration / std::max(shown.laneLength, 1e-9),
-                                           shown.gpu ? std::string("A pass of the render graph, on the GPU") : threadName(threads, shown.zone->thread)));
+            tooltip(shown.box, editorFormat("{}\n{:.3f} ms, {:.1f}% of the frame\n{}", shown.zone->name, duration,
+                                            100.0 * duration / std::max(shown.laneLength, 1e-9),
+                                            shown.gpu ? std::string("A pass of the render graph, on the GPU") : threadName(threads, shown.zone->thread)));
         }
     }
 }

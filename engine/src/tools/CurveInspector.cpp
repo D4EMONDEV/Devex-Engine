@@ -1,6 +1,7 @@
 // The page of a curve in the inspector: its graph, whose keys and slopes the pointer drags, presets,
 // and the numbers of the key chosen. The curve is saved once a change is over.
 #include "InspectorUi.hpp"
+#include "EditorLanguage.hpp"
 
 #include <devex/asset/import/CurveFile.hpp>
 #include <devex/core/File.hpp>
@@ -232,7 +233,7 @@ public:
         ui.heading(kit, icons::Activity, colors.animation, info->name, source->path);
         if (!editor.error.empty())
         {
-            ui.note(nullptr, std::format("The file could not be read: {}", editor.error), "error", 2.0f);
+            ui.note(nullptr, editorFormat("The file could not be read: {}", editor.error), "error", 2.0f);
             ui.note(nullptr, "Editing the curve writes a new one over it.");
         }
 
@@ -430,8 +431,8 @@ public:
             ui.showLine(ui.sections[m_card], row, hasKey);
         }
         ui.showLine(ui.sections[m_card], m_unselected, !hasKey);
-        ui.scene().get<scene::UiText>(m_unselected).text = std::format("{} keys. Click one to edit it.", m_keys.size());
-        ui.scene().get<scene::UiText>(ui.sections[m_card].title).text = hasKey ? std::format("Key {}", selected + 1) : std::string("Key");
+        ui.scene().get<scene::UiText>(m_unselected).text = editorFormat("{} keys. Click one to edit it.", m_keys.size());
+        ui.scene().get<scene::UiText>(ui.sections[m_card].title).text = hasKey ? editorFormat("Key {}", selected + 1) : std::string("Key");
         if (hasKey)
         {
             const CurveKey& key = editor.curve.keys[static_cast<std::size_t>(selected)];

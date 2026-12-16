@@ -1,4 +1,5 @@
 #include "ToolsState.hpp"
+#include "EditorLanguage.hpp"
 
 #include <devex/asset/Artifact.hpp>
 #include <devex/core/File.hpp>
@@ -82,7 +83,7 @@ void bake(ToolsState& state, scene::Scene& scene, scene::Entity entity)
         navigation::bakeNavMesh(scene, state.meshes, terrains, navigation::buildSettingsOf(surface));
     if (!baked)
     {
-        state.navMeshBakeStatus = std::format("Not baked: {}", baked.error().message);
+        state.navMeshBakeStatus = editorFormat("Not baked: {}", baked.error().message);
         return;
     }
     // One file per scene, or per surface when a scene has several.
@@ -95,7 +96,7 @@ void bake(ToolsState& state, scene::Scene& scene, scene::Entity entity)
     const std::filesystem::path file = state.scenePath.parent_path() / (name + std::string(asset::navMeshExtension));
     if (core::Result<void> written = core::writeFileAtomically(file, asset::encodeNavMesh(*baked)); !written)
     {
-        state.navMeshBakeStatus = std::format("Not saved: {}", written.error().message);
+        state.navMeshBakeStatus = editorFormat("Not saved: {}", written.error().message);
         return;
     }
     const std::string resource = state.database->project().resourcePath(file);
@@ -115,9 +116,9 @@ void bake(ToolsState& state, scene::Scene& scene, scene::Entity entity)
                                                    scene::writeFieldValue(reflection::ValueKind::AssetId, &*id));
     }
     const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
-    state.navMeshBakeStatus = std::format("Baked in {} ms from {} triangles: {} tiles, {} layers, {} KB, in {}.", milliseconds,
-                                          baked->triangles, baked->tilesX * baked->tilesZ, baked->layers.size(),
-                                          (asset::encodeNavMesh(*baked).size() + 1023) / 1024, resource);
+    state.navMeshBakeStatus = editorFormat("Baked in {} ms from {} triangles: {} tiles, {} layers, {} KB, in {}.", milliseconds,
+                                           baked->triangles, baked->tilesX * baked->tilesZ, baked->layers.size(),
+                                           (asset::encodeNavMesh(*baked).size() + 1023) / 1024, resource);
     state.navMeshBakeFailed = false;
     state.navMeshDrawn.reset();
 }
@@ -150,8 +151,8 @@ NavMeshSummary navMeshSummary(ToolsState& state, const scene::NavMeshSurface& su
     if (const navigation::NavMeshLines* const lines = linesOf(state, surface.navMesh))
     {
         const std::shared_ptr<const asset::NavMeshData> data = state.navMeshDrawn;
-        return NavMeshSummary{.text = std::format("{} polygons in {} tiles, baked from {} triangles", lines->polygons,
-                                                  data->tilesX * data->tilesZ, data->triangles),
+        return NavMeshSummary{.text = editorFormat("{} polygons in {} tiles, baked from {} triangles", lines->polygons,
+                                                   data->tilesX * data->tilesZ, data->triangles),
                               .stale = data->settings != navigation::buildSettingsOf(surface)};
     }
     return NavMeshSummary{.text = surface.navMesh.isValid() ? "The navigation mesh is loading, or cannot be read." : "Not baked yet."};

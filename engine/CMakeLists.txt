@@ -1109,6 +1109,9 @@ target_sources(devex_tools
         src/tools/EditorLanguage.cpp
         src/tools/EditorLanguage.hpp
         src/tools/EditorTranslations.cpp
+        src/tools/EditorTranslations.hpp
+        src/tools/EditorTranslationsComponents.cpp
+        src/tools/EditorTranslationsPanels.cpp
         src/tools/MixerSettings.cpp
         src/tools/PlayPlacement.cpp
         src/tools/Shortcuts.cpp

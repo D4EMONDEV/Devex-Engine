@@ -79,8 +79,8 @@ public:
     [[nodiscard]] ui::DrawContext drawContext();
     // The letters of a font, to measure a text before placing it; null until the fonts are baked.
     [[nodiscard]] const asset::FontData* fontData(asset::AssetId font);
-    // The width of a line of text, in the units of the panels.
-    [[nodiscard]] float textWidth(asset::AssetId font, std::string_view text, float size);
+    // The width of a line of text, in the units of the panels: as the language of the editor shows it, or as it is written.
+    [[nodiscard]] float textWidth(asset::AssetId font, std::string_view text, float size, bool translated = true);
 
     // The styles follow the colors of the editor, made again when they change.
     void refreshTheme(const ThemeColors& colors);
@@ -327,6 +327,10 @@ public:
                        scene::TextAlign align = scene::TextAlign::Center);
     // Changes the label of a button, which keeps its width.
     void relabel(EditorUiKit& kit, const PanelButton& target, std::string_view label);
+    // A name the user, the game or the system wrote shows as it is: the language of the editor does not change it, even
+    // when it is also a word of the editor. Of a dropdown, all its options.
+    scene::Entity asWritten(scene::Entity shown);
+    PanelButton asWritten(EditorUiKit& kit, const PanelButton& target);
     void enable(const PanelButton& target, bool enabled);
     // A close control with a generous hit target and a centered glyph, shared by tabs and windows.
     [[nodiscard]] float closeButtonSize() const noexcept;

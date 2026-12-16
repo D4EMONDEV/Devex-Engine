@@ -37,6 +37,8 @@ struct MenuEntry
     std::optional<Icon> icon;
     std::string label;
     std::string shortcut;
+    // The label is a name the user gave: it shows as written, whatever the language of the editor.
+    bool written = false;
     bool enabled = true;
     // Shows a check at the right of the entry.
     bool checked = false;

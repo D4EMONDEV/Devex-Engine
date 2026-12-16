@@ -2,6 +2,7 @@
 // the interface of the engine and shaped as a palette: a search on top, the categories on the left,
 // what matches in the middle and a card about the chosen one on the right.
 #include "CreationCatalog.hpp"
+#include "EditorLanguage.hpp"
 #include "EditorModal.hpp"
 #include "EditorUi.hpp"
 #include "ToolsState.hpp"
@@ -349,13 +350,13 @@ void CreationDialogUi::start(ToolsState& state, scene::Scene& edited, CreationRe
                                                           .description = "Writes a component of the game in a new file of "
                                                                          "the code folder, and adds it here once built."});
         }
-        subject = targets.size() == 1 ? std::format("to {}", edited.name(targets.front()))
-                                      : std::format("to {} entities", targets.size());
+        subject = targets.size() == 1 ? editorFormat("to {}", edited.name(targets.front()))
+                                      : editorFormat("to {} entities", targets.size());
     }
     else
     {
         const Entity parent = edited.findEntity(request.parent);
-        subject = parent.isValid() ? std::format("as a child of {}", edited.name(parent)) : "at the root of the scene";
+        subject = parent.isValid() ? editorFormat("as a child of {}", edited.name(parent)) : "at the root of the scene";
     }
 
     // What this project remembers.
@@ -489,8 +490,8 @@ void CreationDialogUi::choose(ToolsState& state, scene::Scene& edited, const Cre
     }
     if (!commands.empty())
     {
-        state.pendingCommand = makeCompositeCommand(std::move(commands), receivers == 1 ? std::format("Add {}", entry.component)
-                                                                                        : std::format("Add {} to {} entities", entry.component, receivers));
+        state.pendingCommand = makeCompositeCommand(std::move(commands), receivers == 1 ? editorFormat("Add {}", entry.component)
+                                                                                        : editorFormat("Add {} to {} entities", entry.component, receivers));
     }
 }
 
@@ -608,6 +609,7 @@ void CreationDialogUi::update(ToolsState& state, EditorUiKit& kit, scene::Scene&
         glyph.texture = kit.icon(iconOf(look.icon));
         glyph.color = tint;
         scene().get<scene::UiText>(row.name).text = entry.name;
+        scene().get<scene::UiText>(row.name).translate = entry.category != CreationCategory::GameCode || entry.isPreset();
         scene().get<scene::UiText>(row.description).text = entry.description;
         scene().get<scene::UiText>(row.tag).text = std::string(entry.isPreset() && entry.key != newScriptKey ? "Preset" : categoryName(entry.category));
         const bool favorite = isFavorite(entry.key);
@@ -636,6 +638,8 @@ void CreationDialogUi::update(ToolsState& state, EditorUiKit& kit, scene::Scene&
         scene().get<scene::UiImage>(cardIcon).texture = kit.icon(iconOf(look.icon));
         scene().get<scene::UiImage>(cardIcon).color = tint;
         scene().get<scene::UiText>(cardName).text = chosen->name;
+        scene().get<scene::UiText>(cardName).translate = chosen->category != CreationCategory::GameCode || chosen->isPreset();
+        scene().get<scene::UiText>(cardType).translate = chosen->isPreset();
         scene().get<scene::UiText>(cardType).text = chosen->isPreset() ? (chosen->key == newScriptKey ? "C# or C++" : "Preset")
                                                                        : chosen->component;
         const std::string category(categoryName(chosen->category));
@@ -647,7 +651,7 @@ void CreationDialogUi::update(ToolsState& state, EditorUiKit& kit, scene::Scene&
         const float cardWidth = font * 17.0f - font * 2.2f;
         UiRect& descriptionRect = scene().get<UiRect>(cardDescription);
         descriptionRect.offsetMax.y =
-            regular != nullptr ? ui::measureText(*regular, chosen->description, ui::TextStyle{.size = font}, cardWidth).y + 2.0f : font * 3.0f;
+            regular != nullptr ? ui::measureText(*regular, editorText(chosen->description), ui::TextStyle{.size = font}, cardWidth).y + 2.0f : font * 3.0f;
         scene().get<scene::UiText>(cardAddsTitle).text = request.addComponent ? "Adds what it lacks" : "The entity receives";
     }
     for (std::size_t index = 0; index < cardLines.size(); ++index)
@@ -662,12 +666,12 @@ void CreationDialogUi::update(ToolsState& state, EditorUiKit& kit, scene::Scene&
             scene::UiImage& glyph = scene().get<scene::UiImage>(cardLine.icon);
             glyph.texture = kit.icon(iconOf(look.icon));
             glyph.color = linearColor(look.color);
-            scene().get<scene::UiText>(cardLine.text).text = name;
+            scene().get<scene::UiText>(asWritten(cardLine.text)).text = name;
         }
     }
     const std::size_t more = chosen != nullptr && chosen->components.size() > cardComponents ? chosen->components.size() - cardComponents : 0;
     scene().get<UiRect>(cardMore).visible = more > 0;
-    scene().get<scene::UiText>(cardMore).text = std::format("and {} more", more);
+    scene().get<scene::UiText>(cardMore).text = editorFormat("and {} more", more);
     if (chosen != nullptr)
     {
         relabel(kit, cardFavorite, isFavorite(chosen->key) ? "Remove from Favorites" : "Add to Favorites");

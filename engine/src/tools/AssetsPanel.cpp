@@ -3,6 +3,7 @@
 // viewport and the properties, or onto its folders to move them there, F2 renames a line in place,
 // and an entity dropped on one of its folders becomes a prefab there.
 #include "EditorUi.hpp"
+#include "EditorLanguage.hpp"
 #include "FileSearch.hpp"
 #include "ToolsState.hpp"
 
@@ -1109,8 +1110,8 @@ void FileSystemUi::update(ToolsState& state, EditorUiKit& kit, scene::Scene& edi
     styleCloseButton(clearFilter);
     scene().get<UiRect>(searchStatus).visible = !state.assetFilter.empty();
     scene().get<scene::UiText>(searchStatus).text =
-        std::format("{} result{}{}", nodes.size(), nodes.size() == 1 ? "" : "s",
-                    nodes.empty() ? "" : "  \xC2\xB7  Enter to browse");
+        editorFormat("{} result{}{}", nodes.size(), nodes.size() == 1 ? "" : "s",
+                     nodes.empty() ? "" : "  \xC2\xB7  Enter to browse");
 
     // As many rows as the view holds, which show the lines the list will place them at: the first
     // one the scroll leaves in view.

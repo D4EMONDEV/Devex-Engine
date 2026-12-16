@@ -1,5 +1,6 @@
 // The window that creates a project, as Godot's: its name, its folder, its renderer, Git, and whether it opens at once.
 #include "FormUi.hpp"
+#include "EditorLanguage.hpp"
 #include "SettingsUi.hpp"
 #include "ToolsState.hpp"
 
@@ -274,7 +275,7 @@ void CreateProjectUi::update(ToolsState& state, EditorUiKit& kit, core::Duration
     const std::filesystem::path directory = targetDirectory(manager);
     const std::optional<std::string> problem = createProblem(manager, directory);
     scene::UiText& said = scene().get<scene::UiText>(message);
-    said.text = problem ? *problem : manager.createFolder ? std::format("The folder {} will be created.", manager.createName) : "The project goes in this empty folder.";
+    said.text = problem ? *problem : manager.createFolder ? editorFormat("The folder {} will be created.", manager.createName) : "The project goes in this empty folder.";
     scene().get<UiRect>(message).style = problem ? "error" : "success";
     scene().get<scene::UiImage>(pathState).texture = kit.icon(problem ? Icon::CircleX : Icon::CircleCheck);
     scene().get<UiRect>(pathState).style = problem ? "icon_error" : "icon_success";

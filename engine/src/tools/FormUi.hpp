@@ -154,6 +154,14 @@ struct FormUi : PanelBuilder
     std::vector<Section> sections;
     std::vector<FormRow> formRows;
     std::vector<SpriteGrid*> grids;
+    // The notes that wrap, with what they said and the width they had when they were last measured.
+    struct Note
+    {
+        scene::Entity entity;
+        std::string said;
+        float width = 0.0f;
+    };
+    std::vector<Note> notes;
     // The cards and the groups folded, by name.
     std::unordered_set<std::string> folded;
     // Search temporarily reveals matching sections without changing their saved fold state.
@@ -190,7 +198,8 @@ struct FormUi : PanelBuilder
     void fitText(EditorUiKit& kit, scene::Entity entity, std::string value, bool bold = false);
     Section& addSection(EditorUiKit& kit, std::string name, const EntityIcon& look, const scene::ComponentType* type);
     // A full-width foldout with a separator and a prominent title, without another card background.
-    int addGroup(Section& section, std::string name);
+    // `written` keeps the name of a group as the game wrote it, whatever the language of the editor.
+    int addGroup(Section& section, std::string name, bool written = false);
     void groupGuide(scene::Entity row);
     void measureTitles(EditorUiKit& kit);
 
@@ -222,9 +231,9 @@ struct FormUi : PanelBuilder
     // A swatch that opens the colour picker, with the hexadecimal of its colour at its right.
     scene::Entity swatch(EditorUiKit& kit, scene::Entity editor, bool alpha);
     void setSwatch(scene::Entity swatch, math::Vec4 color, bool alpha);
-    // A text on a line of its own, in a card or between the cards; taller lines wrap it.
     // Makes a section a title in bold over its rows, or just rows without a name, with nothing around them to fold.
     void makePlain(Section& section);
+    // A text on a line of its own, in a card or between the cards; with more lines it wraps, and takes as many as it needs.
     scene::Entity note(Section* section, std::string value, std::string_view style = "dim", float lines = 1.0f);
     // A line where buttons follow each other from the left.
     scene::Entity actions(Section* section);
@@ -244,7 +253,9 @@ struct FormUi : PanelBuilder
 
     // Which lines of the cards show, and how tall each card is; the form rows and the grids follow
     // the width of the panel.
-    void layoutCards();
+    void layoutCards(EditorUiKit& kit);
+    // Makes each wrapped note as tall as what it says in the width it has, in the language of the editor.
+    void fitNotes(EditorUiKit& kit);
     // After the update of the panel: the cards and groups folded from their headers, and the field
     // whose edit ended.
     void answerForm();

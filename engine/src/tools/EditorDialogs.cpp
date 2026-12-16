@@ -5,6 +5,7 @@
 // what stopped the game, and Opening how the code of a project just opened compiles before its scenes
 // open.
 #include "NativeWindow.hpp"
+#include "EditorLanguage.hpp"
 #include "SettingsUi.hpp"
 #include "EditorModal.hpp"
 
@@ -253,7 +254,7 @@ void EditorDialogsUi::start(DialogKind which, ToolsState& state, EditorUiKit& ki
         }
         if (copies.size() > listed)
         {
-            note(nullptr, std::format("And {} more", copies.size() - listed), "dim", 1.5f);
+            note(nullptr, editorFormat("And {} more", copies.size() - listed), "dim", 1.5f);
         }
         note(nullptr, "Scenes and scripts open as modified, and only saving writes them. Terrains go back to their files.", "dim", 3.0f);
         const Entity buttons = buttonLine();
@@ -317,7 +318,7 @@ void EditorDialogsUi::start(DialogKind which, ToolsState& state, EditorUiKit& ki
             const std::string_view inside = std::string_view(path).substr(std::min(base.size(), path.size()));
             const auto depth = static_cast<float>(std::ranges::count(inside, '/'));
             const std::string label = inside.empty() ? path : path.substr(path.rfind('/') + 1);
-            const Button made = button(kit, lines, Icon::Folder, label, "row", -1.0f, tall, scene::TextAlign::Left);
+            const Button made = asWritten(kit, button(kit, lines, Icon::Folder, label, "row", -1.0f, tall, scene::TextAlign::Left));
             scene().get<scene::UiImage>(made.icon).color = linearColor(colors.folder);
             scene().get<UiRect>(made.icon).style = {};
             scene().get<UiRect>(made.label).style = "text";
@@ -445,7 +446,7 @@ void EditorDialogsUi::start(DialogKind which, ToolsState& state, EditorUiKit& ki
         text(top, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 0.0f}, .offsetMin = {left, middle - font * 2.1f}, .offsetMax = {0.0f, middle - font * 0.5f}},
              "Devex Engine", "text", true, scene::TextAlign::Left, std::round(font * 1.4f));
         text(top, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 0.0f}, .offsetMin = {left, middle - font * 0.4f}, .offsetMax = {0.0f, middle + font * 0.8f}},
-             std::format("Version {}, {} build", core::version(), core::buildType()), "dim");
+             editorFormat("Version {}, {} build", core::version(), core::buildType()), "dim");
         text(top, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 0.0f}, .offsetMin = {left, middle + font * 0.8f}, .offsetMax = {0.0f, middle + font * 2.0f}},
              "Open source under the MIT license", "dim");
         text(root, wide(std::round(font * 1.8f)), "Built with", "text", true);
@@ -493,7 +494,7 @@ void EditorDialogsUi::start(DialogKind which, ToolsState& state, EditorUiKit& ki
     case DialogKind::OpeningProject: {
         size.x = std::round(font * 34.0f);
         titleRow(kit, Icon::Hammer, colors.gameCode,
-                 std::format("Opening {}", state.database != nullptr ? state.database->project().name : std::string("the project")));
+                 editorFormat("Opening {}", state.database != nullptr ? state.database->project().name : std::string(editorText("the project"))));
         note(nullptr, "The game code is compiled for this engine first, so that the scenes open with all their components.", "dim", 2.0f);
         // As the export shows its progress: a bar that does not take the pointer, its words inside.
         const Entity barLine = add(root, "Progress", wide(line));
@@ -811,11 +812,11 @@ void EditorDialogsUi::update(ToolsState& state, EditorUiKit& kit, scene::Scene& 
         open = state.scenesWaitForCode && !state.openScenesNow && state.database != nullptr;
         const GameCodeStatus& code = state.gameCode;
         const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - state.projectOpenedAt).count();
-        const std::string what = code.step.empty() ? std::string("the game code") : std::format("the {} code", code.step);
+        const std::string what = code.step.empty() ? std::string(editorText("the game code")) : editorFormat("the {} code", code.step);
         scene().get<scene::UiSlider>(buildBar).value = std::clamp(code.progress.value_or(0.0f), 0.0f, 1.0f);
         scene().get<scene::UiText>(buildText).text =
-            code.progress ? std::format("Compiling {}: {:.0f} %, {:.0f} s", what, *code.progress * 100.0f, seconds)
-                          : std::format("Compiling {}: {:.0f} s", what, seconds);
+            code.progress ? editorFormat("Compiling {}: {:.0f} %, {:.0f} s", what, *code.progress * 100.0f, seconds)
+                          : editorFormat("Compiling {}: {:.0f} s", what, seconds);
         // The last line of the compiler, cut to what two lines of the card hold.
         constexpr std::size_t longest = 160;
         std::string last = code.lastLine.size() > longest ? code.lastLine.substr(0, longest) + "..." : code.lastLine;

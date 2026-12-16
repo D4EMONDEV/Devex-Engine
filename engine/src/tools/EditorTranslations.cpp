@@ -1,18 +1,14 @@
 // The texts of the editor in French, by their English: the menus, the panels, the windows of settings and the
 // dialogs. A text missing here shows in English, as Godot shows what its translators have not done yet.
-#include "EditorLanguage.hpp"
+#include "EditorTranslations.hpp"
 
 #include <array>
-#include <string_view>
-#include <utility>
 
 namespace devex::tools::detail {
 
 namespace {
 
-using Text = std::pair<std::string_view, std::string_view>;
-
-constexpr auto french = std::to_array<Text>({
+constexpr auto french = std::to_array<EditorText>({
     // The frame of the editor: menus, screens, panels.
     {"Scene", "Scène"},
     {"Edit", "Édition"},
@@ -428,6 +424,8 @@ constexpr auto french = std::to_array<Text>({
      "Les tables de traductions sont les fichiers .csv du projet : Éditeur > Panneaux > Traductions les modifie. Les textes "
      "des interfaces dont le texte est une clé affichent sa traduction."},
     {"Mobile Preset", "Préréglage mobile"},
+    {"(unnamed)", "(sans nom)"},
+    {"(missing)", "(introuvable)"},
     {"Render Scale", "Échelle de rendu"},
     {"Replaces on phones and turns every heavy effect off, as a new project does",
      "Remplace sur téléphone et coupe tous les effets lourds, comme un nouveau projet"},
@@ -857,7 +855,7 @@ constexpr auto french = std::to_array<Text>({
 
 } // namespace
 
-std::span<const std::pair<std::string_view, std::string_view>> frenchEditorTexts() noexcept
+std::span<const EditorText> frenchWindowTexts() noexcept
 {
     return french;
 }

@@ -2,6 +2,7 @@
 // scenes, as Godot shows them, and under them the toolbar of the view, which gives way to a word on
 // the game while it plays.
 #include "EditorFrame.hpp"
+#include "EditorLanguage.hpp"
 #include "SettingsUi.hpp"
 
 #include <devex/asset/TranslationData.hpp>
@@ -127,7 +128,7 @@ constexpr std::size_t aspectMenuOwner = 202;
     if (state.database != nullptr)
     {
         const asset::WindowSettings& window = state.database->project().window;
-        project = std::format("Window of the project ({} \u00d7 {})", window.width, window.height);
+        project = editorFormat("Window of the project ({} × {})", window.width, window.height);
     }
     entries.push_back({.label = std::move(project), .checked = state.gameAspect == GameAspect::Project, .action = choose(GameAspect::Project)});
     entries.push_back(MenuEntry::line());
@@ -392,7 +393,7 @@ void ViewportHeaderUi::fillTabs(ToolsState& state, EditorUiKit& kit, const Activ
         const Entity content = add(tab.entity, "Content", whole(math::Vec4{left, 0.0f, right, tabOverlap}));
         scene().add<scene::UiLayout>(content, scene::UiLayout{.kind = scene::UiLayoutKind::Row, .spacing = spacing, .align = scene::TextAlign::Left});
         tab.glyph = icon(kit, content, middle({iconSize, iconSize}), Icon::Clapperboard, "icon_dim");
-        tab.label = text(content, middle({labelWidth, tall}), name, "dim");
+        tab.label = asWritten(text(content, middle({labelWidth, tall}), name, "dim"));
         if (modified)
         {
             // A dot for what is not saved, as the tabs of a text editor show it.
@@ -585,7 +586,7 @@ void ViewportHeaderUi::update(ToolsState& state, EditorUiKit& kit, scene::Scene&
         light(language, !state.previewLanguage.empty());
         tooltip(language.entity, state.previewLanguage.empty()
                                      ? "Preview the interfaces in a language: they show their keys"
-                                     : std::format("The interfaces show in {}: preview another language", asset::languageName(state.previewLanguage)));
+                                     : editorFormat("The interfaces show in {}: preview another language", asset::languageName(state.previewLanguage)));
 
         if (std::string moves = twoD ? std::format("{:.3g} m", state.camera.orthographicSize() * 2.0f) : std::format("{:.1f} m/s", state.camera.speed());
             scene().get<scene::UiText>(speedText).text != moves)

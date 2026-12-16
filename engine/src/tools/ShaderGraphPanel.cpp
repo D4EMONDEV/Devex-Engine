@@ -3,6 +3,7 @@
 // right, and the links between them drawn as curves. The page the inspector shows for a node is at
 // the end.
 #include "InspectorUi.hpp"
+#include "EditorLanguage.hpp"
 #include "SettingsUi.hpp"
 
 #include <devex/asset/Artifact.hpp>
@@ -373,7 +374,7 @@ void loadShaderGraph(ToolsState& state, asset::AssetId id)
         text ? asset::parseShaderGraphFile(*text) : core::Result<ShaderGraphData>(std::unexpected(text.error()));
     if (!graph)
     {
-        editor.error = std::format("The file could not be read: {}", graph.error().message);
+        editor.error = editorFormat("The file could not be read: {}", graph.error().message);
         editor.graph = {};
     }
     else
@@ -1135,8 +1136,8 @@ void ShaderGraphUi::update(ToolsState& state, EditorUiKit& kit, core::Duration d
         {
             const auto first = std::ranges::find_if(editor.diagnostics, &asset::ShaderDiagnostic::error);
             const ShaderGraphNode* const node = first->node != 0 ? editor.graph.find(first->node) : nullptr;
-            said = std::format("{} error{}: {}{}", errors, errors == 1 ? "" : "s", node != nullptr ? asset::nodeTitle(*node) + ": " : std::string{},
-                               first->message);
+            said = editorFormat("{} error{}: {}{}", errors, errors == 1 ? "" : "s", node != nullptr ? asset::nodeTitle(*node) + ": " : std::string{},
+                                first->message);
             style = "error";
         }
         else
@@ -1287,8 +1288,9 @@ public:
         }
         const ThemeColors& colors = themeColors();
         const asset::AssetInfo* const info = state.database != nullptr ? state.database->find(editor.asset) : nullptr;
-        ui.heading(kit, icons::Workflow, colors.material, asset::nodeTitle(*node),
-                   std::format("in {}", info != nullptr ? info->name : std::string("the shader graph")));
+        const auto heading = ui.heading(kit, icons::Workflow, colors.material, asset::nodeTitle(*node),
+                                        editorFormat("in {}", info != nullptr ? info->name : std::string(editorText("the shader graph"))));
+        ui.scene().get<scene::UiText>(heading.title).translate = true;
         const Entity top = ui.actions(nullptr);
         m_back = ui.action(kit, top, Icon::Close, "Show the Selection Again");
 
@@ -1371,7 +1373,7 @@ public:
                 row.form = ui.formRow(*card, ports[port].builtin.empty() ? ports[port].name : std::format("{} ({})", ports[port].name, ports[port].builtin));
                 if (!ports[port].builtin.empty())
                 {
-                    ui.tooltip(row.form.editor, std::format("Without a link, it reads {}", ports[port].builtin));
+                    ui.tooltip(row.form.editor, editorFormat("Without a link, it reads {}", ports[port].builtin));
                     ui.text(row.form.editor, rects::whole(math::Vec4{ui.font * 0.3f, 0.0f, 0.0f, 0.0f}), ports[port].builtin, "dim");
                     row.builtin = true;
                     continue;

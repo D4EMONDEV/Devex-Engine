@@ -1,6 +1,7 @@
 // What the pages of the inspector share, and the pages that are only a few lines: nothing chosen, a
 // code file, and an asset without a page of its own. Their pieces are those of the forms, in FormUi.cpp.
 #include "InspectorUi.hpp"
+#include "EditorLanguage.hpp"
 
 #include <devex/asset/Project.hpp>
 #include <devex/core/Log.hpp>
@@ -171,7 +172,7 @@ void syncImportFooter(InspectorUi& ui, EditorUiKit& kit, const ImportFooter& foo
     ui.scene().get<UiRect>(footer.reimport.entity).style = waiting > 0 ? "primary" : "button";
     ui.enable(footer.revert, waiting > 0);
     ui.scene().get<scene::UiText>(footer.note).text =
-        waiting == 0 ? std::string{} : std::format("{} {} waiting", waiting, waiting == 1 ? "change" : "changes");
+        waiting == 0 ? std::string{} : editorFormat("{} {} waiting", waiting, waiting == 1 ? "change" : "changes");
 }
 
 void answerImportFooter(InspectorUi& ui, ToolsState& state, const ImportFooter& footer, ImportSettings& settings)
@@ -229,15 +230,20 @@ class RemoteEntityPage final : public InspectorPage
         }
         const auto heading =
             ui.heading(kit, icons::Box, themeColors().entity, *snapshot->selectedName,
-                       std::format("Player {} · Read only", state.remoteScene.player));
+                       editorFormat("Player {} · Read only", state.remoteScene.player));
         m_title = heading.title;
-        ui.scene().get<scene::UiText>(m_title).translate = false;
         for (const auto& component : snapshot->components)
         {
             Section& card = ui.card(kit, component.name);
+            ui.asWritten(card.title);
+            const bool written = isGameComponent(component.name);
             for (const auto& property : component.properties)
             {
                 const auto row = ui.formRow(card, displayName(property.name));
+                if (written)
+                {
+                    ui.asWritten(row.label);
+                }
                 ui.scene().get<UiRect>(row.editor).clipChildren = true;
                 const Entity value = ui.text(row.editor, whole(), "", "text");
                 auto& text = ui.scene().get<scene::UiText>(value);
@@ -432,7 +438,7 @@ public:
             ui.note(nullptr, "The file could not be imported.", "error");
             ui.note(nullptr, source->error, "dim", 3.0f);
         }
-        ui.note(nullptr, std::format("A {} asset: drag it from FileSystem onto the fields that take one.", asset::toString(info->type)),
+        ui.note(nullptr, editorFormat("A {} asset: drag it from FileSystem onto the fields that take one.", asset::toString(info->type)),
                 "dim", 2.0f);
     }
 

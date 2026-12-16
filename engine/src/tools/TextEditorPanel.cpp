@@ -1,6 +1,7 @@
 // The Script screen, made with the interface of the engine: the files that are open and their text,
 // which an area of text of that interface edits.
 #include "EditorFrame.hpp"
+#include "EditorLanguage.hpp"
 #include "FormUi.hpp"
 #include "SettingsUi.hpp"
 #include "ToolsState.hpp"
@@ -704,7 +705,7 @@ void ScriptUi::fillFiles(ToolsState& state, EditorUiKit& kit)
             continue;
         }
         const EntityIcon look = codeIcon(document.path);
-        const Button made = button(kit, filesRows, iconOf(look.icon), name, "row", -1.0f, tall, scene::TextAlign::Left);
+        const Button made = asWritten(kit, button(kit, filesRows, iconOf(look.icon), name, "row", -1.0f, tall, scene::TextAlign::Left));
         scene().get<scene::UiImage>(made.icon).color = linearColor(look.color);
         scene().get<UiRect>(made.icon).style = {};
         scene().get<UiRect>(made.label) = grow(tall);
@@ -758,10 +759,11 @@ void ScriptUi::fillSymbols(ToolsState& state, EditorUiKit& kit)
             {
                 continue;
             }
-            const Button made = button(kit, symbolsRows, symbol.type ? Icon::Package : Icon::Code, symbol.name, "row", -1.0f, tall, scene::TextAlign::Left);
+            const Button made =
+                asWritten(kit, button(kit, symbolsRows, symbol.type ? Icon::Package : Icon::Code, symbol.name, "row", -1.0f, tall, scene::TextAlign::Left));
             scene().get<scene::UiImage>(made.icon).color = linearColor(symbol.type ? colors.codeType : colors.codeKeyword);
             scene().get<UiRect>(made.icon).style = {};
-            tooltip(made.entity, std::format("Line {}", symbol.line));
+            tooltip(made.entity, editorFormat("Line {}", symbol.line));
             symbolRows.push_back({.row = made.entity, .line = symbol.line});
         }
     }
@@ -924,7 +926,7 @@ void ScriptUi::receiveLanguageReplies(ToolsState& state)
             referencesShown = true;
             showResults = true;
             resultsKey.clear();
-            languageMessage = std::format("{} references", references.size());
+            languageMessage = editorFormat("{} references", references.size());
         }
         else if (reply.feature == LanguageFeature::Hover && reply.cursor == hoverRequestCursor)
             hoverMessage = std::move(reply.message);
@@ -987,8 +989,8 @@ void ScriptUi::applyRename(ToolsState& state, const LanguageReply& reply)
             document->text.replace(begin, end - begin, edit.text);
         }
     }
-    languageMessage = std::format("Renamed {} places in {} files{}: save them to keep it, Ctrl+Z undoes it in each", changed, files.size(),
-                                  opened > 0 ? std::format(", {} of them opened", opened) : std::string{});
+    languageMessage = editorFormat("Renamed {} places in {} files{}: save them to keep it, Ctrl+Z undoes it in each", changed, files.size(),
+                                   opened > 0 ? editorFormat(", {} of them opened", opened) : std::string{});
 }
 
 void ScriptUi::fillResults(ToolsState& state, EditorUiKit& kit)
@@ -1033,7 +1035,7 @@ void ScriptUi::fillResults(ToolsState& state, EditorUiKit& kit)
                          diagnostic.severity == 1});
     }
     relabel(kit, problemsButton,
-            referencesShown ? "References" : std::format("Problems ({})", entries.size()));
+            referencesShown ? "References" : editorFormat("Problems ({})", entries.size()));
     scene().get<UiRect>(resultsPane).visible = showResults;
     scene().get<UiRect>(areas).offsetMax.y = -(showResults ? rowHeight() * 7.0f : rowHeight());
     if (!showResults)
@@ -1053,8 +1055,8 @@ void ScriptUi::fillResults(ToolsState& state, EditorUiKit& kit)
     {
         if (resultRows.size() >= 200)
             break;
-        const auto made = button(kit, resultsRows, entry.error ? Icon::CircleX : Icon::ChevronRight,
-                                 entry.label, "row", 0.0f, rowHeight(), scene::TextAlign::Left);
+        const auto made = asWritten(kit, button(kit, resultsRows, entry.error ? Icon::CircleX : Icon::ChevronRight,
+                                                entry.label, "row", 0.0f, rowHeight(), scene::TextAlign::Left));
         auto& rect = scene().get<UiRect>(made.entity);
         rect.anchorMin = {0.0f, 0.0f};
         rect.anchorMax = {1.0f, 0.0f};
@@ -1443,7 +1445,7 @@ std::optional<PendingAction> ScriptUi::update(ToolsState& state, EditorUiKit& ki
         scene::UiText& count = scene().get<scene::UiText>(findCount);
         std::string value = edit.find.empty()      ? std::string("Type to search")
                             : edit.matches.empty() ? std::string("No match")
-                                                   : std::format("{} of {}", edit.currentMatch + 1, edit.matches.size());
+                                                   : editorFormat("{} of {}", edit.currentMatch + 1, edit.matches.size());
         if (count.text != value)
         {
             count.text = std::move(value);
@@ -1456,7 +1458,7 @@ std::optional<PendingAction> ScriptUi::update(ToolsState& state, EditorUiKit& ki
     if (going)
     {
         scene::UiText& count = scene().get<scene::UiText>(goCount);
-        if (std::string value = std::format("of {}", std::max<std::size_t>(edit.lineStarts.size(), 1)); count.text != value)
+        if (std::string value = editorFormat("of {}", std::max<std::size_t>(edit.lineStarts.size(), 1)); count.text != value)
         {
             count.text = std::move(value);
         }
@@ -1467,9 +1469,9 @@ std::optional<PendingAction> ScriptUi::update(ToolsState& state, EditorUiKit& ki
         scene::UiText& written = scene().get<scene::UiText>(status);
         std::string value = !document->error.empty()
                                 ? document->error
-                                : std::format("Ln {}, Col {}  |  {}  |  UTF-8{}  |  {}  |  Ctrl+S Save   Ctrl+F Find   Ctrl+G Go to line   Ctrl+K Comment",
-                                              document->line, document->column, toString(language), document->bom() ? " BOM" : "",
-                                              document->crlf() ? "CRLF" : "LF");
+                                : editorFormat("Ln {}, Col {}  |  {}  |  UTF-8{}  |  {}  |  Ctrl+S Save   Ctrl+F Find   Ctrl+G Go to line   Ctrl+K Comment",
+                                               document->line, document->column, toString(language), document->bom() ? " BOM" : "",
+                                               document->crlf() ? "CRLF" : "LF");
         if (written.text != value)
         {
             written.text = std::move(value);
@@ -1478,11 +1480,11 @@ std::optional<PendingAction> ScriptUi::update(ToolsState& state, EditorUiKit& ki
         if (document->error.empty() && state.languageServices)
         {
             const std::string server = state.languageServices->status(document->path);
-            written.text = std::format("Ln {}, Col {}  |  {}  |  {}{}{}", document->line,
-                                       document->column, toString(language), server,
-                                       languageMessage.empty() ? "" : "  |  ", languageMessage);
-            tooltip(status, server + "\nF12: definition; Shift+F12: references; Ctrl+Space: "
-                                     "completion; Ctrl+I: information; Alt+Shift+F: format");
+            written.text = editorFormat("Ln {}, Col {}  |  {}  |  {}{}{}", document->line,
+                                        document->column, toString(language), server,
+                                        languageMessage.empty() ? "" : "  |  ", languageMessage);
+            tooltip(status, server + std::string(editorText("\nF12: definition; Shift+F12: references; Ctrl+Space: "
+                                     "completion; Ctrl+I: information; Alt+Shift+F: format")));
         }
         if (std::exchange(focusText, false))
         {

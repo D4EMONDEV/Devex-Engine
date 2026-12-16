@@ -1,5 +1,6 @@
 // Painting a GridMap in the 3D view, as Godot's: a piece of its palette laid on a floor of cells, turned as it goes.
 #include "InspectorUi.hpp"
+#include "EditorLanguage.hpp"
 #include "ToolsState.hpp"
 
 #include <devex/scene/Components.hpp>
@@ -111,7 +112,7 @@ void addGridMapEditor(InspectorUi& ui, EditorUiKit& kit, Section& section)
     editor->rotate = ui.action(kit, row, std::nullopt, "Rotate");
     ui.tooltip(editor->rotate.entity, "Turn the piece by a quarter (Space)");
     const FormRow pieceRow = ui.formRow(section, "Piece");
-    editor->piece = ui.choice(pieceRow.editor);
+    editor->piece = ui.asWritten(ui.choice(pieceRow.editor));
     ui.tooltip(pieceRow.row, "The piece to lay: a top entity of the palette");
     const FormRow floorRow = ui.formRow(section, "Floor");
     editor->floor = ui.numbers(floorRow.editor, oneNumber, {.step = 1.0f, .dragSpeed = 0.1f, .decimals = 0}).front();
@@ -141,7 +142,7 @@ void syncGridMapEditor(InspectorUi& ui, const ToolsState& state, const scene::Sc
     {
         for (const scene::GridPiece& piece : palette->pieces)
         {
-            names.push_back(piece.name.empty() ? std::format("Piece {}", names.size()) : piece.name);
+            names.push_back(piece.name.empty() ? editorFormat("Piece {}", names.size()) : piece.name);
         }
     }
     ui.setChoice(shown.piece, std::move(names), editor.piece);
@@ -150,7 +151,7 @@ void syncGridMapEditor(InspectorUi& ui, const ToolsState& state, const scene::Sc
         ui.setNumber(shown.floor, static_cast<float>(editor.floor));
     }
     ui.scene().get<scene::UiText>(shown.hint).text = palette != nullptr
-                                                         ? std::format("{} cells. Quarter turns: {}. Escape stops drawing.", scene::gridCellCount(*grid), editor.rotation)
+                                                         ? editorFormat("{} cells. Quarter turns: {}. Escape stops drawing.", scene::gridCellCount(*grid), editor.rotation)
                                                          : std::string("Choose a palette: a scene whose top entities are the pieces.");
 }
 

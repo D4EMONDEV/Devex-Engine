@@ -1,6 +1,7 @@
 // The dock of the editor, made with the interface of the engine: the places of the panels, their tabs,
 // the bars that share the room between them, and where a tab dragged away goes.
 #include "EditorDock.hpp"
+#include "EditorLanguage.hpp"
 
 #include "EditorFrame.hpp"
 #include "EditorUi.hpp"
@@ -461,7 +462,7 @@ void EditorDockUi::fillTabs(ToolsState& state, EditorUiKit& kit)
             if (known->closable)
             {
                 tab.close =
-                    closeButton(kit, content, middle({closeSize, closeSize}), "Close " + name);
+                    closeButton(kit, content, middle({closeSize, closeSize}), editorFormat("Close {}", editorText(name)));
             }
             tab.overline = add(tab.entity, "Overline",
                                UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 0.0f}, .offsetMin = {5.0f, 0.0f}, .offsetMax = {-5.0f, 2.0f}, .visible = false},

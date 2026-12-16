@@ -1,3 +1,5 @@
+#include "EditorLanguage.hpp"
+
 #include <devex/scene/ComponentRegistry.hpp>
 #include <devex/scene/Components.hpp>
 #include <devex/scene/FieldValue.hpp>
@@ -86,7 +88,7 @@ public:
 
     [[nodiscard]] std::string description() const override
     {
-        return std::format("Edit {}.{}", m_component, m_field);
+        return detail::editorFormat("Edit {}.{}", m_component, m_field);
     }
 
     [[nodiscard]] core::Result<void> apply(Scene& scene) override
@@ -522,7 +524,7 @@ public:
 
     [[nodiscard]] std::string description() const override
     {
-        return std::format("Add {}", m_component);
+        return detail::editorFormat("Add {}", m_component);
     }
 
     [[nodiscard]] core::Result<void> apply(Scene& scene) override
@@ -570,7 +572,7 @@ public:
 
     [[nodiscard]] std::string description() const override
     {
-        return std::format("Remove {}", m_component);
+        return detail::editorFormat("Remove {}", m_component);
     }
 
     [[nodiscard]] core::Result<void> apply(Scene& scene) override

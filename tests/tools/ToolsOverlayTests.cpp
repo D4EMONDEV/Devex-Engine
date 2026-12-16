@@ -1,4 +1,5 @@
 #include "tools/EditorDock.hpp"
+#include "tools/EditorLanguage.hpp"
 #include "tools/Theme.hpp"
 
 #include <devex/asset/Artifact.hpp>
@@ -1120,6 +1121,8 @@ TEST_CASE("Reflection probes are baked from the edited scene into files next to 
         {
             FAIL(std::format("{}", editor.error()));
         }
+        // What it says is checked in English, whatever the language of the system.
+        devex::tools::detail::setEditorLanguage("en", {});
         (*editor)->setAssetDatabase(database->get());
 
         devex::scene::Scene scene;

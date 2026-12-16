@@ -1,4 +1,5 @@
 #include "InspectorUi.hpp"
+#include "EditorLanguage.hpp"
 #include "TileAtlasPalette.hpp"
 
 #include <devex/scene/ComponentRegistry.hpp>
@@ -360,7 +361,7 @@ void syncTilePainter(InspectorUi& ui, ToolsState& state, EditorUiKit& kit, scene
     ui.showLine(section, shown.flips, !painter.terrains);
     ui.showLine(section, shown.joins, painter.terrains);
     const scene::TileGrid grid = scene::TileGrid::read(*tilemap);
-    ui.scene().get<scene::UiText>(shown.cells).text = std::format("{} {}", grid.count(), grid.count() == 1 ? "cell" : "cells");
+    ui.scene().get<scene::UiText>(shown.cells).text = editorFormat("{} {}", grid.count(), grid.count() == 1 ? "cell" : "cells");
 
     const std::shared_ptr<const asset::TilesetData> tileset = tilesetOf(state, *tilemap);
     const double seconds = state.input.time();
@@ -434,9 +435,9 @@ void syncTilePainter(InspectorUi& ui, ToolsState& state, EditorUiKit& kit, scene
                 const bool chosen = set == painter.terrainSet && terrain == painter.terrain;
                 ui.scene().get<scene::UiRect>(palette.cells[index]).style = chosen ? "row_selected" : "row";
                 ui.tooltip(palette.cells[index],
-                           std::format("{}\nTerrain set {}, matching {}{}", data.name.empty() ? std::string("(unnamed)") : data.name, set,
-                                       modeLabel(tileset->terrainSets[static_cast<std::size_t>(set)].mode),
-                                       tile == nullptr ? "\nNo tile shows it yet" : ""));
+                           editorFormat("{}\nTerrain set {}, matching {}{}", data.name.empty() ? editorText("(unnamed)") : std::string_view(data.name), set,
+                                        editorText(modeLabel(tileset->terrainSets[static_cast<std::size_t>(set)].mode)),
+                                        tile == nullptr ? "\nNo tile shows it yet" : ""));
             }
         }
     }

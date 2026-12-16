@@ -1,6 +1,7 @@
 // The page of sprite frames in the inspector: their animations, the one chosen playing as the game
 // will, and its frames, which sprites dropped from FileSystem join. Saved once a change is over.
 #include "InspectorUi.hpp"
+#include "EditorLanguage.hpp"
 
 #include <devex/asset/import/SpriteFramesFile.hpp>
 #include <devex/core/File.hpp>
@@ -179,7 +180,7 @@ public:
         ui.heading(kit, icons::Clapperboard, colors.animation, info->name, source->path);
         if (!editor.error.empty())
         {
-            ui.note(nullptr, std::format("The file could not be read: {}", editor.error), "error", 2.0f);
+            ui.note(nullptr, editorFormat("The file could not be read: {}", editor.error), "error", 2.0f);
             ui.note(nullptr, "Editing the frames writes new ones over it.");
         }
 
@@ -191,7 +192,7 @@ public:
             row.row = ui.add(animations.card, "Animation", rects::wide(ui.line), "soft_row");
             ui.scene().add<scene::UiImage>(row.row);
             ui.scene().add<scene::UiButton>(row.row);
-            row.name = ui.text(row.row, rects::whole(math::Vec4{ui.font * 0.6f, 0.0f, ui.font * 9.0f, 0.0f}), "", "text");
+            row.name = ui.asWritten(ui.text(row.row, rects::whole(math::Vec4{ui.font * 0.6f, 0.0f, ui.font * 9.0f, 0.0f}), "", "text"));
             row.summary = ui.text(row.row,
                                   scene::UiRect{.anchorMin = {1.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {-ui.font * 9.0f, 0.0f},
                                                 .offsetMax = {-ui.font * 0.6f, 0.0f}},
@@ -282,8 +283,8 @@ public:
                 static_cast<int>(index) == editor.selectedAnimation ? "soft_row_selected" : "soft_row";
             ui.scene().get<scene::UiText>(m_rows[index].name).text = animation.name;
             ui.scene().get<scene::UiText>(m_rows[index].summary).text =
-                std::format("{} {}, {} fps", animation.frames.size(), animation.frames.size() == 1 ? "frame" : "frames",
-                            ui::formatNumber(animation.fps, 2));
+                editorFormat("{} {}, {} fps", animation.frames.size(), animation.frames.size() == 1 ? "frame" : "frames",
+                             ui::formatNumber(animation.fps, 2));
         }
         ui.enable(m_remove, editor.selectedAnimation >= 0);
         if (!m_name.isValid() || editor.selectedAnimation < 0)
@@ -292,7 +293,7 @@ public:
         }
         const asset::SpriteAnimationData& animation = frames.animations[static_cast<std::size_t>(editor.selectedAnimation)];
         const ui::UiWorld& world = ui.panel.world();
-        ui.scene().get<scene::UiText>(ui.sections[m_card].title).text = animation.name;
+        ui.scene().get<scene::UiText>(ui.asWritten(ui.sections[m_card].title)).text = animation.name;
         if (world.editedField() != m_name)
         {
             ui.scene().get<scene::UiText>(m_name).text = animation.name;
@@ -336,9 +337,9 @@ public:
                     static_cast<int>(index) == editor.selectedFrame ? "row_selected" : "row";
                 const asset::AssetInfo* const frameInfo = state.database->find(animation.frames[index]);
                 const std::string events = eventsOf(animation, index);
-                ui.tooltip(m_grid->cells[index], std::format("{}: {}{}\nRight-click for more; drop sprites here to insert them after it", index + 1,
-                                                             frameInfo != nullptr ? frameInfo->name : std::string("(missing sprite)"),
-                                                             events.empty() ? std::string{} : "\nEvent: " + events));
+                ui.tooltip(m_grid->cells[index], editorFormat("{}: {}{}\nRight-click for more; drop sprites here to insert them after it", index + 1,
+                                                              frameInfo != nullptr ? frameInfo->name : std::string(editorText("(missing sprite)")),
+                                                              events.empty() ? std::string{} : editorFormat("\nEvent: {}", events)));
             }
         }
         if (m_event.isValid() && world.editedField() != m_event)
@@ -608,7 +609,7 @@ core::Result<std::filesystem::path> createSpriteFramesFile(ToolsState& state, st
                                                            asset::AssetId fromTexture, std::string_view name)
 {
     const asset::AssetInfo* const texture = state.database && fromTexture.isValid() ? state.database->find(fromTexture) : nullptr;
-    const std::string baseName = texture != nullptr ? std::format("{} Frames", texture->name) : std::string("Sprite Frames");
+    const std::string baseName = texture != nullptr ? editorFormat("{} Frames", texture->name) : std::string("Sprite Frames");
     asset::SpriteFramesData frames;
     if (texture != nullptr)
     {

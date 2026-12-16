@@ -1,4 +1,5 @@
 #include "GraphEditor.hpp"
+#include "EditorLanguage.hpp"
 #include "ToolsState.hpp"
 
 #include <devex/core/File.hpp>
@@ -50,7 +51,7 @@ bool saveGraphAsset(ToolsState& state, asset::AssetId asset, const std::filesyst
 {
     if (auto written = core::writeTextFile(file, text); !written)
     {
-        error = std::format("Not saved: {}", written.error().message);
+        error = editorFormat("Not saved: {}", written.error().message);
         return false;
     }
     time = core::lastWriteTime(file);

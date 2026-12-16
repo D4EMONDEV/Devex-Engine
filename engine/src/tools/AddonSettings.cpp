@@ -1,4 +1,5 @@
 #include "SettingsUi.hpp"
+#include "EditorLanguage.hpp"
 
 #include <devex/asset/import/Zip.hpp>
 #include <devex/core/Log.hpp>
@@ -111,11 +112,11 @@ void ProjectSettingsUi::buildAddons(EditorUiKit& kit)
             for (const std::string& missing : addonMissing[index])
                 note(&card, missing, "warning", 1);
         if (!addon.author.empty())
-            note(&card, "By " + addon.author, "dim", 1);
+            note(&card, editorFormat("By {}", addon.author), "dim", 1);
         if (!addon.description.empty())
             note(&card, addon.description, "text", 3);
         if (!addon.license.empty())
-            note(&card, "License: " + addon.license, "dim", 1);
+            note(&card, editorFormat("License: {}", addon.license), "dim", 1);
         AddonRow made;
         std::string commands;
         for (const auto& command : addonCommands)
@@ -125,16 +126,16 @@ void ProjectSettingsUi::buildAddons(EditorUiKit& kit)
             note(&card, addon.error, "warning", 3);
         else if (commands.empty())
             note(&card,
-                 std::format("No editor commands yet. Once its code compiles, a public static method "
-                             "marked [EditorCommand(\"{}\", \"Name\")] adds one.",
-                             addon.id),
+                 editorFormat("No editor commands yet. Once its code compiles, a public static method "
+                              "marked [EditorCommand(\"{}\", \"Name\")] adds one.",
+                              addon.id),
                  "dim", 2);
         else
         {
             const auto tools = formRow(card, "Editor Tools");
             made.enabled = toggle(tools.editor);
             tooltip(tools.row, "Shows its commands in Editor > Addon Tools");
-            note(&card, "Commands: " + commands, "dim", 2);
+            note(&card, editorFormat("Commands: {}", commands), "dim", 2);
         }
         const scene::Entity actions = buttonRow(formRow(card, "Package").editor);
         made.folder = button(kit, actions, Icon::FolderOpen, "Open Folder", "flat", font * 9, line);
@@ -243,7 +244,7 @@ void ProjectSettingsUi::askAboutPackage(ToolsState& state, EditorUiKit& kit, con
     {
         addonFailed("Cannot update the addon",
                     core::Error{core::ErrorCode::InvalidArgument,
-                                std::format("This folder holds the addon {}, not {}", addon.id, updatingAddon)});
+                                editorFormat("This folder holds the addon {}, not {}", addon.id, updatingAddon)});
         return;
     }
     addonSource = source;
@@ -254,13 +255,13 @@ void ProjectSettingsUi::askAboutPackage(ToolsState& state, EditorUiKit& kit, con
             conflicts += preview->conflicts[i] + "\n";
         std::string more;
         if (preview->conflicts.size() > shownConflicts)
-            more = std::format("And {} more.", preview->conflicts.size() - shownConflicts);
-        askAboutAddon(kit, AddonAction::None, "Cannot install " + addon.name, std::move(conflicts), std::move(more), {});
+            more = editorFormat("And {} more.", preview->conflicts.size() - shownConflicts);
+        askAboutAddon(kit, AddonAction::None, editorFormat("Cannot install {}", addon.name), std::move(conflicts), std::move(more), {});
         return;
     }
-    std::string about = addon.author.empty() ? std::string{} : "By " + addon.author + ". ";
+    std::string about = addon.author.empty() ? std::string{} : editorFormat("By {}", addon.author) + ". ";
     if (!addon.license.empty())
-        about += "License: " + addon.license + ". ";
+        about += editorFormat("License: {}", addon.license) + ". ";
     about += addon.description;
     std::string warning;
     // What it needs: shown, and installed anyway, there being no catalog to fetch it from yet.
@@ -269,25 +270,25 @@ void ProjectSettingsUi::askAboutPackage(ToolsState& state, EditorUiKit& kit, con
         const std::string wanted = dependency.needed.version.empty() ? dependency.needed.id
                                                                      : dependency.needed.id + " " + dependency.needed.version;
         if (dependency.satisfied)
-            about += std::format("\nNeeds {}: the project has {}.", wanted, *dependency.installed);
+            about += editorFormat("\nNeeds {}: the project has {}.", wanted, *dependency.installed);
         else
-            warning += dependency.installed ? std::format("It needs {}, and the project has {}: update it. ", wanted, *dependency.installed)
-                                            : std::format("It needs {}, which the project does not have: install it too. ", wanted);
+            warning += dependency.installed ? editorFormat("It needs {}, and the project has {}: update it. ", wanted, *dependency.installed)
+                                            : editorFormat("It needs {}, which the project does not have: install it too. ", wanted);
     }
     if (preview->installedVersion)
-        warning += "Its installed files are replaced: changes made to them in this project are lost. ";
+        warning += editorText("Its installed files are replaced: changes made to them in this project are lost. ");
     if (preview->scripts > 0)
-        warning += std::format("It holds {} code file{}: its code compiles with the project and runs in the editor as "
-                               "soon as it is installed, even with its Editor Tools off. Install only addons you trust.",
-                               preview->scripts, preview->scripts == 1 ? "" : "s");
+        warning += editorFormat("It holds {} code file{}: its code compiles with the project and runs in the editor as "
+                                "soon as it is installed, even with its Editor Tools off. Install only addons you trust.",
+                                preview->scripts, preview->scripts == 1 ? "" : "s");
     if (preview->installedVersion)
         askAboutAddon(kit, AddonAction::Update,
                       *preview->installedVersion == addon.version
-                          ? std::format("Reinstall {} {}?", addon.name, addon.version)
-                          : std::format("Update {} from {} to {}?", addon.name, *preview->installedVersion, addon.version),
+                          ? editorFormat("Reinstall {} {}?", addon.name, addon.version)
+                          : editorFormat("Update {} from {} to {}?", addon.name, *preview->installedVersion, addon.version),
                       std::move(about), std::move(warning), "Update");
     else
-        askAboutAddon(kit, AddonAction::Install, std::format("Install {} {}?", addon.name, addon.version),
+        askAboutAddon(kit, AddonAction::Install, editorFormat("Install {} {}?", addon.name, addon.version),
                       std::move(about), std::move(warning), "Install");
 }
 
@@ -302,7 +303,7 @@ void ProjectSettingsUi::uninstallAddon(ToolsState& state, scene::Scene& edited)
         }
     }
     std::erase_if(project.addons, [&](const asset::AddonSetting& each) { return each.id == addonTarget; });
-    addonFinished(state, "Uninstalled " + addonTarget + ".");
+    addonFinished(state, editorFormat("Uninstalled {}.", addonTarget));
 }
 
 void ProjectSettingsUi::answerAddonDialogs(ToolsState& state, scene::Scene& edited)
@@ -329,16 +330,16 @@ void ProjectSettingsUi::answerAddonDialogs(ToolsState& state, scene::Scene& edit
             else if (addonAction == AddonAction::Install)
             {
                 if (auto installed = asset::installAddon(saved, addonSource))
-                    addonFinished(state, "Installed " + installed->name +
-                                             ". Its scripts compile with the project; enable its editor "
-                                             "tools when the code is ready.");
+                    addonFinished(state, editorFormat("Installed {}. Its scripts compile with the project; enable its editor "
+                                                      "tools when the code is ready.",
+                                                      installed->name));
                 else
                     addonFailed("Cannot install the addon", installed.error());
             }
             else if (addonAction == AddonAction::Update)
             {
                 if (auto updated = asset::updateAddon(saved, addonSource))
-                    addonFinished(state, "Updated " + updated->name + " to " + updated->version + ".");
+                    addonFinished(state, editorFormat("Updated {} to {}.", updated->name, updated->version));
                 else
                     addonFailed("Cannot update the addon", updated.error());
             }
@@ -360,7 +361,7 @@ void ProjectSettingsUi::answerAddonDialogs(ToolsState& state, scene::Scene& edit
         scene().get<scene::UiText>(draftStatus).text =
             problem ? *problem
                     : std::format("Makes res://assets/addons/{0}{1}.", id,
-                                  draft.exampleCommand ? std::format(" and res://code/addons/{}", id) : "");
+                                  draft.exampleCommand ? editorFormat(" and res://code/addons/{}", id) : "");
         scene().get<scene::UiRect>(draftStatus).style = problem ? "warning" : "dim";
         if (world.wasClicked(draftCancel.entity) || world.wasCancelled() || escaped)
         {
@@ -373,7 +374,7 @@ void ProjectSettingsUi::answerAddonDialogs(ToolsState& state, scene::Scene& edit
             {
                 // It is being worked on: its commands show as soon as they compile.
                 project.addons.push_back({made->id, true});
-                addonFinished(state, "Created " + made->name + ". Its files are in FileSystem, under addons.");
+                addonFinished(state, editorFormat("Created {}. Its files are in FileSystem, under addons.", made->name));
                 if (draft.exampleCommand)
                 {
                     openTextFile(state, saved.codeDirectory() / "addons" / core::pathFromUtf8(made->id) /
@@ -432,7 +433,7 @@ void ProjectSettingsUi::answerAddons(ToolsState& state, EditorUiKit& kit, scene:
             std::string folders;
             for (const std::string& path : asset::addonResourcePaths(state.database->project(), addon.id))
                 folders += path + "\n";
-            askAboutAddon(kit, AddonAction::Uninstall, "Uninstall " + addon.name + "?", std::move(folders),
+            askAboutAddon(kit, AddonAction::Uninstall, editorFormat("Uninstall {}?", addon.name), std::move(folders),
                           "These folders are deleted permanently, and tabs showing their files close, with "
                           "their unsaved changes. Scenes using its assets or components keep them, unresolved.",
                           "Uninstall");
@@ -467,7 +468,7 @@ void ProjectSettingsUi::answerAddons(ToolsState& state, EditorUiKit& kit, scene:
         if (zip->extension() != ".zip")
             *zip += ".zip";
         if (core::Result<void> exported = exportAddonZip(state.database->project(), addonTarget, *zip))
-            addonFinished(state, "Exported " + addonTarget + " to " + core::toUtf8(*zip) + ".");
+            addonFinished(state, editorFormat("Exported {} to {}.", addonTarget, core::toUtf8(*zip)));
         else
             addonFailed("Cannot export the addon", exported.error());
     }

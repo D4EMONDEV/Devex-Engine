@@ -2,6 +2,7 @@
 // assets, the code files and the elements of the Animator panel in the pages of their kinds. Here is
 // the window.
 #include "EditorUi.hpp"
+#include "EditorLanguage.hpp"
 #include "ToolsState.hpp"
 
 #include <devex/core/Profiler.hpp>
@@ -31,7 +32,7 @@ std::string assetLabel(const ToolsState& state, asset::AssetId id)
 {
     if (!id.isValid())
     {
-        return "(none)";
+        return std::string(editorText("(none)"));
     }
     for (const BuiltinAsset& builtin : builtinMeshes)
     {

@@ -1,6 +1,7 @@
 // The pieces of the forms of the editor: cards, rows, toggles, choices, numbers, fields, swatches,
 // notes, lines of buttons, grids of sprites, and the colour picker they open.
 #include "FormUi.hpp"
+#include "EditorLanguage.hpp"
 
 #include <devex/ui/Color.hpp>
 
@@ -108,6 +109,7 @@ void FormUi::clearForm()
     pageEntities.clear();
     formRows.clear();
     grids.clear();
+    notes.clear();
     hexTyping = false;
     std::vector<Entity> children;
     for (Entity child = scene().firstChild(content); child.isValid(); child = scene().nextSibling(child))
@@ -165,7 +167,7 @@ void FormUi::fitText(EditorUiKit& kit, Entity entity, std::string value, bool bo
         return;
     }
     UiRect& rect = scene().get<UiRect>(entity);
-    rect.offsetMax.x = rect.offsetMin.x + kit.textWidth(bold ? EditorUiKit::boldFont() : EditorUiKit::regularFont(), value, shown.size) + 2.0f;
+    rect.offsetMax.x = rect.offsetMin.x + kit.textWidth(bold ? EditorUiKit::boldFont() : EditorUiKit::regularFont(), value, shown.size, shown.translate) + 2.0f;
     shown.text = std::move(value);
 }
 
@@ -195,6 +197,11 @@ Section& FormUi::addSection(EditorUiKit& kit, std::string name, const EntityIcon
     section.title = text(section.header, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {arrow + iconSize + font * 0.5f, 0.0f},
                                                 .offsetMax = {-headerHeight, 0.0f}},
                          section.name, "text", true);
+    // A component keeps the name its type has in the code and in the scene files, as the classes of Godot do.
+    if (type != nullptr)
+    {
+        asWritten(section.title);
+    }
     section.added = add(section.header, "Added", UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {0.0f, 1.0f}, .offsetMin = {0.0f, 4.0f},
                                                         .offsetMax = {3.0f, -4.0f}, .visible = false},
                         "mark");
@@ -202,7 +209,7 @@ Section& FormUi::addSection(EditorUiKit& kit, std::string name, const EntityIcon
     return section;
 }
 
-int FormUi::addGroup(Section& section, std::string name)
+int FormUi::addGroup(Section& section, std::string name, bool written)
 {
     const int group = static_cast<int>(section.groups.size());
     section.groups.push_back(std::move(name));
@@ -218,12 +225,16 @@ int FormUi::addGroup(Section& section, std::string name)
                                         .offsetMax = {0.0f, 1.0f}},
                                  "group_separator");
     scene().add<scene::UiImage>(separator, scene::UiImage{.raycastTarget = false});
-    text(header,
-         UiRect{.anchorMin = {0.0f, 0.0f},
-                .anchorMax = {1.0f, 1.0f},
-                .offsetMin = {std::min(line, 28.0f), 1.0f},
-                .offsetMax = {-pad, 0.0f}},
-         section.groups.back(), "text", true);
+    const Entity title = text(header,
+                              UiRect{.anchorMin = {0.0f, 0.0f},
+                                     .anchorMax = {1.0f, 1.0f},
+                                     .offsetMin = {std::min(line, 28.0f), 1.0f},
+                                     .offsetMax = {-pad, 0.0f}},
+                              section.groups.back(), "text", true);
+    if (written)
+    {
+        asWritten(title);
+    }
     section.lines.push_back(Line{.entity = header, .group = group, .heading = true});
     return group;
 }
@@ -244,7 +255,7 @@ void FormUi::measureTitles(EditorUiKit& kit)
     for (auto& section : sections)
     {
         const auto& title = scene().get<scene::UiText>(section.title);
-        section.titleWidth = kit.textWidth(title.font, title.text, title.size);
+        section.titleWidth = kit.textWidth(title.font, title.text, title.size, title.translate);
     }
 }
 
@@ -262,6 +273,8 @@ FormUi::Heading FormUi::heading(EditorUiKit& kit, IconText glyph, math::Vec4 col
                       UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {font * 0.7f + iconSize, 0.0f},
                              .offsetMax = {0.0f, 0.0f}},
                       std::move(title), "text", true, scene::TextAlign::Left, std::round(font * 1.1f));
+    // Most headings are the name of an asset or of an entity.
+    asWritten(made.title);
     made.subtitle = text(content, wide(std::round(font * 1.2f)), std::move(subtitle), "dim", false, scene::TextAlign::Left,
                          std::round(font * 0.85f));
     scene().get<scene::UiText>(made.subtitle).font = EditorUiKit::monoFont();
@@ -440,6 +453,7 @@ Entity FormUi::note(Section* section, std::string value, std::string_view style,
     if (lines > 1.0f)
     {
         scene().get<scene::UiText>(made).wrap = true;
+        notes.push_back(Note{.entity = made});
     }
     if (section != nullptr)
     {
@@ -545,8 +559,47 @@ void FormUi::showSprite(Entity image, asset::AssetId sprite)
     scene().get<UiRect>(image).visible = sprite.isValid();
 }
 
-void FormUi::layoutCards()
+void FormUi::fitNotes(EditorUiKit& kit)
 {
+    // The width of an element that follows its parent, up to the panel.
+    const auto widthOf = [&](Entity entity) {
+        float anchored = 1.0f;
+        float fixed = 0.0f;
+        for (; entity.isValid(); entity = scene().parent(entity))
+        {
+            if (const UiRect* const rect = scene().tryGet<UiRect>(entity))
+            {
+                fixed += anchored * (rect->offsetMax.x - rect->offsetMin.x);
+                anchored *= rect->anchorMax.x - rect->anchorMin.x;
+            }
+        }
+        return anchored * panel.size().x + fixed;
+    };
+    for (Note& each : notes)
+    {
+        if (!scene().isAlive(each.entity))
+        {
+            continue;
+        }
+        const scene::UiText& text = scene().get<scene::UiText>(each.entity);
+        const float width = widthOf(each.entity);
+        const asset::FontData* const data = kit.fontData(text.font);
+        if (data == nullptr || text.text.empty() || width < font || (each.said == text.text && each.width == width))
+        {
+            continue;
+        }
+        each.said = text.text;
+        each.width = width;
+        const std::string_view shown = text.translate ? editorText(text.text) : std::string_view(text.text);
+        const float height = ui::measureText(*data, shown, ui::TextStyle{.size = text.size, .wrap = true}, width).y;
+        UiRect& rect = scene().get<UiRect>(each.entity);
+        rect.offsetMax.y = rect.offsetMin.y + std::max(std::round(font * 1.7f), std::ceil(height + font * 0.45f));
+    }
+}
+
+void FormUi::layoutCards(EditorUiKit& kit)
+{
+    fitNotes(kit);
     // The rows of the pages follow the width of the panel, as those of the components do.
     for (const FormRow& row : formRows)
     {

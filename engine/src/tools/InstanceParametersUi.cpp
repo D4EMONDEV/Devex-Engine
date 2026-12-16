@@ -129,6 +129,7 @@ void InspectorUi::addInstanceParameters(EditorUiKit& kit, ToolsState& state, Sec
         made.type = &type;
         made.uniform = uniform;
         made.form = formRow(section, uniform.name);
+        asWritten(made.form.label);
         section.lines.back().group = group;
         tooltip(made.form.label, std::format("instance uniform {} {}", asset::toString(uniform.type), uniform.name));
         // Room for the button that takes the default again, at the end of the row.

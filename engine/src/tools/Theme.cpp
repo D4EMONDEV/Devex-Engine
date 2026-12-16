@@ -116,7 +116,7 @@ ThemeMetrics g_metrics = deriveThemeMetrics(ThemeSettings{}, 1.0f);
 
 [[nodiscard]] bool isEngineComponent(std::string_view name) noexcept
 {
-    constexpr std::array<std::string_view, 89> engineComponents{
+    constexpr std::array<std::string_view, 95> engineComponents{
         "Transform",       "MeshRenderer",        "Camera",       "DirectionalLight",
         "PointLight",      "SpotLight",           "Environment",  "Atmosphere", "Fog", "PostProcessVolume", "Terrain", "ReflectionProbe", "LightProbeVolume", "RigidBody",
         "BoxCollider",     "SphereCollider",      "CapsuleCollider", "CylinderCollider",
@@ -137,7 +137,8 @@ ThemeMetrics g_metrics = deriveThemeMetrics(ThemeSettings{}, 1.0f);
         "UiColorPicker",   "UiPlot",              "UiLine",       "UiTextArea",
         "PointLight2D",    "DirectionalLight2D",  "LightOccluder2D", "CanvasModulate",
         "HingeJoint",      "SliderJoint",         "DistanceJoint", "FixedJoint",
-        "HingeJoint2D",    "SliderJoint2D",       "DistanceJoint2D", "FixedJoint2D"};
+        "HingeJoint2D",    "SliderJoint2D",       "DistanceJoint2D", "FixedJoint2D",
+        "Decal",           "VolumetricFog",       "FogVolume",    "UiTouchButton", "UiTouchStick", "GlobalRoot"};
     return std::ranges::find(engineComponents, name) != engineComponents.end();
 }
 
@@ -472,6 +473,18 @@ EntityIcon entityIcon(const scene::Scene& scene, scene::Entity entity)
     {
         return {icons::Grid, colors.environment};
     }
+    if (scene.has<scene::Decal>(entity))
+    {
+        return {icons::Image, colors.texture};
+    }
+    if (scene.has<scene::VolumetricFog>(entity))
+    {
+        return {icons::CloudSun, colors.environment};
+    }
+    if (scene.has<scene::FogVolume>(entity))
+    {
+        return {icons::SquareDashed, colors.environment};
+    }
     if (scene.has<scene::Animator>(entity))
     {
         return {icons::Film, colors.animation};
@@ -767,6 +780,40 @@ EntityIcon componentIcon(std::string_view componentName)
     if (componentName == "UiLayout")
     {
         return {icons::LayoutDashboard, colors.interface};
+    }
+    if (componentName == "Decal")
+    {
+        return {icons::Image, colors.texture};
+    }
+    if (componentName == "VolumetricFog")
+    {
+        return {icons::CloudSun, colors.environment};
+    }
+    if (componentName == "FogVolume")
+    {
+        return {icons::SquareDashed, colors.environment};
+    }
+    if (componentName.ends_with("Joint") || componentName.ends_with("Joint2D"))
+    {
+        if (!isGameComponent(componentName))
+        {
+            return {icons::Link, colors.physics};
+        }
+    }
+    // The other pieces of an interface.
+    static constexpr auto pieces = std::to_array<std::pair<std::string_view, IconText>>({
+        {"UiInput", icons::TextCursor},        {"UiNumberField", icons::TextCursor}, {"UiTextArea", icons::ScrollText},
+        {"UiScroll", icons::ArrowUpDown},      {"UiSlider", icons::Sliders},         {"UiToggle", icons::CircleCheck},
+        {"UiBinding", icons::Link},            {"UiColorPicker", icons::Palette},    {"UiContextMenu", icons::ListTree},
+        {"UiDragSource", icons::Move},         {"UiDropTarget", icons::ArrowDownToLine}, {"UiDropdown", icons::ChevronDown},
+        {"UiFoldout", icons::ChevronRight},    {"UiLine", icons::Minus},             {"UiPlot", icons::Activity},
+        {"UiPopup", icons::Layers},            {"UiSplitter", icons::Columns},       {"UiTable", icons::Grid},
+        {"UiTableRow", icons::Grid},           {"UiTooltip", icons::Info},           {"UiTouchButton", icons::Pointer},
+        {"UiTouchStick", icons::Crosshair},    {"UiVirtualList", icons::ListTree},
+    });
+    if (const auto piece = std::ranges::find(pieces, componentName, &std::pair<std::string_view, IconText>::first); piece != pieces.end())
+    {
+        return {piece->second, colors.interface};
     }
     return {icons::Puzzle, colors.gameCode};
 }

@@ -3,6 +3,7 @@
 // terrain sets, whose terrains are painted on the middle, the sides and the corners of the tiles of
 // the palette, as Godot paints them. Saved once a change is over.
 #include "InspectorUi.hpp"
+#include "EditorLanguage.hpp"
 #include "TileCollisionEditor.hpp"
 
 #include <devex/asset/import/TilesetFile.hpp>
@@ -193,17 +194,17 @@ void fillSpriteChoice(InspectorUi& ui, const ToolsState& state, Entity list, ass
     {
         return "None";
     }
-    return std::format("{} (set {})", data->name.empty() ? std::string("unnamed") : data->name, set);
+    return editorFormat("{} (set {})", data->name.empty() ? std::string("unnamed") : data->name, set);
 }
 
 [[nodiscard]] std::string tileTooltip(const ToolsState& state, const asset::TilesetData& tileset, const asset::TileData& tile)
 {
     const asset::AssetInfo* const info = state.database != nullptr ? state.database->find(tile.sprite) : nullptr;
-    return std::format("Tile {}: {}\nCollision: {}{}{}{}{}", tile.id, info != nullptr ? info->name : std::string("(no sprite)"),
-                       asset::toString(tile.collision), tile.occluder ? "\nOccludes the 2D lights" : "", tile.frames.empty() ? "" : "\nAnimated",
-                       tile.data.empty() ? std::string{} : std::format("\nData: {}", tile.data),
-                       tile.terrainSet == asset::noTerrain ? std::string{}
-                                                           : std::format("\nTerrain: {}", terrainLabel(tileset, tile.terrainSet, tile.terrain)));
+    return editorFormat("Tile {}: {}\nCollision: {}{}{}{}{}", tile.id, info != nullptr ? info->name : std::string("(no sprite)"),
+                        asset::toString(tile.collision), tile.occluder ? "\nOccludes the 2D lights" : "", tile.frames.empty() ? "" : "\nAnimated",
+                        tile.data.empty() ? std::string{} : editorFormat("\nData: {}", tile.data),
+                        tile.terrainSet == asset::noTerrain ? std::string{}
+                                                            : editorFormat("\nTerrain: {}", terrainLabel(tileset, tile.terrainSet, tile.terrain)));
 }
 
 // Paints a part of a tile with the terrain of the brush, or clears it: a tile of another set joins
@@ -275,7 +276,7 @@ public:
         ui.heading(kit, icons::Grid, colors.texture, info->name, source->path);
         if (!editor.error.empty())
         {
-            ui.note(nullptr, std::format("The file could not be read: {}", editor.error), "error", 2.0f);
+            ui.note(nullptr, editorFormat("The file could not be read: {}", editor.error), "error", 2.0f);
             ui.note(nullptr, "Editing the tileset writes a new one over it.");
         }
 
@@ -283,7 +284,7 @@ public:
         m_tilesCard = ui.sections.size() - 1;
         Section& tiles = ui.sections[m_tilesCard];
         const FormRow paintRow = ui.formRow(tiles, "Paint Terrain");
-        m_paint = ui.choice(paintRow.editor);
+        m_paint = ui.asWritten(ui.choice(paintRow.editor));
         ui.tooltip(paintRow.editor, "Choose a terrain to paint it on the middle, the sides and the corners of the tiles below");
         m_paintHint = ui.note(&tiles, "", "dim", 2.0f);
         ui.spriteGrid(kit, tiles, m_tiles, editor.tileset.tiles.size(), std::round(ui.font * 3.2f), true);
@@ -319,7 +320,7 @@ public:
             Section& card = ui.sections[m_tileCard];
             ui.addGroup(card, "Sprite");
             const FormRow spriteRow = ui.formRow(card, "Sprite");
-            m_sprite = ui.choice(spriteRow.editor);
+            m_sprite = ui.asWritten(ui.choice(spriteRow.editor));
             const math::Vec4 accent = linearColor(colors.accent);
             ui.scene().add<scene::UiDropTarget>(m_sprite, scene::UiDropTarget{.accepts = {"asset:sprite"},
                                                                               .highlightColor = math::Vec4{accent.x, accent.y, accent.z, 0.35f}});
@@ -402,14 +403,14 @@ public:
                 syncParts(ui, tileset, tile, m_zones[index], editor.paintSet);
             }
         }
-        ui.scene().get<scene::UiText>(ui.sections[m_tilesCard].title).text = std::format("Tiles ({})", tileset.tiles.size());
+        ui.scene().get<scene::UiText>(ui.sections[m_tilesCard].title).text = editorFormat("Tiles ({})", tileset.tiles.size());
         const asset::TileData* const tile = tileset.find(editor.selectedTile);
         if (tile == nullptr || !m_sprite.isValid() || m_frames == nullptr || m_frames->cells.size() != tile->frames.size())
         {
             return;
         }
         const ui::UiWorld& world = ui.panel.world();
-        ui.scene().get<scene::UiText>(ui.sections[m_tileCard].title).text = std::format("Tile {}", tile->id);
+        ui.scene().get<scene::UiText>(ui.sections[m_tileCard].title).text = editorFormat("Tile {}", tile->id);
         fillSpriteChoice(ui, state, m_sprite, tile->sprite, m_sprites);
         const auto chosen = std::ranges::find(collisionChoices, tile->collision, &CollisionChoice::collision);
         ui.scene().get<scene::UiDropdown>(m_collision).selected =
@@ -428,11 +429,11 @@ public:
             ui.scene().get<scene::UiNumberField>(m_fps).value = tile->fps;
         }
         ui.scene().get<scene::UiText>(m_animation).text =
-            std::format("Animation: {} {}", tile->frames.size(), tile->frames.size() == 1 ? "frame" : "frames");
+            editorFormat("Animation: {} {}", tile->frames.size(), tile->frames.size() == 1 ? "frame" : "frames");
         for (std::size_t index = 0; index < tile->frames.size(); ++index)
         {
             ui.showSprite(m_frames->images[index], tile->frames[index]);
-            ui.tooltip(m_frames->cells[index], std::format("Frame {}: right-click to remove it", index + 1));
+            ui.tooltip(m_frames->cells[index], editorFormat("Frame {}: right-click to remove it", index + 1));
         }
         ui.fitMenu(m_frameMenu, ui.font * 10.0f);
         if (tile->collision == asset::TileCollision::Polygon && m_hasCollisionEditor)
@@ -535,7 +536,7 @@ private:
         for (std::size_t set = 0; set < tileset.terrainSets.size(); ++set)
         {
             SetRows& rows = m_sets.emplace_back();
-            ui.addGroup(card, std::format("Terrain Set {}", set));
+            ui.addGroup(card, editorFormat("Terrain Set {}", set));
             const FormRow modeRow = ui.formRow(card, "Mode");
             rows.mode = ui.choice(modeRow.editor, modes);
             ui.tooltip(modeRow.editor, "Which neighbours the tiles of the set match: sides and corners (47 tiles for a whole terrain), "
@@ -549,7 +550,7 @@ private:
             for (std::size_t terrain = 0; terrain < tileset.terrainSets[set].terrains.size(); ++terrain)
             {
                 TerrainRow& row = rows.terrains.emplace_back();
-                const FormRow terrainRow = ui.formRow(card, std::format("Terrain {}", terrain));
+                const FormRow terrainRow = ui.formRow(card, editorFormat("Terrain {}", terrain));
                 const Entity nameBox = ui.add(terrainRow.editor, "Name",
                                               scene::UiRect{.anchorMin = {0.0f, 0.0f},
                                                             .anchorMax = {0.45f, 1.0f},
@@ -588,7 +589,7 @@ private:
             editor.paintTerrain = asset::noTerrain;
         }
         // The brush: nothing, which selects tiles, or a terrain.
-        std::vector<std::string> options{"None: click selects a tile"};
+        std::vector<std::string> options{std::string(editorText("None: click selects a tile"))};
         m_paintChoices.assign(1, {asset::noTerrain, asset::noTerrain});
         std::int32_t selected = 0;
         for (std::size_t set = 0; set < tileset.terrainSets.size(); ++set)
@@ -774,7 +775,7 @@ private:
             if (world.wasClicked(rows.addTerrain.entity) && data.terrains.size() < asset::maxTerrains)
             {
                 const std::size_t count = data.terrains.size();
-                data.terrains.push_back({.name = std::format("Terrain {}", count), .color = terrainColors[count % terrainColors.size()]});
+                data.terrains.push_back({.name = editorFormat("Terrain {}", count), .color = terrainColors[count % terrainColors.size()]});
                 m_dirty = true;
             }
             if (world.wasClicked(rows.remove.entity))
@@ -945,7 +946,7 @@ core::Result<std::filesystem::path> createTilesetFile(ToolsState& state, std::st
                                                     asset::AssetId fromTexture, std::string_view name)
 {
     const asset::AssetInfo* const texture = state.database && fromTexture.isValid() ? state.database->find(fromTexture) : nullptr;
-    const std::string baseName = texture != nullptr ? std::format("{} Tiles", texture->name) : std::string("Tileset");
+    const std::string baseName = texture != nullptr ? editorFormat("{} Tiles", texture->name) : std::string("Tileset");
     asset::TilesetData tileset;
     if (texture != nullptr)
     {

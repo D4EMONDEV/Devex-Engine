@@ -567,6 +567,8 @@ void SettingsUi::applyFilter()
         std::unordered_map<std::uint32_t, std::string> labels;
         for (const auto& row : formRows)
             labels[row.row.index] = scene().get<scene::UiText>(row.label).text;
+        // In English or in the language of the editor, with or without the accents.
+        const std::string sought = foldedText(wanted);
         std::vector<bool> found(pages.size(), false);
         bool anyFound = false;
         for (auto& section : sections)
@@ -576,24 +578,24 @@ void SettingsUi::applyFilter()
             const auto page = static_cast<std::size_t>(section.page);
             // The category of the page is part of what it is found by, as the path of a setting in Godot.
             const std::string category = pages[page].group >= 0 && static_cast<std::size_t>(pages[page].group) < pageGroups.size()
-                                             ? pageGroups[static_cast<std::size_t>(pages[page].group)].name + " "
+                                             ? pageGroups[static_cast<std::size_t>(pages[page].group)].name
                                              : std::string{};
             const bool whole =
-                !searching || matchesFileSearch(category + pages[page].name + " " + section.name, wanted);
+                !searching || matchesFileSearch(searchTerms(category) + " " + searchTerms(pages[page].name) + " " + searchTerms(section.name), sought);
             bool any = whole;
             std::vector<bool> groups(section.groups.size(), false);
             for (auto& entry : section.lines)
             {
                 if (entry.heading)
                     continue;
-                std::string terms = category + pages[page].name + " " + section.name;
+                std::string terms = searchTerms(category) + " " + searchTerms(pages[page].name) + " " + searchTerms(section.name);
                 if (entry.group >= 0)
-                    terms += " " + section.groups[static_cast<std::size_t>(entry.group)];
+                    terms += " " + searchTerms(section.groups[static_cast<std::size_t>(entry.group)]);
                 if (auto row = labels.find(entry.entity.index); row != labels.end())
-                    terms += " " + row->second;
+                    terms += " " + searchTerms(row->second);
                 else if (auto* label = scene().tryGet<scene::UiText>(entry.entity))
-                    terms += " " + label->text;
-                entry.filtered = !whole && !matchesFileSearch(terms, wanted);
+                    terms += " " + searchTerms(label->text);
+                entry.filtered = !whole && !matchesFileSearch(terms, sought);
                 if (!entry.filtered && entry.shown)
                 {
                     any = true;
@@ -635,7 +637,7 @@ void SettingsUi::applyFilter()
     scene().get<UiRect>(noMatches).offsetMin.x = left;
     scene().get<scene::UiText>(heading).text =
         searching ? "Search Results"
-                  : (projectTabs && isGeneralPage(selected) ? "General / " : "") + pages[selected].name;
+                  : std::string(editorText(projectTabs && isGeneralPage(selected) ? "General / " : "")).append(editorText(pages[selected].name));
     const std::size_t activeTab = isGeneralPage(selected) ? 0 : selected - 5;
     for (std::size_t i = 0; i < tabs.size(); ++i)
         scene().get<UiRect>(tabs[i].entity).style =
@@ -825,6 +827,7 @@ void EditorSettingsUi::build(EditorUiKit& kit)
             made.name = text(row.editor, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {0.0f, 0.0f},
                                                 .offsetMax = {-tool * 2.0f - gap * 2.0f, 0.0f}},
                              "", "dim");
+            asWritten(made.name);
             made.apply = toolButton(kit, row.editor, Icon::LayoutDashboard, rightButton(tool, tool + gap));
             made.remove = toolButton(kit, row.editor, Icon::Trash, rightButton(tool, 0.0f));
             tooltip(made.apply.entity, "Puts the panels where this layout keeps them");
@@ -1234,7 +1237,7 @@ void EditorSettingsUi::update(ToolsState& state, EditorUiKit& kit, core::Duratio
                      "Opens Devex text files with the selected editor.";
     }
     scene().get<scene::UiText>(detectionStatus).text = installedEditors.empty() ? "No supported IDE found. You can choose a custom executable below." :
-        std::format("{} installed editors found. Choose one for each file type below.", installedEditors.size());
+        editorFormat("{} installed editors found. Choose one for each file type below.", installedEditors.size());
     setChoice(automaticCompilation, {"Automatic", "Manual (Ctrl+B)"}, state.scripts.automaticCompilation ? 0 : 1);
     setToggle(wrapLines, state.scripts.wrapLines);
     for (std::size_t i = 0; i < servers.size(); ++i)
@@ -1248,7 +1251,7 @@ void EditorSettingsUi::update(ToolsState& state, EditorUiKit& kit, core::Duratio
         const auto& detected = detectedServers[i];
         scene().get<scene::UiText>(servers[i].detected).text =
             !server.executable.empty() ? "Using the configured server."
-            : !detected.empty()        ? "Detected: " + core::toUtf8(detected)
+            : !detected.empty()        ? editorFormat("Detected: {}", core::toUtf8(detected))
             : i == 0 ? "Install csharp-ls with .NET, or enter its executable path."
                      : "Install LLVM/clangd, or enter its executable path.";
     }
@@ -1275,7 +1278,7 @@ void EditorSettingsUi::update(ToolsState& state, EditorUiKit& kit, core::Duratio
     }
 
     applyFilter();
-    layoutCards();
+    layoutCards(kit);
     panel.update(kit, delta, UiPanel::zoomFor(font));
     answerForm();
     answerFrame();
@@ -1571,7 +1574,7 @@ void EditorSettingsUi::update(ToolsState& state, EditorUiKit& kit, core::Duratio
         {
             shortcuts.set(shortcut, ShortcutChords{});
         }
-        const std::string keys = capturing == shortcut ? std::string("Press the keys...") : chordsText(shortcuts.chords(shortcut));
+        const std::string keys = capturing == shortcut ? std::string("Press the keys...") : editorKeys(chordsText(shortcuts.chords(shortcut)));
         if (row.bind.label.isValid() && scene().get<scene::UiText>(row.bind.label).text != keys)
         {
             relabel(kit, row.bind, keys);
@@ -1950,11 +1953,13 @@ ProjectSettingsUi::SettingEditor ProjectSettingsUi::settingEditor(EditorUiKit& k
         made.parts.push_back(textField(parent));
         break;
     case asset::SettingKind::Choice:
-    case asset::SettingKind::Scene:
         made.parts.push_back(choice(parent));
         break;
+    case asset::SettingKind::Scene:
+        made.parts.push_back(asWritten(choice(parent)));
+        break;
     case asset::SettingKind::Texture: {
-        made.parts.push_back(choice(parent));
+        made.parts.push_back(asWritten(choice(parent)));
         const math::Vec4 accent = linearColor(themeColors().accent);
         // Textures come from FileSystem too.
         scene().add<scene::UiDropTarget>(made.parts.front(), scene::UiDropTarget{.accepts = {"asset:texture"},
@@ -2014,6 +2019,10 @@ void ProjectSettingsUi::buildSettingRows(EditorUiKit& kit)
         const std::string label = asset::settingLabel(path);
         SettingRow made{.path = path, .info = info};
         const FormRow row = formRow(sections[card], label);
+        if (info == nullptr)
+        {
+            asWritten(row.label);
+        }
         shorten(row.editor);
         made.editor = settingEditor(kit, row.editor, info, kind);
         made.remove = rowButton(row.row, Icon::Trash, 0);
@@ -2024,11 +2033,11 @@ void ProjectSettingsUi::buildSettingRows(EditorUiKit& kit)
         tooltip(made.revert.entity, "Bring it back to its value in a new project");
         if (info != nullptr)
         {
-            tooltip(row.row, std::format("{}\n{}{}", path, info->tooltip, info->restart ? " Changes apply the next time the game starts." : ""));
+            tooltip(row.row, editorFormat("{}\n{}{}", path, editorText(info->tooltip), info->restart ? " Changes apply the next time the game starts." : ""));
         }
         else
         {
-            tooltip(row.row, std::format("{}\nA setting of the project, which its code reads by this path.", path));
+            tooltip(row.row, editorFormat("{}\nA setting of the project, which its code reads by this path.", path));
         }
         // Its values on platforms, under it.
         for (const asset::SettingOverride& entry : project.settingOverrides)
@@ -2037,7 +2046,7 @@ void ProjectSettingsUi::buildSettingRows(EditorUiKit& kit)
             {
                 continue;
             }
-            const FormRow sub = formRow(sections[card], std::format("On {}", asset::featureLabel(entry.feature)));
+            const FormRow sub = formRow(sections[card], editorFormat("On {}", editorText(asset::featureLabel(entry.feature))));
             if (const Entity box = scene().parent(sub.label); box.isValid())
             {
                 scene().get<UiRect>(box).offsetMin.x += font * 1.2f;
@@ -2047,8 +2056,8 @@ void ProjectSettingsUi::buildSettingRows(EditorUiKit& kit)
             OverrideRow made_{.feature = entry.feature};
             made_.editor = settingEditor(kit, sub.editor, info, kind);
             made_.remove = rowButton(sub.row, Icon::Close, 0);
-            tooltip(made_.remove.entity, std::format("The same value on {} as elsewhere", asset::featureLabel(entry.feature)));
-            tooltip(sub.row, std::format("{}, on {}", path, asset::featureLabel(entry.feature)));
+            tooltip(made_.remove.entity, editorFormat("The same value on {} as elsewhere", editorText(asset::featureLabel(entry.feature))));
+            tooltip(sub.row, editorFormat("{}, on {}", path, editorText(asset::featureLabel(entry.feature))));
             made.overrides.push_back(std::move(made_));
         }
         settingRows.push_back(std::move(made));
@@ -2065,7 +2074,7 @@ void ProjectSettingsUi::buildSettingRows(EditorUiKit& kit)
     overrideItems.clear();
     for (const std::string_view feature : asset::settingFeatures())
     {
-        overrideItems.emplace_back(feature, menuItem(kit, overrideMenu, Icon::Monitor, std::format("On {}", asset::featureLabel(feature))));
+        overrideItems.emplace_back(feature, menuItem(kit, overrideMenu, Icon::Monitor, editorFormat("On {}", editorText(asset::featureLabel(feature)))));
     }
     fitMenu(overrideMenu, font * 12.0f);
 }
@@ -2098,14 +2107,14 @@ void ProjectSettingsUi::buildNewSetting(EditorUiKit& kit)
 void ProjectSettingsUi::syncSettingRows(ToolsState& state)
 {
     // What the dropdowns of textures and scenes list.
-    std::vector<std::string> textureNames{"(none)"};
+    std::vector<std::string> textureNames{std::string(editorText("(none)"))};
     textureChoices = {asset::AssetId{}};
     for (const asset::AssetInfo& info : state.database->assets(asset::AssetType::Texture))
     {
         textureNames.push_back(info.name);
         textureChoices.push_back(info.id);
     }
-    std::vector<std::string> sceneNames{"(the first scene)"};
+    std::vector<std::string> sceneNames{std::string(editorText("(the first scene)"))};
     sceneChoices = {std::string{}};
     for (const asset::AssetInfo& info : state.database->assets(asset::AssetType::Scene))
     {
@@ -2170,7 +2179,7 @@ void ProjectSettingsUi::syncSettingRows(ToolsState& state)
             const std::string* const path = serialization::asString(value);
             const auto found = std::ranges::find(sceneChoices, path != nullptr ? *path : std::string{});
             setChoice(first, sceneNames, found != sceneChoices.end() ? static_cast<std::int32_t>(found - sceneChoices.begin()) : -1);
-            scene().get<scene::UiDropdown>(first).placeholder = std::format("{} (missing)", path != nullptr ? *path : std::string{});
+            scene().get<scene::UiDropdown>(first).placeholder = editorFormat("{} (missing)", path != nullptr ? *path : std::string{});
             break;
         }
         case asset::SettingKind::Vector2:
@@ -2495,7 +2504,7 @@ void ProjectSettingsUi::buildCards(ToolsState& state, EditorUiKit& kit)
     note(&names, "Name the layers bodies use, then choose which ones touch.");
     for (std::size_t index = 0; index < asset::physicsLayerCount; ++index)
     {
-        layerNames[index] = textField(formRow(names, std::format("Layer {}", index)).editor, index == 0 ? "Default" : "unused");
+        layerNames[index] = textField(formRow(names, editorFormat("Layer {}", index)).editor, index == 0 ? "Default" : "unused");
     }
     Section& collisions = pageCard(kit, 3, "Collisions");
     std::vector<std::uint32_t> named;
@@ -2515,7 +2524,7 @@ void ProjectSettingsUi::buildCards(ToolsState& state, EditorUiKit& kit)
     float longest = 0.0f;
     for (const std::uint32_t layer : named)
     {
-        longest = std::max(longest, kit.textWidth(EditorUiKit::regularFont(), nameOf(layer), font));
+        longest = std::max(longest, kit.textWidth(EditorUiKit::regularFont(), nameOf(layer), font, false));
     }
     const float header = std::round(longest * 0.71f + font * 1.4f);
     const std::size_t count = named.size();
@@ -2530,18 +2539,18 @@ void ProjectSettingsUi::buildCards(ToolsState& state, EditorUiKit& kit)
         const std::string title = nameOf(named[count - 1 - column]);
         const float x = labels + static_cast<float>(column) * cellSize + cellSize * 0.5f;
         const float y = header - font * 0.5f;
-        const float width = kit.textWidth(EditorUiKit::regularFont(), title, font) + 4.0f;
-        text(matrix,
-             UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {0.0f, 0.0f}, .offsetMin = {x, y - font * 0.7f}, .offsetMax = {x + width, y + font * 0.7f},
-                    .pivot = {0.0f, 0.5f}, .rotation = -std::numbers::pi_v<float> * 0.25f},
-             title, "label");
+        const float width = kit.textWidth(EditorUiKit::regularFont(), title, font, false) + 4.0f;
+        asWritten(text(matrix,
+                       UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {0.0f, 0.0f}, .offsetMin = {x, y - font * 0.7f}, .offsetMax = {x + width, y + font * 0.7f},
+                              .pivot = {0.0f, 0.5f}, .rotation = -std::numbers::pi_v<float> * 0.25f},
+                       title, "label"));
     }
     for (std::size_t row = 0; row < count; ++row)
     {
         const std::uint32_t layer = named[row];
         const float y = header + static_cast<float>(row) * cellSize;
-        text(matrix, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {0.0f, 0.0f}, .offsetMin = {0.0f, y}, .offsetMax = {labels - font * 0.5f, y + cellSize}},
-             nameOf(layer), "label", false, scene::TextAlign::Right);
+        asWritten(text(matrix, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {0.0f, 0.0f}, .offsetMin = {0.0f, y}, .offsetMax = {labels - font * 0.5f, y + cellSize}},
+                       nameOf(layer), "label", false, scene::TextAlign::Right));
         for (std::size_t column = 0; column + row < count; ++column)
         {
             const std::uint32_t other = named[count - 1 - column];
@@ -2552,7 +2561,7 @@ void ProjectSettingsUi::buildCards(ToolsState& state, EditorUiKit& kit)
             scene().add<scene::UiImage>(toggle);
             scene().add<scene::UiToggle>(toggle);
             scene().add<scene::UiButton>(toggle);
-            tooltip(toggle, std::format("{} and {}", nameOf(layer), nameOf(other)));
+            tooltip(toggle, editorFormat("{} and {}", nameOf(layer), nameOf(other)));
             cells.push_back(Cell{.toggle = toggle, .layer = layer, .other = other});
         }
     }
@@ -2747,7 +2756,7 @@ void ProjectSettingsUi::answer(ToolsState& state, EditorUiKit& kit)
         std::string layer = "Layer";
         for (int suffix = 2; std::ranges::find(layers, layer) != layers.end(); ++suffix)
         {
-            layer = std::format("Layer {}", suffix);
+            layer = editorFormat("Layer {}", suffix);
         }
         layers.push_back(std::move(layer));
     }
@@ -2877,7 +2886,7 @@ void ProjectSettingsUi::update(ToolsState& state, EditorUiKit& kit, core::Durati
     applyFilter();
     filterInputMap(*this);
     measureTitles(kit);
-    layoutCards();
+    layoutCards(kit);
     panel.update(kit, delta, UiPanel::zoomFor(font));
     answerForm();
     answerFrame();

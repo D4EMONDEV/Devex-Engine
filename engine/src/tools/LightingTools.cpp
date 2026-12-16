@@ -1,4 +1,5 @@
 #include "ToolsState.hpp"
+#include "EditorLanguage.hpp"
 
 #include <devex/asset/Artifact.hpp>
 #include <devex/core/File.hpp>
@@ -169,8 +170,8 @@ void finish(ToolsState& state)
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - bake.started).count();
     const std::size_t count = bake.files.size();
     stop(state,
-         std::format("Baked {} {} in {} ms, {} KB next to the scene.", count, count == 1 ? "probe" : "probes", milliseconds,
-                     (bytes + 1023) / 1024),
+         editorFormat("Baked {} {} in {} ms, {} KB next to the scene.", count, count == 1 ? "probe" : "probes", milliseconds,
+                      (bytes + 1023) / 1024),
          false);
 }
 
@@ -186,7 +187,7 @@ void writeProbe(ToolsState& state)
         const std::vector<float>& drawn = bake.faces[face];
         if (drawn.size() != pixels * 3)
         {
-            stop(state, std::format("Not baked: the renderer drew {} with {} values", probe.name, drawn.size()), true);
+            stop(state, editorFormat("Not baked: the renderer drew {} with {} values", probe.name, drawn.size()), true);
             return;
         }
         // The camera saw the face mirrored left to right.
@@ -213,7 +214,7 @@ void writeProbe(ToolsState& state)
     const std::filesystem::path file = state.scenePath.parent_path() / (stem + std::string(asset::reflectionProbeExtension));
     if (core::Result<void> written = core::writeFileAtomically(file, asset::encodeReflectionProbe(data)); !written)
     {
-        stop(state, std::format("Not saved: {}", written.error().message), true);
+        stop(state, editorFormat("Not saved: {}", written.error().message), true);
         return;
     }
     bake.files.push_back(file);
@@ -301,7 +302,7 @@ void prepareProbeBake(ToolsState& state, scene::Scene& scene, render::RenderWorl
         const scene::ReflectionProbe* const component = entity.isValid() ? scene.tryGet<scene::ReflectionProbe>(entity) : nullptr;
         if (transform == nullptr || component == nullptr)
         {
-            stop(state, std::format("Not baked: {} is gone.", probe.name), true);
+            stop(state, editorFormat("Not baked: {} is gone.", probe.name), true);
             return;
         }
         bake.position = math::Vec3(transform->matrix * math::Vec4(component->captureOffset, 1.0f));
@@ -314,7 +315,7 @@ void prepareProbeBake(ToolsState& state, scene::Scene& scene, render::RenderWorl
     }
     else if (++bake.waited > patience)
     {
-        stop(state, std::format("Not baked: the renderer did not draw {}.", probe.name), true);
+        stop(state, editorFormat("Not baked: the renderer did not draw {}.", probe.name), true);
         return;
     }
     // The views are drawn every frame until their faces come back: a frame reads a picture once the
@@ -368,14 +369,14 @@ std::string reflectionProbeSummary(ToolsState& state, const scene::ReflectionPro
 {
     if (state.probeBake)
     {
-        return std::format("Baking probe {} of {}...", state.probeBake->current + 1, state.probeBake->probes.size());
+        return editorFormat("Baking probe {} of {}...", state.probeBake->current + 1, state.probeBake->probes.size());
     }
     if (!probe.capture.isValid())
     {
         return "Not baked yet: surfaces reflect the sky.";
     }
     const asset::AssetInfo* const info = state.database != nullptr ? state.database->find(probe.capture) : nullptr;
-    return info != nullptr ? std::format("Captured in {}", info->name) : std::string("The capture cannot be found: bake again.");
+    return info != nullptr ? editorFormat("Captured in {}", info->name) : std::string("The capture cannot be found: bake again.");
 }
 
 void addReflectionProbeLines(scene::Scene& scene, const std::unordered_set<std::uint32_t>& shown, bool showAll,
@@ -450,7 +451,7 @@ void finishVolumes(ToolsState& state)
         const std::filesystem::path file = fileNextToScene(state, files, volume.name, asset::irradianceVolumeExtension);
         if (core::Result<void> written = core::writeFileAtomically(file, asset::encodeIrradianceVolume(volumeData(volume))); !written)
         {
-            stopVolumes(state, std::format("Not saved: {}", written.error().message), true);
+            stopVolumes(state, editorFormat("Not saved: {}", written.error().message), true);
             return;
         }
         files.push_back(file);
@@ -483,8 +484,8 @@ void finishVolumes(ToolsState& state)
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - bake.started).count();
     const std::size_t count = bake.volumes.size();
     stopVolumes(state,
-                std::format("Baked {} {} of {} probes, {} {}, in {} ms.", count, count == 1 ? "volume" : "volumes", bake.probes.size(),
-                            bake.bounces, bake.bounces == 1 ? "bounce" : "bounces", milliseconds),
+                editorFormat("Baked {} {} of {} probes, {} {}, in {} ms.", count, count == 1 ? "volume" : "volumes", bake.probes.size(),
+                             bake.bounces, bake.bounces == 1 ? "bounce" : "bounces", milliseconds),
                 false);
 }
 
@@ -508,7 +509,7 @@ void finishBounce(ToolsState& state)
         core::Result<render::IrradianceVolumeHandle> created = state.renderer.createIrradianceVolume(volumeData(volume));
         if (!created)
         {
-            stopVolumes(state, std::format("Not baked: {}", created.error().message), true);
+            stopVolumes(state, editorFormat("Not baked: {}", created.error().message), true);
             return;
         }
         bake.previous.push_back(*created);
@@ -550,8 +551,8 @@ void bakeIrradianceVolumes(ToolsState& state, scene::Scene& scene)
         const std::size_t probes = std::size_t{baked.counts[0]} * baked.counts[1] * baked.counts[2];
         if (probes > asset::maxIrradianceProbes)
         {
-            state.volumeBakeStatus = std::format("{} would have {} probes, more than {}: space them out.", baked.name, probes,
-                                                 asset::maxIrradianceProbes);
+            state.volumeBakeStatus = editorFormat("{} would have {} probes, more than {}: space them out.", baked.name, probes,
+                                                  asset::maxIrradianceProbes);
             return;
         }
         baked.coefficients.assign(probes * asset::irradianceCoefficients, 0.0f);
@@ -678,18 +679,18 @@ void receiveVolumeFaces(ToolsState& state, std::vector<render::CapturedImage>& c
 std::string irradianceVolumeSummary(ToolsState& state, const scene::LightProbeVolume& volume)
 {
     const std::array<std::uint32_t, 3> counts = scene::probeCounts(volume);
-    const std::string probes = std::format("{} × {} × {} probes", counts[0], counts[1], counts[2]);
+    const std::string probes = editorFormat("{} × {} × {} probes", counts[0], counts[1], counts[2]);
     if (state.volumeBake)
     {
-        return std::format("Baking bounce {} of {}: {} of {} probes...", state.volumeBake->bounce, state.volumeBake->bounces,
-                           state.volumeBake->received, state.volumeBake->probes.size());
+        return editorFormat("Baking bounce {} of {}: {} of {} probes...", state.volumeBake->bounce, state.volumeBake->bounces,
+                            state.volumeBake->received, state.volumeBake->probes.size());
     }
     if (!volume.irradiance.isValid())
     {
-        return std::format("{}, not baked yet: surfaces take the light of the sky.", probes);
+        return editorFormat("{}, not baked yet: surfaces take the light of the sky.", probes);
     }
     const asset::AssetInfo* const info = state.database != nullptr ? state.database->find(volume.irradiance) : nullptr;
-    return info != nullptr ? std::format("{}, baked in {}", probes, info->name) : std::format("{}: the bake cannot be found, bake again.", probes);
+    return info != nullptr ? editorFormat("{}, baked in {}", probes, info->name) : editorFormat("{}: the bake cannot be found, bake again.", probes);
 }
 
 void addPostVolumeLines(scene::Scene& scene, const std::unordered_set<std::uint32_t>& shown, std::vector<render::OverlayVertex>& lines)

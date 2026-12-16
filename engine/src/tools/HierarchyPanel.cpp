@@ -3,6 +3,7 @@
 // to their parent. An entity dropped on a row goes before it, inside it or after it, as the part
 // of the row it is let go on says.
 #include "EditorUi.hpp"
+#include "EditorLanguage.hpp"
 #include "RemoteScenePanel.hpp"
 #include "Selection.hpp"
 #include "ToolsState.hpp"
@@ -213,7 +214,7 @@ void moveDropped(ToolsState& state, scene::Scene& scene, core::Uuid dropped, cor
     else if (!commands.empty())
     {
         const std::size_t count = commands.size();
-        state.pendingCommand = makeCompositeCommand(std::move(commands), std::format("Move {} entities", count));
+        state.pendingCommand = makeCompositeCommand(std::move(commands), editorFormat("Move {} entities", count));
     }
 }
 
@@ -688,7 +689,7 @@ void SceneTreeUi::fillRows(ToolsState& state, EditorUiKit& kit, const scene::Sce
         tooltip(row.prefab.entity, "Open the prefab of this instance");
         if (!node.gameComponent.empty())
         {
-            tooltip(row.code.entity, std::format("Open the code of {}", node.gameComponent));
+            tooltip(row.code.entity, editorFormat("Open the code of {}", node.gameComponent));
         }
 
         UiRect& fieldRect = scene().get<UiRect>(row.field);
@@ -700,7 +701,7 @@ void SceneTreeUi::fillRows(ToolsState& state, EditorUiKit& kit, const scene::Sce
         scene::UiDragSource& source = scene().get<scene::UiDragSource>(row.row);
         source.interactable = !node.fromPrefab && renaming != node.uuid;
         source.data = node.uuid.toString();
-        source.label = selected && state.selection.size() > 1 ? std::format("{} entities", state.selection.size()) : full;
+        source.label = selected && state.selection.size() > 1 ? editorFormat("{} entities", state.selection.size()) : full;
 
         // Where it would land: a line above or below the row, or the row lit when inside it.
         UiRect& mark = scene().get<UiRect>(row.mark);

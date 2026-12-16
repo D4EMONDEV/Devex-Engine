@@ -5,6 +5,7 @@
 // FileSystem and the scene tree drop on them. Several entities show the components they share, with
 // a dash where their values differ; a change goes to all of them, as one step to undo.
 #include "InspectorUi.hpp"
+#include "EditorLanguage.hpp"
 
 #include "FileSearch.hpp"
 
@@ -47,6 +48,12 @@ namespace {
 // The image the panel is drawn into, among the interface surfaces of the editor.
 constexpr std::uint32_t inspectorSurface = 6;
 constexpr std::array<std::string_view, 4> axisLetters{"x", "y", "z", "w"};
+
+// The part of the panel the names of the fields take: more in a translation, whose words are longer than the English ones.
+[[nodiscard]] float labelShare()
+{
+    return editorLanguage() == "en" ? 0.38f : 0.44f;
+}
 
 [[nodiscard]] void* fieldAddress(const scene::Scene& edited, Entity entity, const PropertyRow& row)
 {
@@ -330,22 +337,24 @@ void InspectorUi::filterProperties()
             labels[row.row.index] = scene().get<scene::UiText>(row.label).text;
         for (const FormRow& row : formRows)
             labels[row.row.index] = scene().get<scene::UiText>(row.label).text;
+        // In English or in the language of the editor, with or without the accents.
+        const std::string sought = foldedText(filter);
         for (Section& section : sections)
         {
-            const bool entireSection = !revealFiltered || matchesFileSearch(section.name, filter);
+            const bool entireSection = !revealFiltered || matchesFileSearch(searchTerms(section.name), sought);
             bool matched = entireSection;
             std::vector<bool> groupsMatched(section.groups.size(), false);
             for (Line& entry : section.lines)
             {
                 if (entry.heading)
                     continue;
-                std::string name = section.name;
+                std::string name = searchTerms(section.name);
                 if (entry.group >= 0)
-                    name += " " + section.groups[static_cast<std::size_t>(entry.group)];
+                    name += " " + searchTerms(section.groups[static_cast<std::size_t>(entry.group)]);
                 // Only labels are searched, keeping transient numeric values out of the results.
                 if (const auto label = labels.find(entry.entity.index); label != labels.end())
-                    name += " " + label->second;
-                entry.filtered = !entireSection && !matchesFileSearch(name, filter);
+                    name += " " + searchTerms(label->second);
+                entry.filtered = !entireSection && !matchesFileSearch(name, sought);
                 if (!entry.filtered && entry.shown)
                 {
                     matched = true;
@@ -509,6 +518,8 @@ void InspectorUi::rebuild(ToolsState& state, EditorUiKit& kit, scene::Scene& edi
         }
         const std::string name(type.name());
         Section& section = addComponentSection(kit, name, componentIcon(name), &type);
+        // The fields of the game show as its code names them, those of the engine in the language of the editor.
+        const bool written = isGameComponent(type.name());
         int group = -1;
         for (const reflection::FieldInfo& field : type.type->fields)
         {
@@ -518,7 +529,7 @@ void InspectorUi::rebuild(ToolsState& state, EditorUiKit& kit, scene::Scene& edi
             }
             if (!field.group.empty() &&
                 (group < 0 || section.groups[static_cast<std::size_t>(group)] != field.group))
-                group = addGroup(section, field.group);
+                group = addGroup(section, field.group, written);
             if (group < 0)
                 group = addGroup(section, "Properties");
             addProperty(kit, section, type, field, std::nullopt, group, shared);
@@ -575,7 +586,7 @@ void InspectorUi::rebuild(ToolsState& state, EditorUiKit& kit, scene::Scene& edi
             {
                 const serialization::TextValue* const typeValue = kept.findAttribute("type");
                 const std::string* const typeName = typeValue != nullptr ? serialization::asString(*typeValue) : nullptr;
-                Section& section = addSection(kit, std::format("{} (not loaded)", typeName != nullptr ? *typeName : "?"),
+                Section& section = addSection(kit, editorFormat("{} (not loaded)", typeName != nullptr ? *typeName : "?"),
                                               EntityIcon{icons::Puzzle, themeColors().gameCode}, nullptr);
                 section.locked = true;
                 scene().get<UiRect>(section.title).style = "dim";
@@ -639,8 +650,8 @@ void InspectorUi::buildTop(EditorUiKit& kit, const scene::Scene& edited, std::sp
                                                        .align = scene::TextAlign::Left});
     prefabIcon = icon(kit, from, middle({iconSize, iconSize}), Icon::Package, {});
     prefabLead = text(from, middle({1.0f, line}), "", "dim");
-    prefabTitle = text(from, middle({1.0f, line}), "", "text", true);
-    prefabTail = text(from, middle({1.0f, line}), "", "dim");
+    prefabTitle = asWritten(text(from, middle({1.0f, line}), "", "text", true));
+    prefabTail = asWritten(text(from, middle({1.0f, line}), "", "dim"));
     const Entity actions = add(card, "Actions", wide(line));
     scene().add<scene::UiLayout>(actions, scene::UiLayout{.kind = scene::UiLayoutKind::Row, .spacing = font * 0.4f, .align = scene::TextAlign::Left});
     openPrefab = button(kit, actions, Icon::ExternalLink, "Open", "button", 0.0f, line - 2.0f);
@@ -680,7 +691,17 @@ void InspectorUi::addProperty(EditorUiKit& kit, Section& section, const scene::C
     row.labelBox = add(row.row, "Label", UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {0.0f, 1.0f}, .offsetMin = {indent, 0.0f},
                                                .offsetMax = {labelWidth, 0.0f}, .clipChildren = true});
     row.label = text(row.labelBox, whole(), element ? std::format("{}", *element) : displayName(field.name), "label");
-    tooltip(row.labelBox, element ? std::format("{}.{}[{}]", type.name(), field.name, *element) : std::format("{}.{}", type.name(), field.name));
+    std::string explained = element ? std::format("{}.{}[{}]", type.name(), field.name, *element) : std::format("{}.{}", type.name(), field.name);
+    if (isGameComponent(type.name()))
+    {
+        asWritten(row.label);
+    }
+    else if (const std::string label = displayName(field.name); !element && editorText(label) != label)
+    {
+        // A translated name says itself whole, as it may be cut in the column, then the one that code writes.
+        explained = std::format("{}\n{}", editorText(label), explained);
+    }
+    tooltip(row.labelBox, std::move(explained));
     row.mark = add(row.row, "Changed", UiRect{.anchorMin = {0.0f, 0.2f}, .anchorMax = {0.0f, 0.8f}, .offsetMin = {0.0f, 0.0f},
                                              .offsetMax = {2.0f, 0.0f}, .visible = false},
                    "mark");
@@ -766,7 +787,7 @@ void InspectorUi::addProperty(EditorUiKit& kit, Section& section, const scene::C
         for (std::size_t bit = 0; bit < shownBits; ++bit)
         {
             row.bits[bit] = PanelBuilder::button(kit, row.editor, std::nullopt, std::to_string(bit + 1), "button", 0.0f, line - 4.0f);
-            tooltip(row.bits[bit].entity, std::format("Layer {}", bit + 1));
+            tooltip(row.bits[bit].entity, editorFormat("Layer {}", bit + 1));
         }
     }
     else if (isChoice(field))
@@ -780,6 +801,11 @@ void InspectorUi::addProperty(EditorUiKit& kit, Section& section, const scene::C
                                                               .verticalAlign = scene::TextVerticalAlign::Middle,
                                                               .wrap = false});
         scene().add<scene::UiDropdown>(row.control);
+        // Only the choices of the engine are words of the editor: the others are named by the game and the project.
+        if (field.kind != ValueKind::Enum || isGameComponent(type.name()))
+        {
+            asWritten(row.control);
+        }
         const math::Vec4 accent = linearColor(colors.accent);
         if (field.kind == ValueKind::AssetId || field.kind == ValueKind::Entity)
         {
@@ -937,7 +963,7 @@ void InspectorUi::sync(ToolsState& state, EditorUiKit& kit, scene::Scene& edited
     const core::Uuid uuid = edited.uuid(active);
     const bool single = inspected.size() == 1;
     const bool editing = state.playState == PlayState::Editing;
-    labelWidth = std::clamp(std::round(panel.size().x * 0.38f), font * 5.5f, font * 13.0f);
+    labelWidth = std::clamp(std::round(panel.size().x * labelShare()), font * 5.5f, font * 13.0f);
 
     const EntityIcon look = entityIcon(edited, active);
     scene::UiImage& glyph = scene().get<scene::UiImage>(nameIcon);
@@ -978,7 +1004,7 @@ void InspectorUi::sync(ToolsState& state, EditorUiKit& kit, scene::Scene& edited
             fitText(kit, prefabLead, prefab.resolved ? (active == instance ? "Instance of" : "From") : "Missing prefab");
             scene().get<UiRect>(prefabLead).style = prefab.resolved ? "dim" : "error";
             fitText(kit, prefabTitle, name, true);
-            fitText(kit, prefabTail, prefab.resolved && active != instance ? std::format("in {}", edited.name(instance)) : std::string{});
+            fitText(kit, prefabTail, prefab.resolved && active != instance ? editorFormat("in {}", edited.name(instance)) : std::string{});
             tooltip(prefabLead, prefab.resolved ? ""
                                                 : "The prefab cannot be loaded. The instance keeps "
                                                   "its overrides until it comes back.");
@@ -990,7 +1016,7 @@ void InspectorUi::sync(ToolsState& state, EditorUiKit& kit, scene::Scene& edited
     }
     else
     {
-        scene().get<scene::UiText>(countText).text = std::format("{} entities", inspected.size());
+        scene().get<scene::UiText>(countText).text = editorFormat("{} entities", inspected.size());
     }
 
     const ui::ElementStyle style = single ? ui::styleOf(edited, active, state.themes) : ui::ElementStyle{};
@@ -1017,7 +1043,7 @@ void InspectorUi::sync(ToolsState& state, EditorUiKit& kit, scene::Scene& edited
     syncEntityColor(edited, inspected);
     filterProperties();
     measureTitles(kit);
-    layoutCards();
+    layoutCards(kit);
 }
 
 void InspectorUi::syncRow(const ToolsState& state, const scene::Scene& edited, std::span<const Entity> inspected, PropertyRow& row,
@@ -1061,10 +1087,10 @@ void InspectorUi::syncRow(const ToolsState& state, const scene::Scene& edited, s
     row.themed = !shared && !row.element && style.sets(row.type->name(), field.name);
     const bool open = !row.themed;
     scene().get<UiRect>(row.editor).opacity = open ? 1.0f : 0.5f;
-    tooltip(row.editor, row.themed ? std::format("Set by the style '{}' of the theme of the "
-                                                 "canvas.\nChange it in the theme, or leave "
-                                                 "the style to set it here.",
-                                                 style.name)
+    tooltip(row.editor, row.themed ? editorFormat("Set by the style '{}' of the theme of the "
+                                                  "canvas.\nChange it in the theme, or leave "
+                                                  "the style to set it here.",
+                                                  style.name)
                                    : std::string{});
     if (row.button.entity.isValid())
     {
@@ -1247,10 +1273,10 @@ void InspectorUi::fillChoices(const ToolsState& state, const scene::Scene& edite
             {
                 selected = static_cast<std::int32_t>(options.size());
             }
-            options.push_back(names[index].empty() ? std::format("{}: (unused)", index) : std::format("{}: {}", index, names[index]));
+            options.push_back(names[index].empty() ? editorFormat("{}: (unused)", index) : std::format("{}: {}", index, names[index]));
             row.indices.push_back(index);
         }
-        placeholder = std::format("{}: (unused)", current);
+        placeholder = editorFormat("{}: (unused)", current);
     }
     else if (field.kind == ValueKind::String)
     {
@@ -1267,7 +1293,7 @@ void InspectorUi::fillChoices(const ToolsState& state, const scene::Scene& edite
             options.push_back(name);
             row.names.push_back(name);
         }
-        placeholder = current.empty() ? std::string("Default") : std::format("{} (unknown: Default)", current);
+        placeholder = current.empty() ? std::string("Default") : editorFormat("{} (unknown: Default)", current);
     }
     else if (field.kind == ValueKind::AssetId)
     {
@@ -1319,11 +1345,11 @@ void InspectorUi::fillChoices(const ToolsState& state, const scene::Scene& edite
         const scene::EntityRef value = *static_cast<const scene::EntityRef*>(address);
         const Entity target = edited.resolve(value);
         const auto labelOf = [&](const scene::EntityRef& reference, Entity entity) {
-            return reference.isNil() ? std::string("(none)") : entity.isValid() ? edited.name(entity) : std::string("(missing)");
+            return reference.isNil() ? std::string(editorText("(none)")) : entity.isValid() ? edited.name(entity) : std::string(editorText("(missing)"));
         };
         std::vector<std::string> labels;
         row.references.push_back(scene::EntityRef{});
-        labels.emplace_back("(none)");
+        labels.emplace_back(editorText("(none)"));
         if (full)
         {
             // The entities of the scene as its tree shows them, indented by depth.
@@ -1384,7 +1410,7 @@ void InspectorUi::syncExtras(ToolsState& state, EditorUiKit& kit, scene::Scene& 
                                font * 0.4f;
 
         section.themeFile.reset();
-        std::string themeName = "the theme";
+        std::string themeName(editorText("the theme"));
         if (state.database != nullptr && style.theme.isValid())
         {
             if (const std::optional<asset::SourceFile> source = state.database->sourceOf(style.theme))
@@ -1403,7 +1429,7 @@ void InspectorUi::syncExtras(ToolsState& state, EditorUiKit& kit, scene::Scene& 
             scene().get<UiRect>(section.styleIcon).style = "icon_warning";
             scene().get<UiRect>(section.styleText).style = "warning";
             shown = "No theme on the canvas";
-            explained = std::format("The canvas above this element names no theme, so the style '{}' sets nothing.", style.name);
+            explained = editorFormat("The canvas above this element names no theme, so the style '{}' sets nothing.", style.name);
         }
         else if (style.data == nullptr || style.style == nullptr)
         {
@@ -1411,8 +1437,8 @@ void InspectorUi::syncExtras(ToolsState& state, EditorUiKit& kit, scene::Scene& 
             scene().get<UiRect>(section.styleIcon).style = "icon_warning";
             scene().get<UiRect>(section.styleText).style = "warning";
             shown = "Not in the theme";
-            explained = style.data == nullptr ? std::format("The theme of the canvas, {}, is not loaded.", themeName)
-                                              : std::format("{} has no style named '{}'.", themeName, style.name);
+            explained = style.data == nullptr ? editorFormat("The theme of the canvas, {}, is not loaded.", themeName)
+                                              : editorFormat("{} has no style named '{}'.", themeName, style.name);
         }
         else
         {
@@ -1422,20 +1448,20 @@ void InspectorUi::syncExtras(ToolsState& state, EditorUiKit& kit, scene::Scene& 
             scene().get<UiRect>(section.styleIcon).style = "icon_accent";
             scene().get<UiRect>(section.styleText).style = "dim";
             const std::size_t count = style.style->values.size();
-            shown = std::format("{} {}", count, count == 1 ? "field" : "fields");
-            explained = std::format("The style '{}' of {} sets {} {} of this element: they show greyed out.", style.name, themeName, count,
-                                    count == 1 ? "field" : "fields");
+            shown = editorFormat("{} {}", count, count == 1 ? "field" : "fields");
+            explained = editorFormat("The style '{}' of {} sets {} {} of this element: they show greyed out.", style.name, themeName, count,
+                                     count == 1 ? "field" : "fields");
         }
         scene().get<scene::UiText>(section.styleText).text = shown;
         tooltip(section.styleText, explained);
         scene().get<UiRect>(section.styleOpen.entity).visible = section.themeFile.has_value();
-        tooltip(section.styleOpen.entity, std::format("Open {} in the Script screen", themeName));
+        tooltip(section.styleOpen.entity, editorFormat("Open {} in the Script screen", themeName));
     }
     if (section.particles.isValid())
     {
         particles::ParticleWorld* const world = state.particleWorld;
         scene().get<scene::UiText>(section.particles).text =
-            world != nullptr ? std::format("{} particles", world->particleCount(active)) : std::string{};
+            world != nullptr ? editorFormat("{} particles", world->particleCount(active)) : std::string{};
         enable(section.restart, world != nullptr);
         enable(section.stop, world != nullptr);
     }
@@ -1587,7 +1613,7 @@ void InspectorUi::commit(ToolsState& state, const scene::Scene& edited, Property
     else if (count > 1)
     {
         state.history.recordApplied(
-            makeCompositeCommand(std::move(commands), std::format("Edit {} of {} entities", displayName(row.field->name), count)));
+            makeCompositeCommand(std::move(commands), editorFormat("Edit {} of {} entities", displayName(row.field->name), count)));
     }
 }
 
@@ -1883,7 +1909,7 @@ void InspectorUi::answerMenus(ToolsState& state, EditorUiKit& kit, scene::Scene&
             {
                 commands.push_back(makeRemoveComponentCommand(edited.uuid(entity), name));
             }
-            state.pendingCommand = makeCompositeCommand(std::move(commands), std::format("Remove {} from {} entities", name, inspected.size()));
+            state.pendingCommand = makeCompositeCommand(std::move(commands), editorFormat("Remove {} from {} entities", name, inspected.size()));
         }
     }
     if (!world.isPopupOpen(scene(), componentMenu))
@@ -2282,11 +2308,11 @@ void InspectorUi::updatePage(ToolsState& state, EditorUiKit& kit, const scene::S
         signature = std::move(wanted);
     }
     scene().get<scene::UiScroll>(scroll).speed = line * 3.0f;
-    labelWidth = std::clamp(std::round(panel.size().x * 0.38f), font * 5.5f, font * 13.0f);
+    labelWidth = std::clamp(std::round(panel.size().x * labelShare()), font * 5.5f, font * 13.0f);
     page->sync(*this, state, kit);
     filterProperties();
     measureTitles(kit);
-    layoutCards();
+    layoutCards(kit);
     filterHadFocus = panel.world().editedField() == propertyFilter;
     panel.update(kit, delta, UiPanel::zoomFor(font));
     answerToolbar();

@@ -299,6 +299,7 @@ devex_add_tests(tools
         tools/CodeEditingTests.cpp
         tools/CreationCatalogTests.cpp
         tools/EditorDockTests.cpp
+        tools/EditorLanguageTests.cpp
         tools/EditorMathTests.cpp
         tools/FileSearchTests.cpp
         tools/ReleaseCheckTests.cpp

@@ -6417,9 +6417,8 @@ les réglages mobiles, ni les langues. La copie que la fenêtre modifie est main
   donne leur français, et les listes de dessin des panneaux affichent la traduction de chaque texte qui en a une, avec la
   `Localization` des jeux (`DrawContext::localization`), les mesures des panneaux de même. Un texte sans traduction
   reste en anglais. Les noms des entités et des fichiers ne sont jamais traduits.
-- **Ce qui est traduit** : les menus, les panneaux, les réglages du projet et de l'éditeur, le mixeur, les raccourcis,
-  le catalogue de création, les dialogues et l'export, environ 730 textes. Restent en anglais pour l'instant : les
-  bulles d'aide des réglages du registre, les noms des champs des composants dans l'inspecteur et leurs descriptions.
+- **Ce qui est traduit** : d'abord les menus, les réglages, le mixeur, les raccourcis, les dialogues et l'export, environ
+  730 textes, puis tout le reste (voir *Le français de tout l'éditeur*).
 - Écarté : un fichier de traduction à côté de l'éditeur, qui pourrait manquer à une installation ; passer chaque texte
   par une fonction de traduction à chaque appel, des milliers d'endroits.
 
@@ -6440,6 +6439,28 @@ Décidé avec l'utilisateur, comme Godot :
   leur TAA. Une caméra qui a choisi Aucun ou Temporel garde son choix.
 - Écarté : le MSAA de Godot (des images multi-échantillonnées dans tout le Forward+) ; une couleur de fond qui passe par
   l'exposition et éclaire la scène.
+
+### Le français de tout l'éditeur (2026-12-16)
+
+- **Tout ce que l'éditeur dit** : les bulles d'aide des réglages, les champs des composants, leurs groupes et leurs choix,
+  le catalogue de création, les inspecteurs et les panneaux, environ 2 650 textes dans trois tables
+  (`EditorTranslations.cpp`, `EditorTranslationsComponents.cpp`, `EditorTranslationsPanels.cpp`). Des tests échouent
+  quand un réglage, un champ d'un composant ou une entrée du catalogue n'a pas de français : en ajouter un, c'est ajouter
+  sa ligne. Les autres textes ne sont pas vérifiés. Restent en anglais : le journal de la Sortie, les messages d'erreur
+  du moteur et les noms des zones du profileur, qui sont ceux du code.
+- **Ce que le jeu nomme reste tel quel** : les champs, les groupes et les choix des composants du jeu, les actions, les
+  états et les paramètres des animateurs, les uniforms, les calques, les bus, les ressources. Sans cela, une action
+  *Fire* ou un champ `Speed` s'afficherait traduit. Un panneau le dit avec `asWritten`.
+- **Les composants gardent le nom de leur type** en tête de leur section (`PointLight`), comme les classes de Godot : c'est
+  celui du code et des fichiers. La fenêtre de création, elle, montre « Lumière ponctuelle » et le type dessous.
+- **Les phrases à trous** passent par `editorFormat`, un `std::format` dont la traduction garde les mêmes trous dans le
+  même ordre, ce qu'un test vérifie.
+- **Les touches** ont leurs noms à elles (`editorKeys`) : la touche *Delete* est *Suppr*, le bouton *Delete* est
+  *Supprimer*.
+- **Les filtres** des réglages, de l'inspecteur, des contrôles et de la création trouvent un texte par ses mots anglais ou
+  français, sans accents ni majuscules : « echelle » trouve *Échelle*, et `scale` aussi.
+- **Les notes** prennent la hauteur de ce qu'elles disent, au lieu d'un nombre de lignes fixé pour l'anglais. La colonne
+  des noms de l'inspecteur est plus large hors de l'anglais, et la bulle d'un champ donne son nom entier.
 
 ## Le web et Android comme Godot les exporte — décidé le 2026-11-29
 
@@ -6786,7 +6807,7 @@ publier. L'ordre retenu, à la manière de Godot :
   contenu additionnel, signature de l'exécutable et installeur, retrait des bibliothèques qu'un jeu
   n'utilise pas, cuisson des textures par plateforme, export sans build Release du moteur (paquet
   d'un moteur distribué).
-- **Audio** : streaming depuis le disque, occlusion, réverbération, effets et routage des groupes,
+- **Audio** : streaming depuis le disque, occlusion,
   budget de voix, plusieurs écouteurs, intégration optionnelle de FMOD/Wwise.
 - **Éditeur de texte** : étendre le client LSP (clangd, csharp-ls) avec les code actions, le
   renommage sémantique et les semantic tokens ; repli de code, multi-curseur, sélection par colonnes,

@@ -1,5 +1,6 @@
 #include "TileCollisionEditor.hpp"
 
+#include "EditorLanguage.hpp"
 #include "InspectorUi.hpp"
 
 #include <devex/asset/SpriteData.hpp>
@@ -163,12 +164,12 @@ void TileCollisionEditor::sync(InspectorUi& ui, ToolsState& state, const asset::
     else if (!valid)
         status = valid.error().message;
     else
-        status = std::format("{} points. {}", m_draft.points.size(),
-                             changed() ? "Draft: Apply to save." : "Saved in the tileset.");
+        status = editorFormat("{} points. {}", m_draft.points.size(),
+                              changed() ? "Draft: Apply to save." : "Saved in the tileset.");
     if (m_selected && *m_selected < m_draft.points.size())
     {
         const auto point = m_draft.points[*m_selected];
-        status += std::format(" Point {}: ({:.3f}, {:.3f})", *m_selected + 1, point.x, point.y);
+        status += editorFormat(" Point {}: ({:.3f}, {:.3f})", *m_selected + 1, point.x, point.y);
     }
     ui.scene().get<scene::UiText>(m_status).text = std::move(status);
     ui.scene().get<scene::UiRect>(m_status).style = valid || !m_draft.closed ? "dim" : "error";

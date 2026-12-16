@@ -1,4 +1,5 @@
 #include "EditorFrame.hpp"
+#include "EditorLanguage.hpp"
 #include "SettingsUi.hpp"
 #include "ToolsState.hpp"
 #include "TwoDScreen.hpp"
@@ -168,7 +169,7 @@ void finishGizmoDrag(ToolsState& state, scene::Scene& scene, core::Uuid active)
     }
     else if (!commands.empty())
     {
-        state.history.recordApplied(makeCompositeCommand(std::move(commands), std::format("Transform {} entities", moved)));
+        state.history.recordApplied(makeCompositeCommand(std::move(commands), editorFormat("Transform {} entities", moved)));
     }
     state.gizmoFollowers.clear();
     state.gizmo.end();
