@@ -176,7 +176,7 @@ jobs:
           $logs = @()
           if ($env:CONFIGURE -eq "failure") {
             $logs += @{ Path = "$env:RUNNER_TEMP/configure.log"; Errors = $false }
-            $logs += @{ Path = "out/build/${{ matrix.preset }}/vcpkg-manifest-install.log"; Errors = $false }
+            $logs += @{ Path = "out/build/${{ matrix.preset }}/vcpkg-manifest-install.log"; Errors = $true }
             $port = Get-ChildItem -Path "$env:RUNNER_TEMP/vcpkg/buildtrees" -Recurse -Filter "*-err.log" -ErrorAction SilentlyContinue |
               Where-Object Length -gt 0 | Sort-Object LastWriteTime | Select-Object -Last 1
             if ($port) { $logs += @{ Path = $port.FullName; Errors = $false } }
@@ -494,7 +494,7 @@ jobs:
           }
           if [ "$CONFIGURE" = failure ]; then
             annotate "$RUNNER_TEMP/configure.log" no
-            annotate "out/build/${{ matrix.preset }}/vcpkg-manifest-install.log" no
+            annotate "out/build/${{ matrix.preset }}/vcpkg-manifest-install.log" yes
             port=$(find "$RUNNER_TEMP/vcpkg/buildtrees" -name "*-err.log" -size +0 -printf "%T@ %p\n" 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-)
             [ -n "$port" ] && annotate "$port" no
           fi
@@ -632,7 +632,7 @@ jobs:
           }
           if [ "$CONFIGURE" = failure ]; then
             annotate "$RUNNER_TEMP/configure.log" no
-            annotate "out/build/${{ matrix.preset }}/vcpkg-manifest-install.log" no
+            annotate "out/build/${{ matrix.preset }}/vcpkg-manifest-install.log" yes
             port=$(find "$RUNNER_TEMP/vcpkg/buildtrees" -name "*-err.log" -size +0 -printf "%T@ %p\n" 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-)
             [ -n "$port" ] && annotate "$port" no
           fi
