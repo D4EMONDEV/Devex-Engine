@@ -935,7 +935,7 @@ void VulkanRenderer::addScenePasses(FrameGraph& view)
         const RenderGraph::ImageId screen = *view.created[*view.screenIndex];
         view.graph.addPass(
             "Screen copy", {{view.sceneColor, ImageAccess::TransferRead}, {screen, ImageAccess::TransferWrite}},
-            [this, &view, screen](VkCommandBuffer commands)
+            [&view, screen](VkCommandBuffer commands)
             {
                 const auto blit = [&](VkImage source, std::uint32_t level, math::Extent2D from, std::uint32_t into, math::Extent2D to)
                 {
