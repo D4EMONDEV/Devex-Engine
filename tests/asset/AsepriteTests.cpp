@@ -2,6 +2,7 @@
 
 #include <devex/asset/Artifact.hpp>
 #include <devex/asset/SpriteData.hpp>
+#include <devex/asset/TilesetData.hpp>
 #include <devex/asset/import/AsepriteFile.hpp>
 #include <devex/asset/import/Importer.hpp>
 #include <devex/asset/import/SpriteSlicing.hpp>
@@ -455,6 +456,73 @@ TEST_CASE("Trimmed Aseprite frames keep their place, and separate layers their o
     // The events are with the layer that has them.
     CHECK(sword.animations[1].events.size() == 2);
     CHECK(bodyFrames.animations[1].events.empty());
+}
+
+TEST_CASE("The tilesets drawn in an Aseprite file become tilesets, whose tiles follow the file", "[asset][aseprite][tileset]")
+{
+    // Tiles of 2 by 2: the empty one, a red one, one without a pixel, and a green one.
+    const auto drawing = [](std::uint32_t count) {
+        AsepriteWriter writer(4, 2);
+        writer.frame();
+        AsepriteBytes pixels;
+        const std::array<AsepriteColor, 5> colors{clear, red, clear, green, blue};
+        for (std::uint32_t tile = 0; tile < count; ++tile)
+        {
+            for (int pixel = 0; pixel < 4; ++pixel)
+            {
+                for (const std::uint8_t channel : colors[tile])
+                {
+                    pixels.u8(channel);
+                }
+            }
+        }
+        writer.tileset(0, 2, 2, count, pixels.data);
+        writer.layer("Map", {.type = 2, .tileset = 0});
+        writer.tiles(0, 2, 1, std::vector<std::uint32_t>{1, 3});
+        return writer;
+    };
+    const AsepriteData read = parsed(drawing(4));
+    REQUIRE(read.tilesets.size() == 1);
+    CHECK(read.tilesets.front().name == "Tiles");
+    CHECK(read.tilesets.front().count == 4);
+
+    AsepriteImport import(drawing(4).file());
+    import.run();
+    // The drawing of the layer is still a sprite.
+    CHECK(import.pixel("hero", 0, 0) == red);
+    CHECK(import.pixel("hero", 2, 0) == green);
+    const auto tiles = [&import] {
+        const ImportedArtifact* const artifact = import.find(AssetType::Tileset, "hero Tiles");
+        REQUIRE(artifact != nullptr);
+        return devex::asset::decodeTileset(artifact->bytes).value();
+    };
+    const devex::asset::TilesetData first = tiles();
+    REQUIRE(first.tiles.size() == 2);
+    CHECK(first.tiles[0].id == 1);
+    CHECK(first.tiles[1].id == 3);
+    CHECK(first.tiles[1].sprite == import.find(AssetType::Sprite, "hero Tiles_3")->id);
+    const SpriteData green3 = import.sprite("hero Tiles_3");
+    const ImportedArtifact* const texture = import.find(AssetType::Texture, "hero Tiles");
+    REQUIRE(texture != nullptr);
+    CHECK(green3.texture == texture->id);
+    CHECK(green3.width == 2);
+    const Image sheet = devex::asset::decodeTextureLevel(devex::asset::decodeTexture(texture->bytes).value(), 0).value();
+    CHECK(at(sheet, green3.x, green3.y) == green);
+    CHECK(sheet.width == green3.textureWidth);
+
+    // A tile drawn later comes with its number, and the others keep theirs, with their identifiers.
+    const AssetId tileset = import.find(AssetType::Tileset, "hero Tiles")->id;
+    import.write(drawing(5).file());
+    import.run();
+    const devex::asset::TilesetData second = tiles();
+    REQUIRE(second.tiles.size() == 3);
+    CHECK(second.tiles[1] == first.tiles[1]);
+    CHECK(second.tiles[2].id == 4);
+    CHECK(import.find(AssetType::Tileset, "hero Tiles")->id == tileset);
+
+    // Cut as another image, the file gives none.
+    import.run({{"sprite_mode", TextValue(std::string("single"))}});
+    CHECK(import.find(AssetType::Tileset, "hero Tiles") == nullptr);
 }
 
 TEST_CASE("The slices of an Aseprite file are sprites, with their border and their pivot", "[asset][aseprite]")

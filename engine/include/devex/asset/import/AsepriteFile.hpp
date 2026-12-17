@@ -83,6 +83,19 @@ struct DEVEX_API AsepriteSlice
     std::optional<math::Vec2> pivot;
 };
 
+// The tiles the layers of tiles are made of.
+struct DEVEX_API AsepriteTileset
+{
+    std::string name;
+    std::uint32_t tileWidth = 0;
+    std::uint32_t tileHeight = 0;
+    std::uint32_t count = 0;
+    // Its tiles one under the other.
+    Image image;
+    // Tile 0 is the empty one, as in the files of today.
+    bool zeroIsEmpty = true;
+};
+
 struct DEVEX_API AsepriteData
 {
     std::uint32_t width = 0;
@@ -94,6 +107,7 @@ struct DEVEX_API AsepriteData
     std::vector<AsepriteCel> cels;
     std::vector<AsepriteTag> tags;
     std::vector<AsepriteSlice> slices;
+    std::vector<AsepriteTileset> tilesets;
     // Groups blend as one image, with an opacity of their own.
     bool groupsBlend = false;
 };

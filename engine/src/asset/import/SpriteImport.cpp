@@ -230,14 +230,14 @@ core::Result<std::vector<ImportedArtifact>> cutSprites(ImportContext& context, c
     return sprites;
 }
 
-core::Result<ImportResult> importImage(ImportContext& context, Image image, std::vector<ImportedArtifact> sprites)
+core::Result<ImportedArtifact> makeTexture(ImportContext& context, AssetId id, std::string name, Image image, bool cut)
 {
     const core::Result<TextureFilter> filter = textureFilter(context);
     if (!filter)
     {
         return std::unexpected(filter.error());
     }
-    if (!sprites.empty())
+    if (cut)
     {
         spreadColorsUnderTransparency(image);
     }
@@ -263,8 +263,18 @@ core::Result<ImportResult> importImage(ImportContext& context, Image image, std:
     }
     texture->filter = *filter;
 
+    return ImportedArtifact{id, AssetType::Texture, std::move(name), encodeTexture(*texture)};
+}
+
+core::Result<ImportResult> importImage(ImportContext& context, Image image, std::vector<ImportedArtifact> sprites)
+{
+    core::Result<ImportedArtifact> texture = makeTexture(context, context.mainId, context.name, std::move(image), !sprites.empty());
+    if (!texture)
+    {
+        return std::unexpected(texture.error());
+    }
     ImportResult result;
-    result.artifacts.push_back({context.mainId, AssetType::Texture, context.name, encodeTexture(*texture)});
+    result.artifacts.push_back(std::move(*texture));
     std::ranges::move(sprites, std::back_inserter(result.artifacts));
     return result;
 }

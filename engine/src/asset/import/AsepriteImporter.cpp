@@ -1,6 +1,7 @@
-// Aseprite files as Devex holds them: the frames on one texture, a sprite for each, and the animations of the tags.
+// Aseprite files as Devex holds them: the frames on one texture, a sprite for each, the animations of the tags, and the tilesets.
 #include <devex/asset/Artifact.hpp>
 #include <devex/asset/SpriteData.hpp>
+#include <devex/asset/TilesetData.hpp>
 #include <devex/asset/import/AsepriteFile.hpp>
 #include <devex/asset/import/Importer.hpp>
 #include <devex/asset/import/SpriteSlicing.hpp>
@@ -438,6 +439,71 @@ private:
     return result;
 }
 
+// The tilesets of the layers of tiles, each on a texture of its own: a sprite for each tile that shows something, and a tileset that
+// numbers them as Aseprite does.
+[[nodiscard]] core::Result<void> importTilesets(ImportContext& context, const AsepriteData& sprite, ImportResult& result)
+{
+    std::set<std::string> taken;
+    for (const AsepriteTileset& tileset : sprite.tilesets)
+    {
+        const std::string name = freeName(taken, tileset.name, "Tiles");
+        Sheet sheet;
+        std::vector<std::pair<std::uint32_t, std::size_t>> tiles;
+        for (std::uint32_t index = tileset.zeroIsEmpty ? 1 : 0; index < tileset.count && tileset.tileWidth > 0 && tileset.tileHeight > 0; ++index)
+        {
+            const PixelRect rect{.y = index * tileset.tileHeight, .width = tileset.tileWidth, .height = tileset.tileHeight};
+            const std::uint32_t id = tileset.zeroIsEmpty ? index : index + 1;
+            if (id <= maxTileId && visiblePixels(tileset.image, rect))
+            {
+                tiles.emplace_back(id, sheet.add(crop(tileset.image, rect)));
+            }
+        }
+        if (tiles.empty())
+        {
+            continue;
+        }
+        if (sheet.isTooLarge())
+        {
+            return core::makeError(core::ErrorCode::Unsupported, "the tiles of \"{}\" do not fit on one texture", name);
+        }
+        core::Result<std::pair<Image, std::vector<PixelRect>>> packed = std::move(sheet).pack();
+        if (!packed)
+        {
+            return std::unexpected(packed.error());
+        }
+        const std::string shown = std::format("{} {}", context.name, name);
+        SpriteData common = detail::commonSprite(context);
+        common.texture = context.subAssets.acquire(AssetType::Texture, "tileset/" + name);
+        common.textureWidth = packed->first.width;
+        common.textureHeight = packed->first.height;
+        TilesetData data;
+        for (const auto& [id, image] : tiles)
+        {
+            const PixelRect& place = packed->second[image];
+            SpriteData made = common;
+            made.x = place.x;
+            made.y = place.y;
+            made.width = place.width;
+            made.height = place.height;
+            core::Result<ImportedArtifact> artifact = detail::makeSprite(context, std::format("tile/{}/{}", name, id), std::format("{}_{}", shown, id), made);
+            if (!artifact)
+            {
+                return std::unexpected(artifact.error());
+            }
+            data.tiles.push_back({.id = id, .sprite = artifact->id});
+            result.artifacts.push_back(std::move(*artifact));
+        }
+        core::Result<ImportedArtifact> texture = detail::makeTexture(context, common.texture, shown, std::move(packed->first), true);
+        if (!texture)
+        {
+            return std::unexpected(texture.error());
+        }
+        result.artifacts.push_back(std::move(*texture));
+        result.artifacts.push_back({context.subAssets.acquire(AssetType::Tileset, "tileset/" + name), AssetType::Tileset, shown, encodeTileset(data)});
+    }
+    return {};
+}
+
 } // namespace
 
 core::Result<ImportResult> importAsepriteFile(ImportContext& context)
@@ -456,7 +522,15 @@ core::Result<ImportResult> importAsepriteFile(ImportContext& context)
     const std::string mode = context.stringOption("sprite_mode", "frames");
     if (mode == "frames")
     {
-        return importFrames(context, *sprite, shown);
+        core::Result<ImportResult> result = importFrames(context, *sprite, shown);
+        if (result)
+        {
+            if (const core::Result<void> added = importTilesets(context, *sprite, *result); !added)
+            {
+                return std::unexpected(added.error());
+            }
+        }
+        return result;
     }
     // An image as another one: a sheet of tiles, a picture.
     Image image = drawAsepriteFrame(*sprite, 0, shown);

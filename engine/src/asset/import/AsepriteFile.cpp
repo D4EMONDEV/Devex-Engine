@@ -114,17 +114,6 @@ void skip(BinaryReader& reader, std::size_t bytes)
 
 using Color = std::array<std::uint8_t, 4>;
 
-struct Tileset
-{
-    std::uint32_t tileWidth = 0;
-    std::uint32_t tileHeight = 0;
-    std::uint32_t count = 0;
-    // Its tiles one under the other.
-    Image image;
-    // Tile 0 is the empty one, as in the files of today.
-    bool zeroIsEmpty = true;
-};
-
 // What a file says, while it is read.
 struct Reading
 {
@@ -134,7 +123,7 @@ struct Reading
     bool layersHaveOpacity = false;
     std::vector<Color> palette;
     bool hasNewPalette = false;
-    std::map<std::uint32_t, Tileset> tilesets;
+    std::map<std::uint32_t, AsepriteTileset> tilesets;
     // The tileset of each layer, and whether it is the background.
     std::vector<std::uint32_t> layerTilesets;
     std::vector<bool> layerBackgrounds;
@@ -294,7 +283,7 @@ void readLayer(Reading& reading, BinaryReader& chunk)
         return core::makeError(core::ErrorCode::Unsupported, "the layer \"{}\" uses a tileset of another file, which Devex does not read",
                                reading.sprite.layers[layer].name);
     }
-    const Tileset& tileset = found->second;
+    const AsepriteTileset& tileset = found->second;
     const std::uint64_t width = static_cast<std::uint64_t>(columns) * tileset.tileWidth;
     const std::uint64_t height = static_cast<std::uint64_t>(rows) * tileset.tileHeight;
     const std::vector<std::byte> bytes =
@@ -472,13 +461,13 @@ void readSlice(Reading& reading, BinaryReader& chunk)
 {
     const auto id = chunk.read<std::uint32_t>();
     const auto flags = chunk.read<std::uint32_t>();
-    Tileset tileset;
+    AsepriteTileset tileset;
     tileset.count = chunk.read<std::uint32_t>();
     tileset.tileWidth = chunk.read<std::uint16_t>();
     tileset.tileHeight = chunk.read<std::uint16_t>();
     tileset.zeroIsEmpty = (flags & 4) != 0;
     skip(chunk, 16);
-    static_cast<void>(readText(chunk));
+    tileset.name = readText(chunk);
     if ((flags & 1) != 0)
     {
         skip(chunk, 8);
@@ -810,6 +799,10 @@ core::Result<AsepriteData> parseAseprite(std::span<const std::byte> bytes)
     {
         tag.from = std::min(tag.from, frames - 1);
         tag.to = std::clamp(tag.to, tag.from, frames - 1);
+    }
+    for (auto& [id, tileset] : reading.tilesets)
+    {
+        sprite.tilesets.push_back(std::move(tileset));
     }
     return std::move(reading.sprite);
 }

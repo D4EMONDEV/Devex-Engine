@@ -26,7 +26,10 @@ namespace devex::asset::detail {
 // row by row from the top-left one, without those that have no visible pixel, and "free" for the "slices" drawn in the editor.
 [[nodiscard]] core::Result<std::vector<ImportedArtifact>> cutSprites(ImportContext& context, const Image& image, std::string_view mode);
 
-// The texture of an image, as the options of the context build it, then its sprites.
+// The texture of an image, as the options of the context build it. Under the clear pixels of `cut` images go the colours around them.
+[[nodiscard]] core::Result<ImportedArtifact> makeTexture(ImportContext& context, AssetId id, std::string name, Image image, bool cut);
+
+// The main texture of a file, then its sprites.
 [[nodiscard]] core::Result<ImportResult> importImage(ImportContext& context, Image image, std::vector<ImportedArtifact> sprites);
 
 } // namespace devex::asset::detail

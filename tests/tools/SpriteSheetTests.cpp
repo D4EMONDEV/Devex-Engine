@@ -1,10 +1,12 @@
 #include "../asset/AsepriteWriter.hpp"
+#include "tools/TilePainting.hpp"
 #include "tools/ToolsState.hpp"
 
 #include <devex/asset/Artifact.hpp>
 #include <devex/asset/Project.hpp>
 #include <devex/asset/import/AssetDatabase.hpp>
 #include <devex/asset/import/TextureProcessing.hpp>
+#include <devex/asset/import/TilesetFile.hpp>
 #include <devex/core/File.hpp>
 #include <devex/core/JobSystem.hpp>
 #include <devex/platform/Platform.hpp>
@@ -15,6 +17,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -273,4 +276,54 @@ TEST_CASE("An Aseprite file shows its frames, and makes an entity that plays the
     CHECK(separate.name(sword) == "Sword");
     CHECK(separate.get<scene::SpriteRenderer>(sword).order > separate.get<scene::SpriteRenderer>(body).order);
     CHECK(separate.get<scene::SpriteAnimator>(sword).frames.isValid());
+}
+
+TEST_CASE("The tiles drawn in an Aseprite file make a tileset of the project, under their numbers", "[tools][sprites][aseprite][tileset][gpu]")
+{
+    SheetEditor editor;
+    test::AsepriteWriter writer(4, 2);
+    writer.frame();
+    // The empty one, then a red, a clear and a green one, of 2 by 2 pixels.
+    test::AsepriteBytes pixels;
+    for (const std::array<std::uint8_t, 4> color : {std::array<std::uint8_t, 4>{}, {255, 0, 0, 255}, {}, {0, 255, 0, 255}})
+    {
+        for (int pixel = 0; pixel < 4; ++pixel)
+        {
+            pixels.u8(color[0]).u8(color[1]).u8(color[2]).u8(color[3]);
+        }
+    }
+    writer.tileset(0, 2, 2, 4, pixels.data);
+    writer.layer("Map", {.type = 2, .tileset = 0});
+    writer.tiles(0, 2, 1, std::vector<std::uint32_t>{1, 3});
+    const asset::AssetId texture = editor.add("map.aseprite", writer.file());
+    // The sprites of the drawing are its frames, not its tiles, which are on another texture.
+    CHECK(editor.names(texture) == std::vector<std::string>{"map"});
+
+    const auto made = createTilesetFile(editor.state, "res://assets", texture);
+    REQUIRE(made);
+    const auto text = core::readTextFile(*made);
+    REQUIRE(text);
+    const auto tileset = asset::parseTilesetFile(*text);
+    REQUIRE(tileset);
+    REQUIRE(tileset->tiles.size() == 2);
+    CHECK(tileset->tiles[0].id == 1);
+    CHECK(tileset->tiles[1].id == 3);
+    CHECK(editor.database->find(tileset->tiles[1].sprite)->name == "map Tiles_3");
+
+    // What the panel changes in the file comes back through its import; the tileset of the drawing has no file to change.
+    editor.import();
+    const auto id = editor.database->findByPath(editor.project.resourcePath(*made));
+    REQUIRE(id);
+    CHECK(editTileset(editor.state, *id, [](asset::TilesetData& data) { data.stamps.push_back({.name = "Pair", .cells = {{{0, 0}, 1}, {{1, 0}, 3}}}); }));
+    editor.import();
+    const auto changed = asset::decodeTileset(*editor.database->loadArtifact(*id));
+    REQUIRE(changed);
+    CHECK(changed->findStamp("Pair") != nullptr);
+    const auto drawn = editor.database->assets(asset::AssetType::Tileset);
+    const auto inFile = std::ranges::find(drawn, std::string("map Tiles"), &asset::AssetInfo::name);
+    REQUIRE(inFile != drawn.end());
+    if (inFile->id != *id)
+    {
+        CHECK_FALSE(editTileset(editor.state, inFile->id, [](asset::TilesetData&) {}));
+    }
 }

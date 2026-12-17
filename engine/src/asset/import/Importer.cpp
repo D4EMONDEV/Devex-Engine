@@ -558,7 +558,8 @@ std::span<const Importer> importers()
         },
         Importer{
             .name = "aseprite",
-            .version = 1,
+            // 2: tilesets.
+            .version = 2,
             .mainType = AssetType::Texture,
             .extensions = {".aseprite", ".ase"},
             // Pixel art: its pixels are kept as they are.

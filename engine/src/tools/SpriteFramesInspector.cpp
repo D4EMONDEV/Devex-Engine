@@ -732,7 +732,14 @@ std::vector<asset::AssetId> spritesOfTexture(const ToolsState& state, asset::Ass
     for (const asset::AssetId id : source->assets)
     {
         const asset::AssetInfo* const info = state.database->find(id);
-        if (info != nullptr && info->type == asset::AssetType::Sprite)
+        if (info == nullptr || info->type != asset::AssetType::Sprite)
+        {
+            continue;
+        }
+        // An Aseprite file has the tiles of its tilesets on textures of their own.
+        const core::Result<std::vector<std::byte>> bytes = state.database->loadArtifact(id);
+        const core::Result<asset::SpriteData> sprite = bytes ? asset::decodeSprite(*bytes) : core::Result<asset::SpriteData>(std::unexpected(bytes.error()));
+        if (!sprite || sprite->texture == texture)
         {
             sprites.push_back(id);
         }
