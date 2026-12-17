@@ -1039,6 +1039,8 @@ struct DEVEX_API ToolsState
     // Navigation: the meshes of mesh colliders, to bake, and baked navigation meshes, with the lines
     // of the one last drawn and what the last bake said.
     std::function<const asset::MeshData*(asset::AssetId)> meshes;
+    // The blend shapes of a mesh that is loaded, with the weights its file gives them.
+    std::function<std::vector<std::pair<std::string, float>>(asset::AssetId)> blendShapes;
     std::function<std::shared_ptr<const asset::NavMeshData>(asset::AssetId)> navMeshes;
     std::shared_ptr<const asset::NavMeshData> navMeshDrawn;
     navigation::NavMeshLines navMeshLines;

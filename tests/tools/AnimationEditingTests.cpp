@@ -9,6 +9,7 @@
 #include <devex/platform/Window.hpp>
 #include <devex/render/Renderer.hpp>
 #include <devex/scene/AnimationComponents.hpp>
+#include <devex/scene/BlendShapes.hpp>
 #include <devex/scene/ComponentRegistry.hpp>
 #include <devex/scene/Components.hpp>
 #include <devex/scene/FieldValue.hpp>
@@ -289,8 +290,26 @@ TEST_CASE("Recording gives a track to what changes", "[tools][animation][gpu]")
     recordEdit(*session.state, scene, tools::makeCompositeCommand(std::move(commands), "Edit Instance Shader Parameters"));
     REQUIRE(shown().tracks.size() == 3);
     CHECK(shown().tracks[2].field == "MeshRenderer.instance_shader_parameters/glow");
+    session.frame();
+    // Its blend shapes, whose two lists change the same way.
+    const auto given = [&](const char* field) {
+        const reflection::FieldInfo& info = *type.type->findField(field);
+        return scene::writeFieldValue(info, info.address(type.find(scene, session.door)));
+    };
+    const serialization::TextValue shapeNames = given("blend_shape_names");
+    const serialization::TextValue shapeWeights = given("blend_shape_weights");
+    REQUIRE(scene::setBlendShape(scene, session.door, "smile", 0.8f));
+    commands.clear();
+    commands.push_back(tools::makeSetFieldCommand(scene.uuid(session.door), "MeshRenderer", "blend_shape_names", shapeNames, given("blend_shape_names")));
+    commands.push_back(tools::makeSetFieldCommand(scene.uuid(session.door), "MeshRenderer", "blend_shape_weights", shapeWeights, given("blend_shape_weights")));
+    recordEdit(*session.state, scene, tools::makeCompositeCommand(std::move(commands), "Edit Blend Shapes"));
+    REQUIRE(shown().tracks.size() == 4);
+    CHECK(shown().tracks[3].field == "MeshRenderer.blend_shapes/smile");
+    CHECK(shown().tracks[3].components == 1);
+    CHECK(shown().tracks[3].keys.back().value.x == 0.8f);
     stopAnimationPreview(*session.state, scene);
     CHECK(scene.get<scene::MeshRenderer>(session.door).instanceShaderParameters.empty());
+    CHECK(scene.get<scene::MeshRenderer>(session.door).blendShapeNames.empty());
 }
 
 TEST_CASE("The inspector puts and removes keys at the playhead", "[tools][animation][gpu]")

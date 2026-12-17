@@ -722,7 +722,23 @@ core::Result<MeshHandle> GlRenderer::createMesh(const asset::MeshData& mesh)
         gpu.submeshes.push_back({.firstIndex = 0, .indexCount = static_cast<std::uint32_t>(mesh.indices.size())});
     }
     gpu.bounds = mesh.bounds;
+    gpu.vertexCount = static_cast<std::uint32_t>(mesh.vertices.size());
     return m_meshes.insert(std::move(gpu));
+}
+
+core::Result<void> GlRenderer::updateMesh(MeshHandle mesh, std::span<const asset::Vertex> vertices, float)
+{
+    const GpuMesh* const found = m_meshes.find(mesh);
+    if (found == nullptr || vertices.size() != found->vertexCount)
+    {
+        return core::makeError(core::ErrorCode::InvalidArgument, "a mesh keeps its {} vertices", found != nullptr ? found->vertexCount : 0);
+    }
+    // A new store of the same size: the frames still drawing keep the former one.
+    gl::BindVertexArray(0);
+    gl::BindBuffer(GL_ARRAY_BUFFER, found->vertices);
+    gl::BufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size_bytes()), vertices.data(), GL_DYNAMIC_DRAW);
+    gl::BindBuffer(GL_ARRAY_BUFFER, 0);
+    return {};
 }
 
 bool GlRenderer::isReady(MeshHandle mesh) const noexcept

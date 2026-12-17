@@ -6,7 +6,28 @@ namespace devex::asset {
 
 std::size_t componentCount(AnimationPath path) noexcept
 {
-    return path == AnimationPath::Rotation ? 4 : 3;
+    return path == AnimationPath::Rotation ? 4 : path == AnimationPath::Weight ? 1 : 3;
+}
+
+namespace {
+
+// A character no name of a node has: the unit separator.
+constexpr char shapeSeparator = '\x1f';
+
+} // namespace
+
+std::string blendShapeJoint(std::string_view node, std::string_view shape)
+{
+    std::string joint(node);
+    joint += shapeSeparator;
+    joint += shape;
+    return joint;
+}
+
+BlendShapeName splitBlendShapeJoint(std::string_view joint) noexcept
+{
+    const std::size_t at = joint.find(shapeSeparator);
+    return at == std::string_view::npos ? BlendShapeName{joint, {}} : BlendShapeName{joint.substr(0, at), joint.substr(at + 1)};
 }
 
 std::string_view toString(AnimationPath path) noexcept
@@ -19,6 +40,8 @@ std::string_view toString(AnimationPath path) noexcept
         return "rotation";
     case AnimationPath::Scale:
         return "scale";
+    case AnimationPath::Weight:
+        return "weight";
     }
     return "translation";
 }

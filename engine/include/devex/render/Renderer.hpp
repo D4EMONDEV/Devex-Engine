@@ -239,6 +239,10 @@ public:
     // Creates the mesh at once; its data reaches the GPU with the next frames, within the upload
     // budget of each (RendererConfig::uploadBytesPerFrame). Until then it is not drawn.
     [[nodiscard]] core::Result<MeshHandle> createMesh(const asset::MeshData& mesh);
+    // Gives the vertices of the mesh other places, as many as it has, for the next frame: a face that smiles. Its
+    // triangles, its skin and its colours stay; its levels of detail go unused. `reach` is how far a vertex may be from
+    // where createMesh had it, for what tells whether the mesh is in view.
+    [[nodiscard]] core::Result<void> updateMesh(MeshHandle mesh, std::span<const asset::Vertex> vertices, float reach);
     // Whether the data of the mesh is on the GPU, so that it is drawn. False for a stale handle.
     [[nodiscard]] bool isReady(MeshHandle mesh) const noexcept;
     // Releases the mesh once no frame in flight uses it. Stale handles are ignored.

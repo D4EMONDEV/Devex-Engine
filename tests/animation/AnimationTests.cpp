@@ -3,6 +3,7 @@
 #include <devex/asset/Artifact.hpp>
 #include <devex/asset/import/Importer.hpp>
 #include <devex/scene/AnimationComponents.hpp>
+#include <devex/scene/BlendShapes.hpp>
 #include <devex/scene/Components.hpp>
 #include <devex/scene/ModelInstantiation.hpp>
 #include <devex/scene/PhysicsComponents.hpp>
@@ -543,4 +544,68 @@ TEST_CASE("Clips pass their events as they play, around their loop and backwards
         other.update(second.scene, Duration(0.6));
         CHECK(other.events().empty());
     }
+}
+
+namespace {
+
+// A clip of one second that takes a blend shape of the node "Face" from a weight to another.
+[[nodiscard]] AnimationClipData shapeClip(std::string_view shape, float from, float to)
+{
+    AnimationClipData clip{.name = std::string(shape), .duration = 1.0f};
+    clip.joints = {devex::asset::blendShapeJoint("Face", shape)};
+    clip.channels.push_back({.joint = 0, .path = AnimationPath::Weight, .times = {0.0f, 1.0f}, .values = {from, to}});
+    return clip;
+}
+
+} // namespace
+
+TEST_CASE("The clips of a model move the blend shapes of its meshes, and mix them as bones", "[animation][blendshapes]")
+{
+    Scene scene;
+    const Entity character = scene.createEntity("Character");
+    scene.add<Transform>(character);
+    const Entity face = scene.createEntity("Face");
+    scene.add<Transform>(face);
+    scene.add<SkinnedMeshRenderer>(face);
+    REQUIRE(scene.setParent(face, character));
+    const AssetId smileId = AssetId::generate();
+    const AssetId frownId = AssetId::generate();
+    const auto smile = clipOf(shapeClip("smile", 0.0f, 1.0f));
+    const auto frown = clipOf(shapeClip("frown", 1.0f, 1.0f));
+    AnimationWorld world([&](AssetId id) { return id == smileId ? smile : id == frownId ? frown : nullptr; });
+    Animator& animator = scene.add<Animator>(character);
+    animator.clip = smileId;
+    animator.loop = false;
+    const auto weight = [&](std::string_view name) { return devex::scene::blendShape(scene, face, name).value_or(-1.0f); };
+    world.update(scene, Duration(0.25));
+    CHECK(weight("smile") == Catch::Approx(0.25f));
+    CHECK(weight("frown") == -1.0f);
+    world.update(scene, Duration(0.5));
+    CHECK(weight("smile") == Catch::Approx(0.75f));
+    world.play(scene, character, frownId, 0.0f);
+    world.update(scene, Duration(0.1));
+    CHECK(weight("frown") == Catch::Approx(1.0f));
+
+    // As the editor shows a clip.
+    devex::animation::applyClip(scene, character, *smile, 0.5f);
+    CHECK(weight("smile") == Catch::Approx(0.5f));
+
+    // A state machine blends them by its parameters, and brings them back to rest.
+    devex::scene::setBlendShape(scene, face, "smile", 0.2f);
+    const AssetId controllerId = AssetId::generate();
+    const auto controller = std::make_shared<devex::asset::AnimatorData>();
+    controller->parameters = {{.name = "Mood"}};
+    controller->layers[0].entry = "Mood";
+    controller->layers[0].states = {{.name = "Mood", .blend = devex::asset::AnimatorBlend::Linear,
+                                     .motions = {{.clip = AssetId{}, .threshold = 0.0f}, {.clip = frownId, .threshold = 1.0f}}, .parameter = "Mood"}};
+    AnimationWorld machine([&](AssetId id) { return id == frownId ? frown : nullptr; }, [&](AssetId) { return controller; });
+    animator.controller = controllerId;
+    devex::scene::setBlendShape(scene, face, "frown", 0.0f);
+    machine.setFloat(character, "Mood", 0.5f);
+    machine.update(scene, Duration(0.1));
+    CHECK(weight("frown") == Catch::Approx(0.5f));
+    machine.setFloat(character, "Mood", 0.0f);
+    machine.update(scene, Duration(0.1));
+    CHECK(weight("frown") == Catch::Approx(0.0f));
+    CHECK(weight("smile") == Catch::Approx(0.2f));
 }

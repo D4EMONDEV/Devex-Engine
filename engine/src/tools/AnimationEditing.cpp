@@ -8,6 +8,7 @@
 #include <devex/core/File.hpp>
 #include <devex/core/Log.hpp>
 #include <devex/scene/AnimationComponents.hpp>
+#include <devex/scene/BlendShapes.hpp>
 #include <devex/scene/ComponentRegistry.hpp>
 #include <devex/scene/FieldValue.hpp>
 #include <devex/scene/InstanceShaderParameters.hpp>
@@ -19,6 +20,7 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include <tuple>
 #include <utility>
 
 namespace devex::tools::detail {
@@ -54,8 +56,13 @@ using Snapshot = std::shared_ptr<const AnimationLibraryData>;
     const std::string prefix = std::string(scene::instanceShaderParametersField) + "/";
     if (field.starts_with(prefix))
     {
-        posed.uniform = true;
+        posed.kind = PosedKind::Uniform;
         field.remove_prefix(prefix.size());
+    }
+    else if (field.starts_with(scene::blendShapePrefix))
+    {
+        posed.kind = PosedKind::Shape;
+        field.remove_prefix(scene::blendShapePrefix.size());
     }
     posed.field = field;
     return posed;
@@ -77,11 +84,18 @@ using Snapshot = std::shared_ptr<const AnimationLibraryData>;
     {
         return false;
     }
-    if (posed.uniform)
+    if (posed.kind == PosedKind::Uniform)
     {
         const scene::InstanceShaderValues values = scene::instanceShaderValues(*type, component);
-        content.uniform = values.isValid() ? values.find(posed.field) : std::nullopt;
+        content.named = values.isValid() ? values.find(posed.field) : std::nullopt;
         return values.isValid();
+    }
+    if (posed.kind == PosedKind::Shape)
+    {
+        const scene::BlendShapeWeights weights = scene::blendShapeWeights(*type, component);
+        const std::optional<float> weight = weights.isValid() ? weights.find(posed.field) : std::nullopt;
+        content.named = weight ? std::optional(math::Vec4{*weight, 0.0f, 0.0f, 0.0f}) : std::nullopt;
+        return weights.isValid();
     }
     const reflection::FieldInfo* const field = type->type->findField(posed.field);
     if (field == nullptr)
@@ -100,17 +114,24 @@ void writeContent(Scene& scene, const PosedField& posed, const FieldContent& con
     {
         return;
     }
-    if (posed.uniform)
-    {
-        const scene::InstanceShaderValues values = scene::instanceShaderValues(*type, component);
-        if (values.isValid() && content.uniform)
+    const auto give = [&](const auto& values, const auto& value) {
+        if (values.isValid() && content.named)
         {
-            values.set(posed.field, *content.uniform);
+            values.set(posed.field, value);
         }
         else if (values.isValid())
         {
             static_cast<void>(values.erase(posed.field));
         }
+    };
+    if (posed.kind == PosedKind::Uniform)
+    {
+        give(scene::instanceShaderValues(*type, component), content.named.value_or(math::Vec4{0.0f}));
+        return;
+    }
+    if (posed.kind == PosedKind::Shape)
+    {
+        give(scene::blendShapeWeights(*type, component), content.named.value_or(math::Vec4{0.0f}).x);
         return;
     }
     if (const reflection::FieldInfo* const field = type->type->findField(posed.field))
@@ -453,7 +474,7 @@ void findPosedFields(AnimationEditor& editor, Scene& scene)
         }
         PosedField posed = posedFieldOf(editor.targets[index].entity, track.field);
         const bool known = std::ranges::any_of(editor.posed, [&](const PosedField& other) {
-            return other.entity == posed.entity && other.component == posed.component && other.field == posed.field && other.uniform == posed.uniform;
+            return other.entity == posed.entity && other.component == posed.component && other.field == posed.field && other.kind == posed.kind;
         });
         FieldContent content;
         if (!known && readContent(scene, posed, content))
@@ -533,8 +554,8 @@ void takeKeys(ToolsState& state, Scene& scene, std::vector<std::unique_ptr<Comma
         const core::Result<animation::FieldState> value = animation::fieldState(scene, entity, path);
         return value && value->value.has_value();
     };
-    // By entity and component: the former values of the lists of uniforms.
-    std::map<std::pair<core::Uuid, std::string>, std::vector<std::size_t>> uniforms;
+    // By entity, component and kind: the former values of the lists of uniforms, and of those of blend shapes.
+    std::map<std::tuple<core::Uuid, std::string, PosedKind>, std::vector<std::size_t>> lists;
     std::vector<bool> taken(commands.size(), false);
     for (std::size_t index = 0; index < commands.size(); ++index)
     {
@@ -544,9 +565,10 @@ void takeKeys(ToolsState& state, Scene& scene, std::vector<std::unique_ptr<Comma
         {
             continue;
         }
-        if (change->field == scene::instanceShaderParametersField || change->field == scene::instanceShaderValuesField)
+        const bool uniforms = change->field == scene::instanceShaderParametersField || change->field == scene::instanceShaderValuesField;
+        if (uniforms || change->field == scene::blendShapeNamesField || change->field == scene::blendShapeWeightsField)
         {
-            uniforms[{change->entity, std::string(change->component)}].push_back(index);
+            lists[{change->entity, std::string(change->component), uniforms ? PosedKind::Uniform : PosedKind::Shape}].push_back(index);
             continue;
         }
         if (std::string path = std::format("{}.{}", change->component, change->field); wanted(entity, path))
@@ -555,48 +577,66 @@ void takeKeys(ToolsState& state, Scene& scene, std::vector<std::unique_ptr<Comma
             taken[index] = true;
         }
     }
-    for (const auto& [where, indices] : uniforms)
+    for (const auto& [where, indices] : lists)
     {
-        const Entity entity = scene.findEntity(where.first);
-        const scene::ComponentType* const type = scene::componentRegistry().find(where.second);
+        const auto& [uuid, componentName, kind] = where;
+        const Entity entity = scene.findEntity(uuid);
+        const scene::ComponentType* const type = scene::componentRegistry().find(componentName);
         void* const component = type != nullptr ? type->findMutable(scene, entity) : nullptr;
-        const scene::InstanceShaderValues values = component != nullptr ? scene::instanceShaderValues(*type, component) : scene::InstanceShaderValues{};
-        if (!values.isValid() || values.names->size() != values.values->size())
+        if (component == nullptr)
         {
             continue;
         }
-        // The lists as they were, read through the component itself.
-        const std::vector<std::string> names = *values.names;
-        const std::vector<math::Vec4> given = *values.values;
+        using Named = std::vector<std::pair<std::string, math::Vec4>>;
+        const auto read = [&] {
+            Named named;
+            const scene::InstanceShaderValues values = kind == PosedKind::Uniform ? scene::instanceShaderValues(*type, component) : scene::InstanceShaderValues{};
+            const scene::BlendShapeWeights weights = kind == PosedKind::Shape ? scene::blendShapeWeights(*type, component) : scene::BlendShapeWeights{};
+            for (std::size_t index = 0; values.isValid() && index < std::min(values.names->size(), values.values->size()); ++index)
+            {
+                named.emplace_back((*values.names)[index], (*values.values)[index]);
+            }
+            for (std::size_t index = 0; weights.isValid() && index < std::min(weights.names->size(), weights.weights->size()); ++index)
+            {
+                named.emplace_back((*weights.names)[index], math::Vec4{(*weights.weights)[index], 0.0f, 0.0f, 0.0f});
+            }
+            return named;
+        };
+        const Named now = read();
+        // The lists as they were, read through the component itself, which then takes its own again.
+        std::vector<std::pair<const reflection::FieldInfo*, serialization::TextValue>> given;
         for (const std::size_t index : indices)
         {
             const Command::FieldChange change = *commands[index]->fieldChange();
             if (const reflection::FieldInfo* const field = type->type->findField(change.field))
             {
+                given.emplace_back(field, scene::writeFieldValue(*field, field->address(component)));
                 static_cast<void>(scene::readFieldValue(*field, *change.before, field->address(component)));
             }
         }
-        const std::vector<std::string> formerNames = *values.names;
-        const std::vector<math::Vec4> formerValues = *values.values;
-        const auto former = [&](const std::string& name) -> std::optional<math::Vec4> {
-            const auto found = std::ranges::find(formerNames, name);
-            const auto index = static_cast<std::size_t>(std::distance(formerNames.begin(), found));
-            return index < formerNames.size() && index < formerValues.size() ? std::optional(formerValues[index]) : std::nullopt;
-        };
-        *values.names = names;
-        *values.values = given;
-        // A uniform that took the default of its shader again has no value to key.
-        bool every = std::ranges::all_of(formerNames, [&](const std::string& name) { return std::ranges::find(names, name) != names.end(); });
-        for (std::size_t index = 0; index < names.size(); ++index)
+        const Named former = read();
+        for (const auto& [field, value] : given)
         {
-            const std::optional<math::Vec4> before = former(names[index]);
-            if (before && *before == given[index])
+            static_cast<void>(scene::readFieldValue(*field, value, field->address(component)));
+        }
+        const auto find = [](const Named& named, const std::string& name) -> std::optional<math::Vec4> {
+            const auto found = std::ranges::find(named, name, &std::pair<std::string, math::Vec4>::first);
+            return found != named.end() ? std::optional(found->second) : std::nullopt;
+        };
+        // One that took the default of its shader or of its file again has no value to key.
+        bool every = std::ranges::all_of(former, [&](const auto& one) { return find(now, one.first).has_value(); });
+        for (const auto& [name, value] : now)
+        {
+            const std::optional<math::Vec4> before = find(former, name);
+            if (before && *before == value)
             {
                 continue;
             }
-            if (std::string path = uniformPath(where.second, names[index]); wanted(entity, path))
+            std::string path = kind == PosedKind::Uniform ? uniformPath(componentName, name)
+                                                          : std::format("{}.{}{}", componentName, scene::blendShapePrefix, name);
+            if (wanted(entity, path))
             {
-                keys.push_back({.entity = entity, .path = std::move(path), .before = {.uniform = before}});
+                keys.push_back({.entity = entity, .path = std::move(path), .before = {.named = before}});
             }
             else
             {

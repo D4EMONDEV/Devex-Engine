@@ -5,6 +5,7 @@
 
 #include <devex/core/Log.hpp>
 #include <devex/asset/Artifact.hpp>
+#include <devex/scene/BlendShapes.hpp>
 #include <devex/scene/FieldValue.hpp>
 #include <devex/scene/InstanceShaderParameters.hpp>
 #include <devex/tools/SceneCommands.hpp>
@@ -38,6 +39,20 @@ namespace {
 {
     // Only written through the scene the inspector edits, which gives it as const for reading.
     return scene::instanceShaderValues(type, const_cast<void*>(type.find(edited, entity)));
+}
+
+[[nodiscard]] scene::BlendShapeWeights shapesOf(const scene::ComponentType& type, const scene::Scene& edited, Entity entity)
+{
+    return scene::blendShapeWeights(type, const_cast<void*>(type.find(edited, entity)));
+}
+
+// The blend shapes of the mesh a renderer shows, with the weights of its file, once it is loaded.
+[[nodiscard]] std::vector<std::pair<std::string, float>> shapesShown(const ToolsState& state, const scene::ComponentType& type, const void* component)
+{
+    const reflection::FieldInfo* const mesh = type.type->findField("mesh");
+    return state.blendShapes && mesh != nullptr && mesh->kind == reflection::ValueKind::AssetId && mesh->list == nullptr
+               ? state.blendShapes(*static_cast<const asset::AssetId*>(mesh->address(component)))
+               : std::vector<std::pair<std::string, float>>{};
 }
 
 } // namespace
@@ -88,6 +103,13 @@ std::string InspectorUi::instanceSignature(const ToolsState& state, const scene:
     for (const scene::ComponentType& type : scene::componentRegistry().types())
     {
         const void* const component = type.find(edited, inspected.front());
+        if (component != nullptr && shapesOf(type, edited, inspected.front()).isValid())
+        {
+            for (const auto& [name, weight] : shapesShown(state, type, component))
+            {
+                text += "|" + name;
+            }
+        }
         if (component == nullptr || !valuesOf(type, edited, inspected.front()).isValid())
         {
             continue;
@@ -214,22 +236,7 @@ void InspectorUi::answerInstanceRows(ToolsState& state, scene::Scene& edited, En
 {
     const ui::UiWorld& world = panel.world();
     // Begins one step of the history before the first change of an edit.
-    const auto begin = [&](const InstanceRow& row) {
-        if (instanceEdit && instanceEdit->type == row.type)
-        {
-            return;
-        }
-        commitInstanceEdit(state, edited);
-        const void* const component = row.type->find(edited, active);
-        const reflection::FieldInfo* const names = row.type->type->findField(scene::instanceShaderParametersField);
-        const reflection::FieldInfo* const values = row.type->type->findField(scene::instanceShaderValuesField);
-        instanceEdit = InstanceEdit{
-            .type = row.type,
-            .entity = edited.uuid(active),
-            .names = scene::writeFieldValue(*names, names->address(component)),
-            .values = scene::writeFieldValue(*values, values->address(component)),
-        };
-    };
+    const auto begin = [&](const InstanceRow& row) { beginInstanceEdit(state, edited, *row.type, active, false); };
     bool ended = false;
     for (std::size_t index = 0; index < instanceRows.size(); ++index)
     {
@@ -311,10 +318,125 @@ void InspectorUi::answerInstanceRows(ToolsState& state, scene::Scene& edited, En
     const auto busy = [&](Entity entity) { return entity.isValid() && (entity == world.held() || entity == world.editedField()); };
     const bool holding = std::ranges::any_of(instanceRows, [&](const InstanceRow& row) { return std::ranges::any_of(row.numbers, busy); }) ||
                          instanceColorRow.has_value();
-    if (ended || !holding)
+    if (instanceEdit && !instanceEdit->shapes && (ended || !holding))
     {
         commitInstanceEdit(state, edited);
     }
+}
+
+void InspectorUi::addBlendShapes(EditorUiKit& kit, const ToolsState& state, Section& section, const scene::ComponentType& type, const scene::Scene& edited,
+                                 Entity active)
+{
+    const void* const component = type.find(edited, active);
+    if (component == nullptr || !shapesOf(type, edited, active).isValid())
+    {
+        return;
+    }
+    const std::vector<std::pair<std::string, float>> shapes = shapesShown(state, type, component);
+    if (shapes.empty())
+    {
+        return;
+    }
+    const int group = addGroup(section, "Blend Shapes");
+    tooltip(section.lines.back().entity, "The shapes the mesh can take, the morph targets of its file: 0 for none, 1 for the whole shape");
+    static constexpr std::array<std::string_view, 1> one{""};
+    const float revertSize = std::round(line * 0.8f);
+    for (const auto& [name, weight] : shapes)
+    {
+        ShapeRow& made = shapeRows.emplace_back();
+        made.type = &type;
+        made.name = name;
+        made.weight = weight;
+        made.form = formRow(section, name);
+        asWritten(made.form.label);
+        section.lines.back().group = group;
+        scene().get<UiRect>(made.form.editor).offsetMax.x = -(revertSize + 4.0f);
+        made.revert = toolButton(kit, made.form.row, Icon::Undo,
+                                 UiRect{.anchorMin = {1.0f, 0.5f}, .anchorMax = {1.0f, 0.5f}, .offsetMin = {-revertSize - 2.0f, -revertSize * 0.5f},
+                                        .offsetMax = {-2.0f, revertSize * 0.5f}});
+        tooltip(made.revert.entity, "Takes the weight of the file of the model again");
+        made.key = addKeyButton(kit, made.form.row);
+        made.number = numbers(made.form.editor, one, scene::UiNumberField{.dragSpeed = 0.005f, .decimals = 3}).front();
+    }
+}
+
+void InspectorUi::syncBlendShapes(const ToolsState& state, EditorUiKit& kit, const scene::Scene& edited, Entity active)
+{
+    for (const ShapeRow& row : shapeRows)
+    {
+        const std::optional<float> given = shapesOf(*row.type, edited, active).find(row.name);
+        scene().get<UiRect>(row.form.mark).visible = given.has_value();
+        scene().get<UiRect>(row.revert.entity).visible = given.has_value();
+        syncKeyButton(state, kit, row.key, {}, edited.uuid(active), std::format("{}.{}{}", row.type->name(), scene::blendShapePrefix, row.name), true);
+        setNumber(row.number, given.value_or(row.weight));
+    }
+}
+
+void InspectorUi::answerBlendShapes(ToolsState& state, scene::Scene& edited, Entity active)
+{
+    const ui::UiWorld& world = panel.world();
+    for (const ShapeRow& row : shapeRows)
+    {
+        const scene::BlendShapeWeights weights = scene::blendShapeWeights(*row.type, row.type->findMutable(edited, active));
+        if (!weights.isValid())
+        {
+            continue;
+        }
+        if (world.wasClicked(row.key.entity))
+        {
+            commitInstanceEdit(state, edited);
+            const bool given = weights.find(row.name).has_value();
+            if (!given)
+            {
+                weights.set(row.name, row.weight);
+            }
+            if (core::Result<void> keyed = toggleFieldKey(state, edited, active, std::format("{}.{}{}", row.type->name(), scene::blendShapePrefix, row.name)); !keyed)
+            {
+                DEVEX_LOG_WARNING("{}", keyed.error());
+            }
+            if (!given)
+            {
+                static_cast<void>(weights.erase(row.name));
+            }
+            return;
+        }
+        if (world.wasClicked(row.revert.entity))
+        {
+            beginInstanceEdit(state, edited, *row.type, active, true);
+            static_cast<void>(weights.erase(row.name));
+            commitInstanceEdit(state, edited);
+        }
+        if (world.wasChanged(row.number))
+        {
+            beginInstanceEdit(state, edited, *row.type, active, true);
+            weights.set(row.name, scene().get<scene::UiNumberField>(row.number).value);
+        }
+    }
+    const bool holding =
+        std::ranges::any_of(shapeRows, [&](const ShapeRow& row) { return row.number == world.held() || row.number == world.editedField(); });
+    if (instanceEdit && instanceEdit->shapes && !holding)
+    {
+        commitInstanceEdit(state, edited);
+    }
+}
+
+void InspectorUi::beginInstanceEdit(ToolsState& state, scene::Scene& edited, const scene::ComponentType& type, Entity active, bool shapes)
+{
+    if (instanceEdit && instanceEdit->type == &type && instanceEdit->shapes == shapes)
+    {
+        return;
+    }
+    commitInstanceEdit(state, edited);
+    const void* const component = type.find(edited, active);
+    const reflection::FieldInfo* const names = type.type->findField(shapes ? scene::blendShapeNamesField : scene::instanceShaderParametersField);
+    const reflection::FieldInfo* const values = type.type->findField(shapes ? scene::blendShapeWeightsField : scene::instanceShaderValuesField);
+    instanceEdit = InstanceEdit{
+        .type = &type,
+        .entity = edited.uuid(active),
+        .shapes = shapes,
+        .names = scene::writeFieldValue(*names, names->address(component)),
+        .values = scene::writeFieldValue(*values, values->address(component)),
+    };
 }
 
 void InspectorUi::commitInstanceEdit(ToolsState& state, scene::Scene& edited)
@@ -332,8 +454,8 @@ void InspectorUi::commitInstanceEdit(ToolsState& state, scene::Scene& edited)
     }
     std::vector<std::unique_ptr<Command>> commands;
     const std::string componentName(edit.type->name());
-    for (const auto& [fieldName, before] : {std::pair{scene::instanceShaderParametersField, &edit.names},
-                                            std::pair{scene::instanceShaderValuesField, &edit.values}})
+    for (const auto& [fieldName, before] : {std::pair{edit.shapes ? scene::blendShapeNamesField : scene::instanceShaderParametersField, &edit.names},
+                                            std::pair{edit.shapes ? scene::blendShapeWeightsField : scene::instanceShaderValuesField, &edit.values}})
     {
         const reflection::FieldInfo* const field = edit.type->type->findField(fieldName);
         serialization::TextValue after = scene::writeFieldValue(*field, field->address(component));
@@ -344,7 +466,7 @@ void InspectorUi::commitInstanceEdit(ToolsState& state, scene::Scene& edited)
     }
     if (!commands.empty())
     {
-        recordEdit(state, edited, makeCompositeCommand(std::move(commands), "Edit Instance Shader Parameters"));
+        recordEdit(state, edited, makeCompositeCommand(std::move(commands), edit.shapes ? "Edit Blend Shapes" : "Edit Instance Shader Parameters"));
     }
 }
 

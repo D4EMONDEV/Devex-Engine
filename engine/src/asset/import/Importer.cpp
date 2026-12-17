@@ -781,7 +781,8 @@ std::span<const Importer> importers()
         Importer{
             .name = "gltf",
             // 2: tangents. 3: clip events. 4: mesh LODs. 5: vertex colours, second coordinates, details of materials.
-            .version = 5,
+            // 6: blend shapes.
+            .version = 6,
             .mainType = AssetType::Model,
             .extensions = {".gltf", ".glb"},
             .defaultOptions =
@@ -795,8 +796,8 @@ std::span<const Importer> importers()
         },
         Importer{
             .name = "fbx",
-            // 2: clip events. 3: mesh LODs. 4: vertex colours, second coordinates, details of materials.
-            .version = 4,
+            // 2: clip events. 3: mesh LODs. 4: vertex colours, second coordinates, details of materials. 5: blend shapes.
+            .version = 5,
             .mainType = AssetType::Model,
             .extensions = {".fbx"},
             .defaultOptions =

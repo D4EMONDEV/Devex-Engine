@@ -2,7 +2,8 @@
 
 // How animations reach the fields of components by their names, "Component.field", for the tweens and for the tracks of the
 // AnimationPlayer: any field that holds a number, a vector, a color or a rotation, the uniforms a renderer gives its shader,
-// "Component.instance_shader_parameters/uniform", and for tracks those that change at once, such as a switch or a sprite.
+// "Component.instance_shader_parameters/uniform", the blend shapes it shows, "Component.blend_shapes/smile", and for tracks
+// those that change at once, such as a switch or a sprite.
 
 #include <devex/asset/AnimationLibraryData.hpp>
 #include <devex/core/Error.hpp>
@@ -23,9 +24,10 @@ namespace devex::animation::detail {
 struct FieldTarget
 {
     const scene::ComponentType* component = nullptr;
-    // Null for an instance uniform, which `uniform` names.
+    // Null for an instance uniform, which `uniform` names, and for a blend shape, which `shape` does.
     const reflection::FieldInfo* field = nullptr;
     std::string uniform;
+    std::string shape;
 };
 
 // What the keys of a track hold for a field, and how many numbers.

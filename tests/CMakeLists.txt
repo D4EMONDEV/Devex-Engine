@@ -178,6 +178,7 @@ devex_add_tests(asset
         asset/MetaFileTests.cpp
         asset/PackageTests.cpp
         asset/AudioBusTests.cpp
+        asset/BlendShapeTests.cpp
         asset/ProjectSettingsTests.cpp
         asset/ShaderGraphTests.cpp
         asset/AnimationEventTests.cpp
@@ -263,6 +264,7 @@ devex_add_tests(render
     SOURCES
         render/AssetLoadingTests.cpp
         render/AtmosphereTests.cpp
+        render/BlendShapeTests.cpp
         render/CubeMapTests.cpp
         render/CullingTests.cpp
         render/SkinBoundsTests.cpp

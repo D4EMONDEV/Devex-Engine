@@ -45,6 +45,10 @@ struct DEVEX_API MeshRenderer
     // keep their defaults. Edited under Instance Shader Parameters, or by setInstanceShaderParameter.
     std::vector<std::string> instanceShaderParameters;
     std::vector<math::Vec4> instanceShaderValues;
+    // The weights it gives the blend shapes of its mesh, by name, 1 for the whole shape; the others keep those of their file.
+    // Edited under Blend Shapes, or by setBlendShape.
+    std::vector<std::string> blendShapeNames;
+    std::vector<float> blendShapeWeights;
     // LOD pixel budget multiplier: zero forces full detail.
     float lodBias = 1.0f;
 };

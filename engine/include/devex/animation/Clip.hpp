@@ -18,6 +18,7 @@ namespace devex::animation {
 // whatever the bone already has.
 struct DEVEX_API JointPose
 {
+    // Of a blend shape, its weight along X.
     math::Vec3 translation{0.0f};
     math::Quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
     math::Vec3 scale{1.0f};

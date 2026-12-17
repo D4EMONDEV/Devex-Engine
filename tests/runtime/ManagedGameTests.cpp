@@ -300,7 +300,7 @@ TEST_CASE("C# addon commands edit a scene without running the game and reload cl
 TEST_CASE("The C# runtime registers components and runs them", "[runtime][managed]")
 {
     const std::unique_ptr<ManagedGame> game = startRuntime();
-    CHECK(game->componentTypes().size() == 35);
+    CHECK(game->componentTypes().size() == 36);
 
     devex::scene::ComponentRegistry& registry = devex::scene::componentRegistry();
     const devex::scene::ComponentType* const mover = registry.find("Mover");
@@ -1373,6 +1373,23 @@ TEST_CASE("C# components hear the events of their animations", "[runtime][manage
     CHECK(field<std::string>(*listener, component, "heard") == "start;step;");
     CHECK(field<int>(*listener, component, "listed") == 2);
     CHECK(field<std::string>(*listener, deaf, "heard").empty());
+    game->unloadAssembly();
+}
+
+TEST_CASE("C# code shows the blend shapes of a mesh", "[runtime][managed][blendshapes]")
+{
+    const std::unique_ptr<ManagedGame> game = startRuntime();
+    const devex::scene::ComponentType* const smiler = devex::scene::componentRegistry().find("Smiler");
+    REQUIRE(smiler != nullptr);
+    Scene scene;
+    const Entity face = scene.createEntity("Face");
+    scene.add<devex::scene::SkinnedMeshRenderer>(face);
+    void* const component = smiler->emplace(scene, face);
+    run(*game, scene, SystemPhase::Update, 0.1);
+    CHECK(field<std::string>(*smiler, component, "shown") == "0 0.75 1");
+    const auto& renderer = scene.get<devex::scene::SkinnedMeshRenderer>(face);
+    CHECK(renderer.blendShapeNames == std::vector<std::string>{"smile", "blink"});
+    CHECK(renderer.blendShapeWeights == std::vector<float>{0.75f, 1.0f});
     game->unloadAssembly();
 }
 

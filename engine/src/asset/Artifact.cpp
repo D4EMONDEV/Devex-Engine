@@ -118,9 +118,9 @@ std::uint32_t artifactVersion(AssetType type) noexcept
     switch (type)
     {
     // 2: vertex tangents. 3: skinning weights and bind pose.
-    // 4: the box that holds the mesh. 5: compact levels of detail. 6: second coordinates and colours.
+    // 4: the box that holds the mesh. 5: compact levels of detail. 6: second coordinates and colours. 7: the blend shapes.
     case AssetType::Mesh:
-        return 6;
+        return 7;
     // 2: skins and animations.
     case AssetType::Model:
         return 2;
@@ -217,6 +217,13 @@ std::vector<std::byte> encodeMesh(const MeshData& mesh)
         writer.writeArray(std::span<const VertexExtra>(lod.extras));
         writer.writeArray(std::span<const Submesh>(lod.submeshes));
     }
+    writer.write(static_cast<std::uint32_t>(mesh.blendShapes.size()));
+    for (const BlendShape& shape : mesh.blendShapes)
+    {
+        writer.writeString(shape.name);
+        writer.write(shape.weight);
+        writer.writeArray(std::span<const BlendShapeDelta>(shape.deltas));
+    }
     return writer.take();
 }
 
@@ -260,6 +267,14 @@ core::Result<MeshData> decodeMesh(std::span<const std::byte> bytes)
         lod.skin = reader.readArray<VertexSkin>();
         lod.extras = reader.readArray<VertexExtra>();
         lod.submeshes = reader.readArray<Submesh>();
+    }
+    const auto shapeCount = reader.read<std::uint32_t>();
+    for (std::uint32_t index = 0; index < shapeCount && !reader.failed(); ++index)
+    {
+        BlendShape& shape = mesh.blendShapes.emplace_back();
+        shape.name = reader.readString();
+        shape.weight = reader.read<float>();
+        shape.deltas = reader.readArray<BlendShapeDelta>();
     }
     if (reader.failed())
     {

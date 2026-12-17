@@ -2,6 +2,7 @@
 #include <devex/animation/AnimationWorld.hpp>
 #include <devex/asset/AnimationLibraryData.hpp>
 #include <devex/scene/AnimationComponents.hpp>
+#include <devex/scene/BlendShapes.hpp>
 #include <devex/scene/Components.hpp>
 #include <devex/scene/InstanceShaderParameters.hpp>
 #include <devex/scene/Scene.hpp>
@@ -292,6 +293,7 @@ TEST_CASE("A track reaches every kind of field", "[animation][player]")
         track("SpriteRenderer.sprite", AnimationValueKind::Asset, 1, {{.time = 0.2f, .asset = picture}}),
         track("UiText.text", AnimationValueKind::Text, 1, {{.time = 0.0f, .text = "before"}, {.time = 0.6f, .text = "after"}}),
         track("MeshRenderer.instance_shader_parameters/glow", AnimationValueKind::Number, 4, {{.time = 0.0f}, {.time = 1.0f, .value = x(2.0f)}}),
+        track("MeshRenderer.blend_shapes/smile", AnimationValueKind::Number, 1, {{.time = 0.0f}, {.time = 1.0f, .value = x(1.0f)}}),
         // Nothing there: the others play.
         track("Nothing.at_all", AnimationValueKind::Number, 1, {{.time = 0.0f}}),
         track("SpriteRenderer.color", AnimationValueKind::Flag, 1, {{.time = 0.0f}}),
@@ -311,6 +313,7 @@ TEST_CASE("A track reaches every kind of field", "[animation][player]")
     const auto& renderer = scene.get<devex::scene::MeshRenderer>(stage.door);
     REQUIRE(renderer.instanceShaderParameters == std::vector<std::string>{"glow"});
     CHECK(renderer.instanceShaderValues.front().x == Approx(1.0f));
+    CHECK(devex::scene::blendShape(scene, stage.door, "smile") == Approx(0.5f));
     stage.step(0.2);
     CHECK(scene.get<devex::scene::UiText>(stage.door).text == "after");
 

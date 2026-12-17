@@ -70,6 +70,12 @@ constexpr auto french = std::to_array<EditorText>({
      "moves it, Delete removes it.",
      "Les événements du clip, que le code entend dans OnAnimationEvent quand le clip passe dessus. Un clic droit en ajoute "
      "un, un glisser le déplace, Suppr le retire."},
+    // The blend shapes of a mesh, in the inspector.
+    {"Blend Shapes", "Formes (blend shapes)"},
+    {"The shapes the mesh can take, the morph targets of its file: 0 for none, 1 for the whole shape",
+     "Les formes que le maillage peut prendre, les morph targets de son fichier : 0 pour aucune, 1 pour la forme entière"},
+    {"Takes the weight of the file of the model again", "Reprend le poids du fichier du modèle"},
+    {"Edit Blend Shapes", "Modifier les formes"},
     // The Animation panel over an AnimationPlayer, and the keys of the inspector.
     {"Library", "Bibliothèque"},
     {"Autoplay", "Lecture automatique"},

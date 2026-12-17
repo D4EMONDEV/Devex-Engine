@@ -49,11 +49,19 @@ struct CopiedKey
     float offset = 0.0f;
 };
 
-// The value of a field, or of an instance uniform, which has none while the shader gives its default.
+// What a track gives a value: a field, an instance uniform of a shader, or a blend shape of a mesh.
+enum class PosedKind : std::uint8_t
+{
+    Field,
+    Uniform,
+    Shape,
+};
+
+// The value of a field, or of a uniform or a blend shape, which has none while the shader or the file gives its default.
 struct FieldContent
 {
     serialization::TextValue text;
-    std::optional<math::Vec4> uniform;
+    std::optional<math::Vec4> named;
 };
 
 // A field the pose takes over: what the scene has there, and what the pose shows.
@@ -61,9 +69,9 @@ struct PosedField
 {
     core::Uuid entity;
     std::string component;
-    // The field, or the name of the uniform.
+    // The field, or the name of the uniform or of the shape.
     std::string field;
-    bool uniform = false;
+    PosedKind kind = PosedKind::Field;
     FieldContent original;
     FieldContent shown;
 };

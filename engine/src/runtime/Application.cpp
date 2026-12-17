@@ -4463,6 +4463,15 @@ struct Session
             });
             tools->setNavigationSources([&assets](asset::AssetId mesh) { return assets.meshData(mesh); },
                                         [&assets](asset::AssetId navMesh) { return assets.navMesh(navMesh); });
+            tools->setBlendShapes([&assets](asset::AssetId mesh) {
+                std::vector<std::pair<std::string, float>> shapes;
+                const LoadedMesh* const loaded = mesh.isValid() ? assets.mesh(mesh) : nullptr;
+                for (std::size_t index = 0; loaded != nullptr && index < loaded->blendShapes.size(); ++index)
+                {
+                    shapes.emplace_back(loaded->blendShapes[index], loaded->blendShapeWeights[index]);
+                }
+                return shapes;
+            });
             tools->setMemoryReport([&assets] { return assets.memoryReport(); });
             tools->setPendingLoads([&assets] { return assets.pendingLoads(); });
             const std::filesystem::path engineConfig = (platform->baseDirectory() / ".." / "cmake").lexically_normal();

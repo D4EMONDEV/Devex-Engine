@@ -13,6 +13,7 @@
 #include <fastgltf/core.hpp>
 #include <fastgltf/tools.hpp>
 #include <fastgltf/types.hpp>
+#include <simdjson.h>
 
 #include <algorithm>
 #include <format>
@@ -55,8 +56,7 @@ using detail::uniqueKeys;
     case fastgltf::AnimationPath::Scale:
         return AnimationPath::Scale;
     case fastgltf::AnimationPath::Weights:
-        // Morph targets are not supported yet.
-        break;
+        return AnimationPath::Weight;
     }
     return std::nullopt;
 }
@@ -146,7 +146,8 @@ void readVertexColors(const fastgltf::Asset& asset, const fastgltf::Primitive& p
 // joints of its vertices refer to.
 [[nodiscard]] core::Result<MeshData> importPrimitive(const fastgltf::Asset& asset,
                                                      const fastgltf::Primitive& primitive,
-                                                     const std::vector<math::Mat4>& inverseBind)
+                                                     const std::vector<math::Mat4>& inverseBind,
+                                                     std::span<const std::string> shapeNames)
 {
     if (primitive.type != fastgltf::PrimitiveType::Triangles)
     {
@@ -265,6 +266,42 @@ void readVertexColors(const fastgltf::Asset& asset, const fastgltf::Primitive& p
     {
         computeNormals(mesh);
     }
+    // The morph targets: how far each vertex goes, and how its normal turns.
+    std::vector<std::size_t> withoutNormals;
+    for (std::size_t index = 0; index < std::min(primitive.targets.size(), shapeNames.size()); ++index)
+    {
+        BlendShape shape{.name = shapeNames[index]};
+        std::vector<BlendShapeDelta> deltas(mesh.vertices.size());
+        bool turns = false;
+        for (const fastgltf::Attribute& attribute : primitive.targets[index])
+        {
+            const bool moves = attribute.name == "POSITION";
+            if ((!moves && attribute.name != "NORMAL") || attribute.accessorIndex >= asset.accessors.size() ||
+                asset.accessors[attribute.accessorIndex].count != deltas.size())
+            {
+                continue;
+            }
+            turns |= !moves;
+            fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec3>(
+                asset, asset.accessors[attribute.accessorIndex], [&deltas, moves](fastgltf::math::fvec3 value, std::size_t vertex) {
+                    (moves ? deltas[vertex].position : deltas[vertex].normal) = math::Vec3{value[0], value[1], value[2]};
+                });
+        }
+        for (std::size_t vertex = 0; vertex < deltas.size(); ++vertex)
+        {
+            if (math::dot(deltas[vertex].position, deltas[vertex].position) + math::dot(deltas[vertex].normal, deltas[vertex].normal) > 1.0e-14f)
+            {
+                deltas[vertex].vertex = static_cast<std::uint32_t>(vertex);
+                shape.deltas.push_back(deltas[vertex]);
+            }
+        }
+        if (!turns)
+        {
+            withoutNormals.push_back(mesh.blendShapes.size());
+        }
+        mesh.blendShapes.push_back(std::move(shape));
+    }
+    computeBlendNormals(mesh, withoutNormals);
     if (!hasTangents)
     {
         computeTangents(mesh);
@@ -362,10 +399,11 @@ class GltfImport
 {
 public:
     GltfImport(ImportContext& context, const fastgltf::Asset& asset,
-               std::vector<std::string> keysOfImages)
+               std::vector<std::string> keysOfImages, std::unordered_map<std::size_t, std::vector<std::string>> targetNames)
         : m_context(context)
         , m_asset(asset)
         , m_imageKeys(std::move(keysOfImages))
+        , m_targetNames(std::move(targetNames))
     {
     }
 
@@ -687,6 +725,24 @@ private:
         }
     }
 
+    // The names of the morph targets of a mesh, which most programs write among its extras, or their numbers.
+    [[nodiscard]] std::vector<std::string> shapeNamesOf(std::size_t mesh) const
+    {
+        std::size_t count = 0;
+        for (const fastgltf::Primitive& part : m_asset.meshes[mesh].primitives)
+        {
+            count = std::max(count, part.targets.size());
+        }
+        std::vector<std::string> names;
+        const auto written = m_targetNames.find(mesh);
+        for (std::size_t index = 0; index < count; ++index)
+        {
+            const bool named = written != m_targetNames.end() && index < written->second.size() && !written->second[index].empty();
+            names.push_back(named ? written->second[index] : std::format("Shape {}", index));
+        }
+        return uniqueKeys(std::move(names));
+    }
+
     void importMeshes()
     {
         findMeshSkins();
@@ -707,10 +763,15 @@ private:
             const std::int32_t skin = m_meshSkins[index];
             const std::vector<math::Mat4>& inverseBind =
                 skin >= 0 ? m_inverseBinds[static_cast<std::size_t>(skin)] : m_noBindPose;
+            const std::vector<std::string> shapeNames = shapeNamesOf(index);
+            for (std::size_t shape = 0; shape < shapeNames.size(); ++shape)
+            {
+                mesh.blendShapes.push_back({.name = shapeNames[shape], .weight = shape < source.weights.size() ? source.weights[shape] : 0.0f});
+            }
             for (std::size_t primitive = 0; primitive < source.primitives.size(); ++primitive)
             {
                 const fastgltf::Primitive& part = source.primitives[primitive];
-                core::Result<MeshData> imported = importPrimitive(m_asset, part, inverseBind);
+                core::Result<MeshData> imported = importPrimitive(m_asset, part, inverseBind, shapeNames);
                 if (!imported)
                 {
                     DEVEX_LOG_WARNING("Skipping primitive {} of mesh '{}' in '{}': {}", primitive,
@@ -743,6 +804,14 @@ private:
                     for (std::size_t vertex = 0; vertex < imported->skin.size(); ++vertex)
                     {
                         mesh.skin[baseVertex + vertex] = imported->skin[vertex];
+                    }
+                }
+                for (std::size_t shape = 0; shape < imported->blendShapes.size(); ++shape)
+                {
+                    for (BlendShapeDelta delta : imported->blendShapes[shape].deltas)
+                    {
+                        delta.vertex += baseVertex;
+                        mesh.blendShapes[shape].deltas.push_back(delta);
                     }
                 }
                 for (const std::uint32_t vertex : imported->indices)
@@ -853,6 +922,50 @@ private:
         }
     }
 
+    // A channel of weights holds those of every morph target of its node, key after key: one channel each, for those that move.
+    void addShapeChannels(const ModelData& model, AnimationClipData& clip, std::size_t gltfNode, std::size_t node, const AnimationChannel& keys,
+                          const fastgltf::Accessor& accessor)
+    {
+        const fastgltf::Node& source = m_asset.nodes[gltfNode];
+        if (!source.meshIndex || *source.meshIndex >= m_asset.meshes.size() || keys.times.empty())
+        {
+            return;
+        }
+        std::vector<float> values;
+        values.reserve(accessor.count);
+        fastgltf::iterateAccessor<float>(m_asset, accessor, [&values](float value) { values.push_back(value); });
+        const std::vector<std::string> names = shapeNamesOf(*source.meshIndex);
+        const std::size_t parts = keys.interpolation == AnimationInterpolation::CubicSpline ? 3 : 1;
+        if (names.empty() || values.size() != keys.times.size() * names.size() * parts)
+        {
+            return;
+        }
+        const auto& rest = m_asset.meshes[*source.meshIndex].weights;
+        for (std::size_t shape = 0; shape < names.size(); ++shape)
+        {
+            AnimationChannel channel{.path = AnimationPath::Weight, .interpolation = keys.interpolation, .times = keys.times};
+            const float still = shape < rest.size() ? rest[shape] : 0.0f;
+            bool moves = false;
+            for (std::size_t key = 0; key < keys.times.size(); ++key)
+            {
+                // Of a cubic spline, the incoming tangents of every shape, their values, then their outgoing tangents.
+                for (std::size_t part = 0; part < parts; ++part)
+                {
+                    channel.values.push_back(values[(key * parts + part) * names.size() + shape]);
+                }
+                moves |= std::abs(channel.values[key * parts + (parts == 3 ? 1 : 0)] - still) > 1.0e-5f;
+            }
+            if (!moves)
+            {
+                continue;
+            }
+            channel.joint = static_cast<std::uint32_t>(clip.joints.size());
+            clip.joints.push_back(blendShapeJoint(model.nodes[node].name, names[shape]));
+            clip.duration = std::max(clip.duration, channel.times.back());
+            clip.channels.push_back(std::move(channel));
+        }
+    }
+
     // One AnimationClip asset per animation of the file. Channels target the nodes by name, so a
     // clip plays on any skeleton whose bones carry the same names.
     void importAnimations(ModelData& model)
@@ -899,6 +1012,11 @@ private:
                     imported.times.push_back(time);
                 });
                 const fastgltf::Accessor& values = m_asset.accessors[sampler.outputAccessor];
+                if (*path == AnimationPath::Weight)
+                {
+                    addShapeChannels(model, clip, *channel.nodeIndex, static_cast<std::size_t>(node), imported, values);
+                    continue;
+                }
                 if (*path == AnimationPath::Rotation)
                 {
                     fastgltf::iterateAccessor<fastgltf::math::fvec4>(
@@ -987,6 +1105,8 @@ private:
     ImportContext& m_context;
     const fastgltf::Asset& m_asset;
     std::vector<std::string> m_imageKeys;
+    // The names of the morph targets of the meshes that have some, by mesh.
+    std::unordered_map<std::size_t, std::vector<std::string>> m_targetNames;
     std::map<TextureUse, AssetId> m_textureIds;
     std::vector<AssetId> m_materialIds;
     // Those whose primitives have coloured vertices, and the one made for the primitives that have no other.
@@ -1003,9 +1123,27 @@ private:
     std::vector<ImportedArtifact> m_artifacts;
 };
 
+using TargetNames = std::unordered_map<std::size_t, std::vector<std::string>>;
+
+// Keeps the names of the morph targets, which Blender, Maya and others write among the extras of their mesh.
+void readExtras(simdjson::dom::object* extras, std::size_t index, fastgltf::Category category, void* user)
+{
+    simdjson::dom::array names;
+    if (category != fastgltf::Category::Meshes || user == nullptr || (*extras)["targetNames"].get_array().get(names) != simdjson::SUCCESS)
+    {
+        return;
+    }
+    std::vector<std::string>& kept = (*static_cast<TargetNames*>(user))[index];
+    for (const simdjson::dom::element name : names)
+    {
+        std::string_view text;
+        kept.emplace_back(name.get_string().get(text) == simdjson::SUCCESS ? text : std::string_view{});
+    }
+}
+
 [[nodiscard]] core::Result<fastgltf::Asset> parse(std::span<const std::byte> file,
                                                   const std::filesystem::path& path,
-                                                  fastgltf::Options options)
+                                                  fastgltf::Options options, TargetNames* targetNames = nullptr)
 {
     fastgltf::Expected<fastgltf::GltfDataBuffer> data =
         fastgltf::GltfDataBuffer::FromBytes(file.data(), file.size());
@@ -1015,6 +1153,11 @@ private:
                                core::toUtf8(path), fastgltf::getErrorMessage(data.error()));
     }
     fastgltf::Parser parser(supportedExtensions);
+    if (targetNames != nullptr)
+    {
+        parser.setUserPointer(targetNames);
+        parser.setExtrasParseCallback(&readExtras);
+    }
     fastgltf::Expected<fastgltf::Asset> asset =
         parser.loadGltf(data.get(), path.parent_path(), options);
     if (asset.error() != fastgltf::Error::None)
@@ -1063,15 +1206,16 @@ core::Result<ImportResult> importGltfFile(ImportContext& context)
         externalFiles(*description, context.source.parent_path());
     std::vector<std::string> keysOfImages = imageKeys(*description);
 
+    TargetNames targetNames;
     core::Result<fastgltf::Asset> asset =
         parse(*file, context.source,
-              fastgltf::Options::LoadExternalBuffers | fastgltf::Options::LoadExternalImages);
+              fastgltf::Options::LoadExternalBuffers | fastgltf::Options::LoadExternalImages, &targetNames);
     if (!asset)
     {
         return std::unexpected(asset.error());
     }
 
-    GltfImport import(context, *asset, std::move(keysOfImages));
+    GltfImport import(context, *asset, std::move(keysOfImages), std::move(targetNames));
     core::Result<ImportResult> result = import.run();
     if (result)
     {

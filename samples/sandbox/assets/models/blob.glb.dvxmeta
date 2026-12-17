@@ -1,0 +1,19 @@
+# Devex import settings: keep this file next to its asset in version control.
+[asset format=1 uuid="0d8efbbc-d59b-47fa-bf22-193f27b8024c" importer="gltf"]
+generate_lods = true
+compress_textures = true
+texture_quality = "normal"
+
+[subasset type="material" key="Skin" uuid="5138ff30-2642-4117-8226-14792ec68e6d"]
+
+[subasset type="material" key="White" uuid="35aec62a-f4cd-4e5c-a783-4bafb54acd3b"]
+
+[subasset type="material" key="Black" uuid="6b3d4006-cc93-415c-9693-86d53ceddeb9"]
+
+[subasset type="material" key="Mouth" uuid="f6e8250e-6b59-41b3-8596-b41b3646b030"]
+
+[subasset type="mesh" key="Blob" uuid="a0b51e03-2d73-4b40-9c52-854d5cf7f582"]
+
+[subasset type="animation" key="Hop" uuid="d00a04bf-93d8-4147-9341-60c00d23dd72"]
+
+[subasset type="animation" key="Talk" uuid="671c1f54-0f10-42a5-9d5d-110a78106811"]

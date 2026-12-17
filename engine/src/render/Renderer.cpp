@@ -238,6 +238,12 @@ core::Result<MeshHandle> Renderer::createMesh(const asset::MeshData& mesh)
     return m_implementation->createMesh(mesh);
 }
 
+core::Result<void> Renderer::updateMesh(MeshHandle mesh, std::span<const asset::Vertex> vertices, float reach)
+{
+    DEVEX_ASSERT(m_implementation != nullptr);
+    return m_implementation->updateMesh(mesh, vertices, reach);
+}
+
 bool Renderer::isReady(MeshHandle mesh) const noexcept
 {
     DEVEX_ASSERT(m_implementation != nullptr);

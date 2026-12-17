@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -69,6 +70,24 @@ struct DEVEX_API MeshLod
     float error = 0.0f;
 };
 
+// How far a blend shape moves a vertex when it shows whole.
+struct DEVEX_API BlendShapeDelta
+{
+    std::uint32_t vertex = 0;
+    math::Vec3 position{0.0f};
+    math::Vec3 normal{0.0f};
+};
+
+// A shape a mesh takes by a weight, the morph targets of glTF: a smile, a closed eye. Only the vertices it moves are kept.
+struct DEVEX_API BlendShape
+{
+    std::string name;
+    // What its file shows of it: 0 for none.
+    float weight = 0.0f;
+    // In the order of their vertices.
+    std::vector<BlendShapeDelta> deltas;
+};
+
 struct DEVEX_API MeshData
 {
     std::vector<Vertex> vertices;
@@ -87,6 +106,8 @@ struct DEVEX_API MeshData
     math::Aabb bounds;
     // Coarser meshes, with compact vertices and the same materials and joint palette.
     std::vector<MeshLod> lods;
+    // The shapes of its vertices, which the levels of detail do without: a mesh that shows one is drawn whole.
+    std::vector<BlendShape> blendShapes;
 };
 
 // The box holding every vertex of the mesh.
@@ -102,6 +123,14 @@ struct DEVEX_API MeshData
 
 // The submeshes of the mesh, with the implicit one when the list is empty.
 [[nodiscard]] DEVEX_API std::vector<Submesh> submeshesOf(const MeshData& mesh);
+
+// The vertices of a mesh with its blend shapes shown by their weights, one per shape: those past the end of the list weigh
+// nothing. The tangents are straightened against the normals.
+DEVEX_API void blendVertices(const MeshData& mesh, std::span<const float> weights, std::vector<Vertex>& vertices);
+// How far the weights may move a vertex from where the mesh has it, at most.
+[[nodiscard]] DEVEX_API float blendReach(const MeshData& mesh, std::span<const float> weights) noexcept;
+// Gives the shapes that move vertices without saying how their normals turn the turn the triangles take.
+DEVEX_API void computeBlendNormals(MeshData& mesh, std::span<const std::size_t> shapes);
 
 // Replaces the normals with the area-weighted average of the adjacent triangle normals.
 DEVEX_API void computeNormals(MeshData& mesh);

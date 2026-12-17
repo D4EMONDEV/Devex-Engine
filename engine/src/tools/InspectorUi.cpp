@@ -484,6 +484,7 @@ void InspectorUi::clear(ToolsState& state, scene::Scene& edited)
     }
     instanceEdit.reset();
     instanceRows.clear();
+    shapeRows.clear();
     networkRows.clear();
     instanceColorRow.reset();
     generation = scene::componentRegistry().generation();
@@ -559,6 +560,7 @@ void InspectorUi::rebuild(ToolsState& state, EditorUiKit& kit, scene::Scene& edi
         }
         if (!shared)
         {
+            addBlendShapes(kit, state, section, type, edited, active);
             addInstanceParameters(kit, state, section, type, edited, active);
         }
         if (!shared && name == "GridMap")
@@ -1049,6 +1051,7 @@ void InspectorUi::sync(ToolsState& state, EditorUiKit& kit, scene::Scene& edited
     if (single)
     {
         syncInstanceRows(state, kit, edited, active);
+        syncBlendShapes(state, kit, edited, active);
         syncNetworkFields(edited, active);
     }
     syncEntityColor(edited, inspected);
@@ -2049,6 +2052,7 @@ void InspectorUi::answer(ToolsState& state, EditorUiKit& kit, scene::Scene& edit
     if (inspected.size() == 1)
     {
         answerInstanceRows(state, edited, active);
+        answerBlendShapes(state, edited, active);
         answerNetworkFields(state, edited, active);
     }
     // A drag, a typed number or a colour ends as one step once nothing holds it anymore.

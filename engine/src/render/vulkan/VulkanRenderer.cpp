@@ -601,7 +601,9 @@ core::Result<MeshHandle> VulkanRenderer::createMesh(const asset::MeshData& mesh)
         .skinBounds = detail::SkinBounds::of(mesh),
         .vertexCount = static_cast<std::uint32_t>(vertices.size()),
         .extras = extras.empty() ? 0u : static_cast<std::uint32_t>(vertices.size()),
+        .madeExtras = std::move(extras),
     };
+    gpuMesh.madeBounds = gpuMesh.bounds;
     for (const asset::Submesh& submesh : asset::submeshesOf(mesh))
     {
         gpuMesh.submeshes.push_back({submesh.firstIndex, submesh.indexCount});
@@ -636,6 +638,52 @@ core::Result<MeshHandle> VulkanRenderer::createMesh(const asset::MeshData& mesh)
         m_meshes.find(handle)->lods.push_back({*child, lod.error});
     }
     return handle;
+}
+
+core::Result<void> VulkanRenderer::updateMesh(MeshHandle mesh, std::span<const asset::Vertex> vertices, float reach)
+{
+    GpuMesh* const found = m_meshes.find(mesh);
+    if (found == nullptr || vertices.size() != found->vertexCount)
+    {
+        return core::makeError(core::ErrorCode::InvalidArgument, "a mesh keeps its {} vertices", found != nullptr ? found->vertexCount : 0);
+    }
+    if (!found->written.empty())
+    {
+        found->written[found->current].lastUsed = m_frameIndex;
+    }
+    const auto free = std::ranges::find_if(found->written, [this](const GpuMesh::Written& one) { return m_frameIndex > one.lastUsed + framesInFlight; });
+    const std::size_t plainBytes = vertices.size() * sizeof(GpuVertex);
+    if (free == found->written.end())
+    {
+        core::Result<Buffer> made = Buffer::create(m_allocator, {.size = plainBytes + found->madeExtras.size() * sizeof(GpuVertexExtra),
+                                                                 .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+                                                                 .hostVisible = true});
+        if (!made)
+        {
+            return std::unexpected(made.error());
+        }
+        if (!found->madeExtras.empty())
+        {
+            std::memcpy(made->mappedBytes().data() + plainBytes, found->madeExtras.data(), found->madeExtras.size() * sizeof(GpuVertexExtra));
+        }
+        found->current = found->written.size();
+        found->written.push_back({.buffer = std::move(*made)});
+    }
+    else
+    {
+        found->current = static_cast<std::size_t>(std::distance(found->written.begin(), free));
+    }
+    const std::span<std::byte> bytes = found->written[found->current].buffer.mappedBytes();
+    for (std::size_t index = 0; index < vertices.size(); ++index)
+    {
+        const asset::Vertex& vertex = vertices[index];
+        const GpuVertex packed{vertex.position, vertex.uv.x, vertex.normal, vertex.uv.y, vertex.tangent};
+        std::memcpy(bytes.data() + index * sizeof(GpuVertex), &packed, sizeof(GpuVertex));
+    }
+    found->bounds = {.min = found->madeBounds.min - math::Vec3{reach}, .max = found->madeBounds.max + math::Vec3{reach}};
+    found->skinBounds.reach = reach;
+    ++m_writtenMeshes;
+    return {};
 }
 
 bool VulkanRenderer::isReady(MeshHandle mesh) const noexcept
@@ -4233,7 +4281,7 @@ core::Result<void> VulkanRenderer::prepareCulling(FrameContext& frame, bool draw
             .objectId = instance.objectId,
             .boundsMax = bounds.max,
             .batch = found->second,
-            .vertices = mesh.vertices.deviceAddress(),
+            .vertices = mesh.vertexAddress(),
             .flags = rejected ? 0u
                               : cullCamera | cullShadows | (skinned ? cullSkinned : 0u) |
                                     (instance.objectId == 0 ||
@@ -4700,7 +4748,7 @@ std::uint32_t VulkanRenderer::drawMeshes(VkCommandBuffer commandBuffer, VkDevice
         const bool skinned = mesh->skin.has_value() && instance.boneCount > 0 && boneMatrices != 0;
         const DrawPushConstants constants{
             .scene = sceneData,
-            .vertices = mesh->vertices.deviceAddress(),
+            .vertices = mesh->vertexAddress(),
             .world = instance.transform,
             .material = materialHandle.index,
             .cascade = cascade,
@@ -5229,6 +5277,7 @@ std::optional<std::uint64_t> VulkanRenderer::shadowCastersKey() const
     }
     add(m_world.boneMatrices.data(), m_world.boneMatrices.size() * sizeof(math::Mat4));
     add(&m_materialVersion, sizeof(m_materialVersion));
+    add(&m_writtenMeshes, sizeof(m_writtenMeshes));
     // The blocks of the terrains drawn follow the camera, and their maps change as they are sculpted.
     add(m_gpuTerrains.data(), m_gpuTerrains.size() * sizeof(GpuTerrain));
     add(m_terrainNodes.data(), m_terrainNodes.size() * sizeof(GpuTerrainNode));

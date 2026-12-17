@@ -30,6 +30,7 @@ public:
     [[nodiscard]] virtual core::Result<std::string> describeGraphics() const = 0;
 
     [[nodiscard]] virtual core::Result<MeshHandle> createMesh(const asset::MeshData& mesh) = 0;
+    [[nodiscard]] virtual core::Result<void> updateMesh(MeshHandle mesh, std::span<const asset::Vertex> vertices, float reach) = 0;
     [[nodiscard]] virtual bool isReady(MeshHandle mesh) const noexcept = 0;
     [[nodiscard]] virtual bool isReady(TextureHandle texture) const noexcept = 0;
     virtual void destroyMesh(MeshHandle mesh) = 0;

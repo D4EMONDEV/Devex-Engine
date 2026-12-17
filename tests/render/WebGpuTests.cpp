@@ -1,5 +1,6 @@
 // The WebGPU renderer, on a computer with Dawn: it draws a 2D scene as Vulkan does, and decodes the blocks of BC
 // textures for a device without them as basisu does.
+#include "BlendShapeScene.hpp"
 #include "RenderComparison.hpp"
 #include "ShapeScene.hpp"
 #include "SurfaceScene.hpp"
@@ -65,6 +66,11 @@ TEST_CASE("WebGPU draws a 2D scene and its interface as Vulkan does", "[render][
         UNSCOPED_INFO(error);
     }
     CHECK(capture.errors().empty());
+}
+
+TEST_CASE("WebGPU shows a mesh given other vertices as one made with them", "[render][gpu][webgpu][blendshapes]")
+{
+    devex::test::checkBlendShapes(devex::render::RenderApi::WebGpu);
 }
 
 TEST_CASE("WebGPU draws lit meshes, their shadows, the fog and particles as Vulkan does", "[render][gpu][webgpu]")

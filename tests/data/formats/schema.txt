@@ -5,12 +5,16 @@ MeshRenderer.mesh asset
 MeshRenderer.material asset
 MeshRenderer.instance_shader_parameters string[]
 MeshRenderer.instance_shader_values vec4[]
+MeshRenderer.blend_shape_names string[]
+MeshRenderer.blend_shape_weights float[]
 MeshRenderer.lod_bias float
 SkinnedMeshRenderer.mesh asset
 SkinnedMeshRenderer.material asset
 SkinnedMeshRenderer.bones entity[]
 SkinnedMeshRenderer.instance_shader_parameters string[]
 SkinnedMeshRenderer.instance_shader_values vec4[]
+SkinnedMeshRenderer.blend_shape_names string[]
+SkinnedMeshRenderer.blend_shape_weights float[]
 SkinnedMeshRenderer.lod_bias float
 Animator.controller asset
 Animator.clip asset

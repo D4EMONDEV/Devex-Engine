@@ -456,6 +456,8 @@ public:
     // the baked navigation meshes, to draw them.
     void setNavigationSources(std::function<const asset::MeshData*(asset::AssetId)> meshes,
                               std::function<std::shared_ptr<const asset::NavMeshData>(asset::AssetId)> navMeshes);
+    // Lets the inspector list the blend shapes of a mesh, with the weights its file gives them.
+    void setBlendShapes(std::function<std::vector<std::pair<std::string, float>>(asset::AssetId)> shapes);
     // Lets the profiler show what the loaded assets take.
     void setMemoryReport(std::function<asset::MemoryReport()> report);
     // Lets the status bar tell how many assets are loading in the background.

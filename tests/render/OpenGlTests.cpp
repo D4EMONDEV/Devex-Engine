@@ -1,6 +1,7 @@
 // The OpenGL renderer: its shaders translated for OpenGL ES 3.0 and OpenGL 3.3, and the 2D scene with its interface, the
 // sprites under the 2D lights and the lit meshes drawn as Vulkan draws them, with OpenGL 3.3 and with OpenGL ES 3.0 where the driver of the computer
 // offers it.
+#include "BlendShapeScene.hpp"
 #include "RenderComparison.hpp"
 #include "ShapeScene.hpp"
 #include "SurfaceScene.hpp"
@@ -203,6 +204,11 @@ TEST_CASE("OpenGL ES 3.0 draws the same 2D scene, where the computer offers it",
         UNSCOPED_INFO(error);
     }
     CHECK(capture.errors().empty());
+}
+
+TEST_CASE("OpenGL shows a mesh given other vertices as one made with them", "[render][gpu][opengl][blendshapes]")
+{
+    devex::test::checkBlendShapes(devex::render::RenderApi::OpenGl);
 }
 
 TEST_CASE("OpenGL draws lit meshes, their decals, their shadows, the fog and particles as Vulkan does", "[render][gpu][opengl]")

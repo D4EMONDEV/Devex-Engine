@@ -1233,3 +1233,15 @@ public class Doorway : Component
 
 Les pistes trouvent les entités par leur nom sous l'AnimationPlayer : le même fichier sert à toutes les copies d'un préfab. Les renommer dans
 l'éditeur corrige les pistes ; une entité introuvable s'affiche en rouge dans le panneau.
+
+### Faire sourire un personnage
+
+Un modèle glTF ou FBX qui a des *shape keys* (Blender), des *blend shapes* (Maya, 3ds Max) ou des *morph targets* les garde à l'import. Sélectionner
+l'entité qui montre son maillage : son **MeshRenderer** ou son **SkinnedMeshRenderer** a un groupe **Formes (blend shapes)**, avec un nombre par forme.
+0 montre le maillage tel quel, 1 la forme entière.
+
+- Les animations du modèle qui bougent ces formes jouent avec son **Animator**, et se mélangent comme celles de ses os.
+- Dans le panneau Animation, les losanges de ces nombres posent des clés : un clignement tient en trois clés.
+- En C# : `Entity.SetBlendShape("smile", 0.8f)`, sur l'entité du maillage.
+
+Dans la scène `animations.dvxscene` du bac à sable, un personnage raconte avec un clip de son modèle, l'autre réagit avec des clés.

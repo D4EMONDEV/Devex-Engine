@@ -996,12 +996,14 @@ void extractScene(scene::Scene& scene, AssetManager& assets, render::RenderWorld
         const render::MaterialHandle override =
             renderer.material.isValid() ? assets.material(renderer.material)
                                         : render::MaterialHandle{};
+        const render::MeshHandle shown = mesh->blendShapes.empty() ? mesh->handle
+                                                                   : assets.blendedMesh(scene::entityKey(entity), renderer.mesh, renderer.blendShapeNames, renderer.blendShapeWeights);
         for (std::uint32_t submesh = 0; submesh < mesh->submeshMaterials.size(); ++submesh)
         {
             const asset::AssetId material = mesh->submeshMaterials[submesh];
             const bool overridden = override.isValid() || !material.isValid();
             world.meshes.push_back({
-                .mesh = mesh->handle,
+                .mesh = shown,
                 .submesh = submesh,
                 .material = overridden ? override : assets.material(material),
                 .transform = transform.matrix,
@@ -1060,12 +1062,14 @@ void extractScene(scene::Scene& scene, AssetManager& assets, render::RenderWorld
 
         const render::MaterialHandle override =
             renderer.material.isValid() ? assets.material(renderer.material) : render::MaterialHandle{};
+        const render::MeshHandle shown = mesh->blendShapes.empty() ? mesh->handle
+                                                                   : assets.blendedMesh(scene::entityKey(entity), renderer.mesh, renderer.blendShapeNames, renderer.blendShapeWeights);
         for (std::uint32_t submesh = 0; submesh < mesh->submeshMaterials.size(); ++submesh)
         {
             const asset::AssetId material = mesh->submeshMaterials[submesh];
             const bool overridden = override.isValid() || !material.isValid();
             world.meshes.push_back({
-                .mesh = mesh->handle,
+                .mesh = shown,
                 .submesh = submesh,
                 .material = overridden ? override : assets.material(material),
                 // Bones reach the world on their own; vertices without weights follow the entity.

@@ -59,6 +59,9 @@ struct DEVEX_API LoadedMesh
     std::vector<asset::AssetId> submeshMaterials;
     // What its vertices and indices take on the GPU.
     std::size_t gpuBytes = 0;
+    // The blend shapes of the mesh, and the weights its file gives them.
+    std::vector<std::string> blendShapes;
+    std::vector<float> blendShapeWeights;
 };
 
 // Resolves asset identifiers to loaded resources. Assets are loaded from their source, the asset
@@ -95,6 +98,11 @@ public:
 
     // Null when the mesh is neither registered nor loadable, and while it loads.
     [[nodiscard]] const LoadedMesh* mesh(asset::AssetId id);
+    // The mesh as an object shows it with the weights it gives its blend shapes by name: a copy of its own, changed when
+    // they change and gone a moment after it is last asked for; the mesh itself while no shape shows. `object` tells the
+    // objects apart.
+    [[nodiscard]] render::MeshHandle blendedMesh(std::uint64_t object, asset::AssetId id, std::span<const std::string> names,
+                                                 std::span<const float> weights);
     // Invalid when the material cannot be loaded. Its textures may still be loading: it uses the
     // default ones meanwhile.
     [[nodiscard]] render::MaterialHandle material(asset::AssetId id);
@@ -304,6 +312,18 @@ private:
     // Finished loads that a frame did not have the budget to hand over.
     std::deque<FinishedLoad> m_finished;
     std::unordered_map<asset::AssetId, OwnedMesh> m_meshes;
+    // The copies of the meshes whose blend shapes show, by the object that shows them.
+    struct BlendedMesh
+    {
+        asset::AssetId mesh;
+        render::MeshHandle handle;
+        std::vector<float> weights;
+        std::uint64_t lastAsked = 0;
+    };
+    std::unordered_map<std::uint64_t, BlendedMesh> m_blendedMeshes;
+    // Counts the calls of finishLoads, one a frame.
+    std::uint64_t m_frames = 0;
+    std::vector<asset::Vertex> m_blendedVertices;
     std::unordered_map<asset::AssetId, render::TextureHandle> m_textures;
     // What each texture takes on the GPU, all its mip levels.
     std::unordered_map<asset::AssetId, std::size_t> m_textureBytes;

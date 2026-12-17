@@ -217,6 +217,8 @@ Devex.AudioSourceAttenuation: Devex.AudioSourceAttenuation Exponential
 Devex.AudioSourceAttenuation: Devex.AudioSourceAttenuation Inverse
 Devex.AudioSourceAttenuation: Devex.AudioSourceAttenuation Linear
 Devex.AudioSourceAttenuation: Devex.AudioSourceAttenuation None
+Devex.BlendShapes: Single GetBlendShape(Devex.Entity, System.String)
+Devex.BlendShapes: Void SetBlendShape(Devex.Entity, System.String, Single)
 Devex.Bootstrap: Int32 Initialize(IntPtr, Int32)
 Devex.BoxCollider2D: Boolean& OneWay
 Devex.BoxCollider2D: Boolean& Trigger
@@ -1361,6 +1363,8 @@ Devex.MeshRenderer: Devex.AssetId& Material
 Devex.MeshRenderer: Devex.AssetId& Mesh
 Devex.MeshRenderer: Devex.MeshRenderer At(Void*)
 Devex.MeshRenderer: Devex.NativeList`1[Devex.Vec4] InstanceShaderValues
+Devex.MeshRenderer: Devex.NativeList`1[System.Single] BlendShapeWeights
+Devex.MeshRenderer: Devex.NativeStringList BlendShapeNames
 Devex.MeshRenderer: Devex.NativeStringList InstanceShaderParameters
 Devex.MeshRenderer: Single& LodBias
 Devex.MeshRenderer: System.String TypeName
@@ -1368,6 +1372,8 @@ Devex.MeshRenderer: UInt64 LayoutHash
 Devex.MeshRenderer: public Devex.AssetId& get_Material()
 Devex.MeshRenderer: public Devex.AssetId& get_Mesh()
 Devex.MeshRenderer: public Devex.NativeList`1[Devex.Vec4] get_InstanceShaderValues()
+Devex.MeshRenderer: public Devex.NativeList`1[System.Single] get_BlendShapeWeights()
+Devex.MeshRenderer: public Devex.NativeStringList get_BlendShapeNames()
 Devex.MeshRenderer: public Devex.NativeStringList get_InstanceShaderParameters()
 Devex.MeshRenderer: public Single& get_LodBias()
 Devex.MeshRenderer: public static System.String get_TypeName()
@@ -2191,6 +2197,8 @@ Devex.SkinnedMeshRenderer: Devex.AssetId& Material
 Devex.SkinnedMeshRenderer: Devex.AssetId& Mesh
 Devex.SkinnedMeshRenderer: Devex.NativeEntityList Bones
 Devex.SkinnedMeshRenderer: Devex.NativeList`1[Devex.Vec4] InstanceShaderValues
+Devex.SkinnedMeshRenderer: Devex.NativeList`1[System.Single] BlendShapeWeights
+Devex.SkinnedMeshRenderer: Devex.NativeStringList BlendShapeNames
 Devex.SkinnedMeshRenderer: Devex.NativeStringList InstanceShaderParameters
 Devex.SkinnedMeshRenderer: Devex.SkinnedMeshRenderer At(Void*)
 Devex.SkinnedMeshRenderer: Single& LodBias
@@ -2200,6 +2208,8 @@ Devex.SkinnedMeshRenderer: public Devex.AssetId& get_Material()
 Devex.SkinnedMeshRenderer: public Devex.AssetId& get_Mesh()
 Devex.SkinnedMeshRenderer: public Devex.NativeEntityList get_Bones()
 Devex.SkinnedMeshRenderer: public Devex.NativeList`1[Devex.Vec4] get_InstanceShaderValues()
+Devex.SkinnedMeshRenderer: public Devex.NativeList`1[System.Single] get_BlendShapeWeights()
+Devex.SkinnedMeshRenderer: public Devex.NativeStringList get_BlendShapeNames()
 Devex.SkinnedMeshRenderer: public Devex.NativeStringList get_InstanceShaderParameters()
 Devex.SkinnedMeshRenderer: public Single& get_LodBias()
 Devex.SkinnedMeshRenderer: public static System.String get_TypeName()
@@ -3417,6 +3427,7 @@ type Devex.AudioGroupAttribute
 type Devex.AudioListener
 type Devex.AudioSource
 type Devex.AudioSourceAttenuation
+type Devex.BlendShapes
 type Devex.Bootstrap
 type Devex.BoxCollider
 type Devex.BoxCollider2D

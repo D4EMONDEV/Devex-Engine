@@ -8,6 +8,8 @@ find_package(efsw CONFIG REQUIRED)
 find_package(unofficial-enet CONFIG REQUIRED)
 find_package(manifold CONFIG REQUIRED)
 find_package(fastgltf CONFIG REQUIRED)
+# Under fastgltf, for what it leaves to its users: the extras.
+find_package(simdjson CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(Freetype REQUIRED)
 find_package(glm CONFIG REQUIRED)
@@ -371,6 +373,7 @@ target_link_libraries(devex_asset_import
         devex_ufbx
         efsw::efsw
         fastgltf::fastgltf
+        simdjson::simdjson
 )
 if(TARGET basisu::basisu_encoder)
     target_link_libraries(devex_asset_import PRIVATE basisu::basisu_encoder)
@@ -602,6 +605,7 @@ target_sources(devex_scene
         src/scene/DynamicComponent.cpp
         src/scene/EntityCopy.cpp
         src/scene/FieldValue.cpp
+        src/scene/BlendShapes.cpp
         src/scene/InstanceShaderParameters.cpp
         src/scene/ModelInstantiation.cpp
         src/scene/PhysicsComponents.cpp
@@ -638,6 +642,7 @@ target_sources(devex_scene
             include/devex/scene/Entity.hpp
             include/devex/scene/EntityCopy.hpp
             include/devex/scene/FieldValue.hpp
+            include/devex/scene/BlendShapes.hpp
             include/devex/scene/InstanceShaderParameters.hpp
             include/devex/scene/ModelInstantiation.hpp
             include/devex/scene/PhysicsComponents.hpp

@@ -777,6 +777,21 @@ public class Listener : Component
     public override void LateUpdate(float delta) => Listed += Animation.Events.Length;
 }
 
+// Smiles, twice.
+public class Smiler : Component
+{
+    public string Shown = "";
+
+    public override void Update(float delta)
+    {
+        float before = Entity.GetBlendShape("smile");
+        Entity.SetBlendShape("smile", 0.25f);
+        Entity.SetBlendShape("blink", 1.0f);
+        Entity.SetBlendShape("smile", 0.75f);
+        Shown = $"{before} {Entity.GetBlendShape("smile")} {Entity.GetBlendShape("blink")}";
+    }
+}
+
 // Opens the door of its AnimationPlayer, and has it close once it is open.
 public class Doorman : Component
 {

@@ -18,6 +18,8 @@ struct SkinBounds
     std::vector<math::Aabb> joints;
     math::Aabb unweighted;
     bool bounded = true;
+    // How far the vertices may be from where the boxes had them, for a mesh given others.
+    float reach = 0.0f;
 
     [[nodiscard]] static SkinBounds of(const asset::MeshData& mesh)
     {
@@ -61,9 +63,10 @@ struct SkinBounds
                     if (!std::isfinite(matrix[column][row]))
                         return false;
             const auto center = math::Vec3(matrix * math::Vec4(box.centre(), 1.0f));
-            const auto half = glm::abs(math::Vec3(matrix[0])) * box.extent().x +
-                              glm::abs(math::Vec3(matrix[1])) * box.extent().y +
-                              glm::abs(math::Vec3(matrix[2])) * box.extent().z;
+            const auto extent = box.extent() + math::Vec3{reach};
+            const auto half = glm::abs(math::Vec3(matrix[0])) * extent.x +
+                              glm::abs(math::Vec3(matrix[1])) * extent.y +
+                              glm::abs(math::Vec3(matrix[2])) * extent.z;
             result.add(center - half);
             result.add(center + half);
             return true;

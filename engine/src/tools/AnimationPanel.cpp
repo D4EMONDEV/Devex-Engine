@@ -46,7 +46,9 @@ struct Track
     tracks.reserve(clip.joints.size());
     for (const std::string& joint : clip.joints)
     {
-        tracks.push_back({joint, {}});
+        // A blend shape by the node that shows its mesh, then its name.
+        const asset::BlendShapeName named = asset::splitBlendShapeJoint(joint);
+        tracks.push_back({named.shape.empty() ? joint : std::format("{} · {}", named.node, named.shape), {}});
     }
     for (const asset::AnimationChannel& channel : clip.channels)
     {

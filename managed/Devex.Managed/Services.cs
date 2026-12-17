@@ -816,6 +816,75 @@ public static unsafe class InstanceShaderParameters
 }
 
 /// <summary>
+/// The blend shapes of the mesh an object shows, the morph targets of its model: a smile, a closed eye. 0 is the mesh as it
+/// was made, 1 the whole shape. The clips of the model move them, as do the tracks of an AnimationPlayer and tweens, by
+/// "SkinnedMeshRenderer.blend_shapes/smile".
+/// </summary>
+public static class BlendShapes
+{
+    /// <summary>Shows as much of a shape of the mesh of the entity.</summary>
+    public static void SetBlendShape(this Entity entity, string name, float weight)
+    {
+        bool shown = false;
+        if (entity.TryGet(out SkinnedMeshRenderer skinned))
+        {
+            Set(skinned.BlendShapeNames, skinned.BlendShapeWeights, name, weight);
+            shown = true;
+        }
+        if (entity.TryGet(out MeshRenderer renderer))
+        {
+            Set(renderer.BlendShapeNames, renderer.BlendShapeWeights, name, weight);
+            shown = true;
+        }
+        if (!shown)
+        {
+            throw new InvalidOperationException($"'{entity.Name}' has no mesh to give {name} to");
+        }
+    }
+
+    /// <summary>The weight the entity gives the shape; 0 for one it gives none, which shows as its model has it.</summary>
+    public static float GetBlendShape(this Entity entity, string name)
+    {
+        if (entity.TryGet(out SkinnedMeshRenderer skinned) && Find(skinned.BlendShapeNames, name) is >= 0 and int bone &&
+            bone < skinned.BlendShapeWeights.Count)
+        {
+            return skinned.BlendShapeWeights[bone];
+        }
+        return entity.TryGet(out MeshRenderer renderer) && Find(renderer.BlendShapeNames, name) is >= 0 and int index &&
+               index < renderer.BlendShapeWeights.Count
+            ? renderer.BlendShapeWeights[index]
+            : 0.0f;
+    }
+
+    private static int Find(NativeStringList names, string name)
+    {
+        for (int index = 0; index < names.Count; ++index)
+        {
+            if (names[index] == name)
+            {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    private static void Set(NativeStringList names, NativeList<float> weights, string name, float weight)
+    {
+        int index = Find(names, name);
+        if (index < 0)
+        {
+            index = names.Count;
+            names.Add(name);
+        }
+        while (weights.Count <= index)
+        {
+            weights.Add(0.0f);
+        }
+        weights[index] = weight;
+    }
+}
+
+/// <summary>
 /// An event an animation played past: the entity of its Animator, SpriteAnimator or AnimationPlayer, and the name the animation gives it.
 /// </summary>
 public readonly record struct AnimationEvent(Entity Entity, string Name);

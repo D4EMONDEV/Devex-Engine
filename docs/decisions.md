@@ -42,6 +42,7 @@ mais seulement explicitement ici : le code suit ce document, pas l'inverse.
 | Sprites                  | Découpés à l'import de la texture, dessinés dans le rendu 3D       |
 | Animation des sprites    | Asset `.dvxframes` d'animations nommées, joué par `SpriteAnimator` |
 | Animation des champs     | `AnimationPlayer` de Godot : fichier `.dvxanims` partagé, clés sur n'importe quel champ |
+| Morph targets            | Formes par nom sur les renderers, mélangées comme des os, calculées sur le CPU quand elles changent |
 | Tri 2D                   | Couches de tri nommées du projet, ordre, puis distance ; `YSort` par la hauteur |
 | Caméra 2D                | `Camera2D` de Godot à côté d'une `Camera` : suivi, marges, limites, secousses |
 | Parallaxe                | `Parallax2D` de Godot, répété d'après ce que voit la caméra        |
@@ -6647,6 +6648,29 @@ sinon. Une punaise le garde quoi qu'on sélectionne.
 - **Les angles** de l'inspecteur choisissent désormais l'écriture qui tourne le moins sur X et Z : un quart de tour et plus sur Y
   s'affichait 180, 75, 180.
 - **Exemple** : `assets/scenes/animations.dvxscene` du bac à sable, une petite scène jouée sans aucun code.
+
+**Les morph targets** de glTF et de FBX s'importent avec leurs noms, leurs normales et leurs animations. Elles s'appellent *Blend
+Shapes*, comme dans Godot et Unity.
+
+- **Leurs poids sont sur le renderer**, par nom (`blend_shape_names`, `blend_shape_weights`), comme les uniforms d'instance ; une forme
+  sans poids garde celui de son fichier. L'inspecteur les montre dans un groupe *Blend Shapes*, avec leurs losanges. Les pistes et
+  les tweens les nomment `MeshRenderer.blend_shapes/smile`, et le C# `entity.SetBlendShape("smile", 0.5f)`.
+- **Dans un clip, une forme est un os de plus**, nommé d'après le nœud qui montre le maillage puis la forme. Les fondus, les arbres de
+  mélange, les couches et leurs masques d'un `.dvxanimator` la mélangent donc sans une ligne de plus : un sourire se pose en
+  couche par-dessus une marche. Écarté : des pistes à part, qu'il aurait fallu mélanger une seconde fois.
+- **Calculées sur le CPU, et seulement quand un poids change** : chaque objet qui montre une forme reçoit une copie de son maillage, dont
+  les sommets ne sont réécrits qu'à ce moment-là ; un visage immobile ne coûte plus rien. C'est le même code pour Vulkan, OpenGL et WebGPU, et
+  les ombres, la peau, la sélection et les shaders de projet suivent sans le savoir. Seuls les sommets déplacés sont gardés et
+  parcourus. Écarté : le calcul dans les shaders, à écrire trois fois, et impossible en OpenGL ES 3.0 sans ranger les formes dans
+  des textures. À revoir si des foules entières parlent en même temps.
+- **Un maillage qui montre une forme se dessine en entier** : ses niveaux de détail n'ont pas les formes, et reviennent dès que tous
+  ses poids sont à zéro.
+- **Les normales** sont celles du fichier pour glTF. Celles des FBX sont souvent écrites à zéro (Blender le fait) : elles sont refaites
+  d'après les triangles.
+- **Limites** : les vecteurs de mouvement ignorent la déformation, et les formes intermédiaires d'un même canal FBX se réduisent à la
+  dernière.
+- **Les modèles s'importent de nouveau** à l'ouverture du projet : l'artefact des maillages passe à sa version 7.
+- `scripts/make_sample_blob.py` fabrique avec Blender le personnage du bac à sable.
 - **À dire à la prochaine version** : `AnimationPlayer` est désormais un composant du moteur. Un composant C# d'un projet qui porte ce
   nom est ignoré : même conseil que pour les composants 2D ci-dessus.
 
@@ -7088,7 +7112,7 @@ publier. L'ordre retenu, à la manière de Godot :
   déchargement des assets qui ne servent plus.
 - **Textures partagées** : une image utilisée par un modèle et présente dans le projet est
   importée deux fois ; relier les deux demandera de connaître son rôle (couleur, normale).
-- **Import 3D, la suite** : caméras et lumières des fichiers, morph targets (glTF et FBX),
+- **Import 3D, la suite** : caméras et lumières des fichiers,
   matériaux par instance, rétablir les chemins absolus
   des images, modèles placés qui suivent leur fichier (préfabs de modèles), options d'import
   des animations (découpage d'une pile en clips, fréquence d'échantillonnage).

@@ -870,6 +870,18 @@ core::Result<MeshHandle> WebGpuRenderer::createMesh(const asset::MeshData& mesh)
     return m_meshes.insert(std::move(gpu));
 }
 
+core::Result<void> WebGpuRenderer::updateMesh(MeshHandle mesh, std::span<const asset::Vertex> vertices, float)
+{
+    const GpuMesh* const found = m_meshes.find(mesh);
+    if (found == nullptr || vertices.size() != found->vertexCount)
+    {
+        return core::makeError(core::ErrorCode::InvalidArgument, "a mesh keeps its {} vertices", found != nullptr ? found->vertexCount : 0);
+    }
+    // The queue copies it before the commands of the frame, and after those of the frames before.
+    m_queue.WriteBuffer(found->vertices, 0, vertices.data(), vertices.size_bytes());
+    return {};
+}
+
 bool WebGpuRenderer::isReady(MeshHandle mesh) const noexcept
 {
     return m_meshes.contains(mesh);

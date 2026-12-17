@@ -147,6 +147,19 @@ core::Result<void> validate(const MeshData& mesh)
             }
         }
     }
+    for (auto shape = mesh.blendShapes.begin(); shape != mesh.blendShapes.end(); ++shape)
+    {
+        if (shape->name.empty() || std::any_of(mesh.blendShapes.begin(), shape, [&](const BlendShape& other) { return other.name == shape->name; }))
+        {
+            return core::makeError(core::ErrorCode::InvalidArgument, "the blend shapes need names that differ: '{}'", shape->name);
+        }
+        if (!std::isfinite(shape->weight) || std::ranges::any_of(shape->deltas, [&mesh](const BlendShapeDelta& delta) {
+                return delta.vertex >= mesh.vertices.size() || !finiteVector(delta.position) || !finiteVector(delta.normal);
+            }))
+        {
+            return core::makeError(core::ErrorCode::InvalidArgument, "the blend shape '{}' moves a vertex the mesh does not have, or nowhere", shape->name);
+        }
+    }
     if (mesh.lods.size() > 4)
         return core::makeError(core::ErrorCode::InvalidArgument, "a mesh has at most four LODs");
     float previousError = 0.0f;
@@ -187,6 +200,94 @@ std::vector<Submesh> submeshesOf(const MeshData& mesh)
         return mesh.submeshes;
     }
     return {Submesh{.firstIndex = 0, .indexCount = static_cast<std::uint32_t>(mesh.indices.size())}};
+}
+
+void blendVertices(const MeshData& mesh, std::span<const float> weights, std::vector<Vertex>& vertices)
+{
+    vertices.assign(mesh.vertices.begin(), mesh.vertices.end());
+    for (std::size_t index = 0; index < std::min(mesh.blendShapes.size(), weights.size()); ++index)
+    {
+        const float weight = weights[index];
+        if (weight == 0.0f)
+        {
+            continue;
+        }
+        for (const BlendShapeDelta& delta : mesh.blendShapes[index].deltas)
+        {
+            vertices[delta.vertex].position += delta.position * weight;
+            vertices[delta.vertex].normal += delta.normal * weight;
+        }
+    }
+    for (std::size_t index = 0; index < std::min(mesh.blendShapes.size(), weights.size()); ++index)
+    {
+        for (const BlendShapeDelta& delta : weights[index] != 0.0f ? std::span<const BlendShapeDelta>(mesh.blendShapes[index].deltas) : std::span<const BlendShapeDelta>{})
+        {
+            Vertex& vertex = vertices[delta.vertex];
+            const float length = math::length(vertex.normal);
+            vertex.normal = length > 1.0e-6f ? vertex.normal / length : mesh.vertices[delta.vertex].normal;
+            const math::Vec3 along(vertex.tangent);
+            const math::Vec3 straight = along - vertex.normal * math::dot(vertex.normal, along);
+            if (const float size = math::length(straight); size > 1.0e-6f)
+            {
+                vertex.tangent = math::Vec4(straight / size, vertex.tangent.w);
+            }
+        }
+    }
+}
+
+float blendReach(const MeshData& mesh, std::span<const float> weights) noexcept
+{
+    float reach = 0.0f;
+    for (std::size_t index = 0; index < std::min(mesh.blendShapes.size(), weights.size()); ++index)
+    {
+        if (weights[index] == 0.0f)
+        {
+            continue;
+        }
+        float farthest = 0.0f;
+        for (const BlendShapeDelta& delta : mesh.blendShapes[index].deltas)
+        {
+            farthest = std::max(farthest, math::dot(delta.position, delta.position));
+        }
+        reach += std::sqrt(farthest) * std::abs(weights[index]);
+    }
+    return reach;
+}
+
+void computeBlendNormals(MeshData& mesh, std::span<const std::size_t> shapes)
+{
+    if (shapes.empty())
+    {
+        return;
+    }
+    // The normals of the triangles before and after: what changes between them, whatever the file made of the normals.
+    MeshData flat{.vertices = mesh.vertices, .indices = mesh.indices};
+    computeNormals(flat);
+    for (const std::size_t index : shapes)
+    {
+        BlendShape& shape = mesh.blendShapes[index];
+        MeshData moved{.vertices = mesh.vertices, .indices = mesh.indices};
+        for (const BlendShapeDelta& delta : shape.deltas)
+        {
+            moved.vertices[delta.vertex].position += delta.position;
+        }
+        computeNormals(moved);
+        // The neighbours of what moves turn too.
+        std::vector<math::Vec3> positions(mesh.vertices.size(), math::Vec3{0.0f});
+        for (const BlendShapeDelta& delta : shape.deltas)
+        {
+            positions[delta.vertex] = delta.position;
+        }
+        shape.deltas.clear();
+        for (std::size_t vertex = 0; vertex < mesh.vertices.size(); ++vertex)
+        {
+            const math::Vec3 turn = moved.vertices[vertex].normal - flat.vertices[vertex].normal;
+            if (positions[vertex] != math::Vec3{0.0f} || math::dot(turn, turn) > 1.0e-8f)
+            {
+                shape.deltas.push_back({.vertex = static_cast<std::uint32_t>(vertex), .position = positions[vertex], .normal = turn});
+            }
+        }
+    }
 }
 
 void computeNormals(MeshData& mesh)
@@ -279,6 +380,8 @@ void computeTangents(MeshData& mesh)
     std::vector<Vertex> vertices;
     std::vector<VertexSkin> skin;
     std::vector<VertexExtra> extras;
+    // For a mesh with blend shapes: the vertex each one comes from.
+    std::vector<std::uint32_t> sources;
     vertices.reserve(mesh.vertices.size());
     for (std::size_t index = 0; index < job.corners.size(); ++index)
     {
@@ -294,6 +397,12 @@ void computeTangents(MeshData& mesh)
         {
             key.append(reinterpret_cast<const char*>(&extra), sizeof(VertexExtra));
         }
+        // And those its blend shapes may move apart: only the corners of one vertex come together again.
+        const std::uint32_t source = mesh.indices[index];
+        if (!mesh.blendShapes.empty())
+        {
+            key.append(reinterpret_cast<const char*>(&source), sizeof(source));
+        }
         const auto [found, inserted] =
             welded.try_emplace(std::move(key), static_cast<std::uint32_t>(vertices.size()));
         if (inserted)
@@ -307,8 +416,36 @@ void computeTangents(MeshData& mesh)
             {
                 extras.push_back(extra);
             }
+            if (!mesh.blendShapes.empty())
+            {
+                sources.push_back(source);
+            }
         }
         mesh.indices[index] = found->second;
+    }
+    if (!mesh.blendShapes.empty())
+    {
+        // Each vertex moves as the one it comes from.
+        const std::size_t former = mesh.vertices.size();
+        for (BlendShape& shape : mesh.blendShapes)
+        {
+            std::vector<std::int32_t> deltaOf(former, -1);
+            for (std::size_t delta = 0; delta < shape.deltas.size(); ++delta)
+            {
+                deltaOf[shape.deltas[delta].vertex] = static_cast<std::int32_t>(delta);
+            }
+            std::vector<BlendShapeDelta> deltas;
+            deltas.reserve(shape.deltas.size());
+            for (std::size_t vertex = 0; vertex < sources.size(); ++vertex)
+            {
+                if (const std::int32_t delta = deltaOf[sources[vertex]]; delta >= 0)
+                {
+                    deltas.push_back(shape.deltas[static_cast<std::size_t>(delta)]);
+                    deltas.back().vertex = static_cast<std::uint32_t>(vertex);
+                }
+            }
+            shape.deltas = std::move(deltas);
+        }
     }
     mesh.vertices = std::move(vertices);
     mesh.skin = std::move(skin);

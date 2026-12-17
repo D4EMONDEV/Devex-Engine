@@ -23,6 +23,24 @@ keys = list(key(0, vec3(2.2, 6, 0), "step"), key(2.5, vec3(2.2, 6, 0), "out_boun
 [track target="Crate" field="Transform.scale"]
 keys = list(key(6.1, vec3(1, 1, 1), "in_out_sine"), key(6.5, vec3(1.15, 0.8, 1.15), "out_back"), key(6.9, vec3(1, 1, 1)))
 
+[track target="Blob" field="Transform.position"]
+keys = list(key(3.1, vec3(1.05, 0, 1.2), "out_quad"), key(3.3, vec3(0.95, 0.35, 1.2), "in_quad"), key(3.5, vec3(0.8, 0, 1.2)), key(6.8, vec3(0.8, 0, 1.2), "in_out_sine"), key(7.6, vec3(1.05, 0, 1.2)))
+
+[track target="Blob" field="MeshRenderer.blend_shapes/blink"]
+keys = list(key(0.8, 0), key(0.9, 1), key(1, 0), key(5.2, 0), key(5.3, 1), key(5.4, 0))
+
+[track target="Blob" field="MeshRenderer.blend_shapes/surprise"]
+keys = list(key(2.4, 0, "out_back"), key(2.8, 1), key(4.4, 1, "in_out_sine"), key(4.8, 0))
+
+[track target="Blob" field="MeshRenderer.blend_shapes/open"]
+keys = list(key(2.5, 0, "out_cubic"), key(2.8, 0.9), key(3.6, 0.6, "in_out_sine"), key(4.6, 0))
+
+[track target="Blob" field="MeshRenderer.blend_shapes/smile"]
+keys = list(key(0, 0.5), key(2.4, 0.5), key(2.7, 0), key(4.6, 0, "in_out_sine"), key(5.2, 1), key(7.4, 1, "in_out_sine"), key(8, 0.5))
+
+[track target="Blob" field="MeshRenderer.blend_shapes/squash"]
+keys = list(key(3.5, 0, "out_quad"), key(3.6, 0.8, "out_back"), key(3.9, 0))
+
 [track target="Titles/Title" field="UiRect.offset_min"]
 keys = list(key(0, vec2(-1920, 60), "out_cubic"), key(1.2, vec2(0, 60)), key(6.8, vec2(0, 60), "in_cubic"), key(7.8, vec2(1920, 60)))
 

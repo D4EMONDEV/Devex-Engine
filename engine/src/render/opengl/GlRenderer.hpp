@@ -96,6 +96,7 @@ public:
     [[nodiscard]] core::Result<std::string> describeGraphics() const override;
 
     [[nodiscard]] core::Result<MeshHandle> createMesh(const asset::MeshData& mesh) override;
+    [[nodiscard]] core::Result<void> updateMesh(MeshHandle mesh, std::span<const asset::Vertex> vertices, float reach) override;
     [[nodiscard]] bool isReady(MeshHandle mesh) const noexcept override;
     [[nodiscard]] bool isReady(TextureHandle texture) const noexcept override;
     void destroyMesh(MeshHandle mesh) override;
@@ -152,6 +153,7 @@ private:
         gl::GLuint skin = 0;
         gl::GLuint extras = 0;
         gl::GLuint array = 0;
+        std::uint32_t vertexCount = 0;
         std::vector<asset::Submesh> submeshes;
         math::Aabb bounds;
     };

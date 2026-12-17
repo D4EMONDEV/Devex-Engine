@@ -139,6 +139,7 @@ void Clip::sample(float time, std::span<JointPose> poses) const
         switch (channel.path)
         {
         case AnimationPath::Translation:
+        case AnimationPath::Weight:
             pose.translation = math::Vec3(value);
             pose.hasTranslation = true;
             break;

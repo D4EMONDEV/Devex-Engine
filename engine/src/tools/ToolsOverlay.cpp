@@ -1221,6 +1221,11 @@ void ToolsOverlay::setNavigationSources(std::function<const asset::MeshData*(ass
     m_state->navMeshes = std::move(navMeshes);
 }
 
+void ToolsOverlay::setBlendShapes(std::function<std::vector<std::pair<std::string, float>>(asset::AssetId)> shapes)
+{
+    m_state->blendShapes = std::move(shapes);
+}
+
 void ToolsOverlay::setMemoryReport(std::function<asset::MemoryReport()> report)
 {
     m_state->memoryReport = std::move(report);

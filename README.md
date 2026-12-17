@@ -134,7 +134,8 @@ leurs valeurs par défaut.
 - `Devex::Animation` : clips d'animation importés des modèles glTF et FBX, squelettes faits d'entités,
   `Animator` qui joue un clip avec fondu croisé ou une machine à états `.dvxanimator` (paramètres,
   transitions conditionnelles, arbres de mélange 1D et 2D, états de sprites, couches en
-  remplacement ou en ajout sur les os de leur masque), root motion
+  remplacement ou en ajout sur les os de leur masque), formes des maillages (blend shapes, les morph targets de
+  glTF et FBX) mélangées comme des os, root motion
   optionnel, skinning des maillages sur le GPU (compute partagé ou vertex shader) ; tweens de tout
   champ numérique, vectoriel, de couleur ou de rotation
   d'un composant (délai, boucles, aller-retour, séquences), par code ou par le composant
@@ -249,7 +250,7 @@ leurs valeurs par défaut.
 - `Devex.Managed` : l'API C# du moteur (`Component`, `Entity`, `Scene`, `Input`, `Physics`, `Audio`,
   `Animation` (avec ses événements, `OnAnimationEvent` et `OnAnimationFinished`), `Navigation`, `Tween`, `Particles`,
   `Tilemaps`, `Ui`, `Prefabs`, `Assets`, `Materials`,
-  `InstanceShaderParameters`, `Saves`, `PlayerSettings`, `Time`, `Log`,
+  `InstanceShaderParameters`, `BlendShapes`, `Saves`, `PlayerSettings`, `Time`, `Log`,
   `Profiler`, maths), les coroutines `async Coroutine` (`Wait.Seconds`, `Wait.Until`, tweens et
   tâches attendus sur le thread du jeu) et les vues des composants du
   moteur, compilée dans `bin/managed` quand le SDK .NET est installé ;

@@ -152,6 +152,11 @@ bool AssetManager::apply(FinishedLoad& load)
         {
             mesh.submeshMaterials.push_back(submesh.material);
         }
+        for (const asset::BlendShape& shape : data->blendShapes)
+        {
+            mesh.blendShapes.push_back(shape.name);
+            mesh.blendShapeWeights.push_back(shape.weight);
+        }
         // A reimported mesh replaces the previous one, which was drawn until now.
         releaseMesh(load.id);
         m_meshes.insert_or_assign(load.id, OwnedMesh{std::move(mesh), true});
@@ -212,6 +217,16 @@ void AssetManager::finishLoads(std::size_t byteBudget)
     {
         refreshMaterials();
     }
+    // The faces no one has drawn for a while.
+    ++m_frames;
+    std::erase_if(m_blendedMeshes, [this](const auto& entry) {
+        const bool gone = entry.second.lastAsked + 120 < m_frames;
+        if (gone && m_renderer != nullptr)
+        {
+            m_renderer->destroyMesh(entry.second.handle);
+        }
+        return gone;
+    });
 }
 
 void AssetManager::preload(asset::AssetId id)
@@ -377,6 +392,82 @@ const LoadedMesh* AssetManager::mesh(asset::AssetId id)
         found = m_meshes.find(id);
     }
     return found != m_meshes.end() ? &found->second.mesh : nullptr;
+}
+
+render::MeshHandle AssetManager::blendedMesh(std::uint64_t object, asset::AssetId id, std::span<const std::string> names,
+                                             std::span<const float> weights)
+{
+    const LoadedMesh* const loaded = mesh(id);
+    if (loaded == nullptr || loaded->blendShapes.empty())
+    {
+        return loaded != nullptr ? loaded->handle : render::MeshHandle{};
+    }
+    std::vector<float> shown = loaded->blendShapeWeights;
+    bool any = false;
+    for (std::size_t index = 0; index < shown.size(); ++index)
+    {
+        const auto given = std::ranges::find(names, loaded->blendShapes[index]);
+        if (const auto at = static_cast<std::size_t>(std::distance(names.begin(), given)); at < std::min(names.size(), weights.size()))
+        {
+            shown[index] = std::isfinite(weights[at]) ? weights[at] : 0.0f;
+        }
+        any |= std::abs(shown[index]) > 1.0e-4f;
+    }
+    const auto found = m_blendedMeshes.find(object);
+    if (!any || m_renderer == nullptr)
+    {
+        return loaded->handle;
+    }
+    const bool known = found != m_blendedMeshes.end() && found->second.mesh == id;
+    if (known && found->second.weights == shown)
+    {
+        found->second.lastAsked = m_frames;
+        return m_renderer->isReady(found->second.handle) ? found->second.handle : loaded->handle;
+    }
+    const render::MeshHandle whole = loaded->handle;
+    const asset::MeshData* const data = meshData(id);
+    if (data == nullptr || data->blendShapes.size() != shown.size())
+    {
+        return whole;
+    }
+    asset::blendVertices(*data, shown, m_blendedVertices);
+    const float reach = asset::blendReach(*data, shown);
+    if (known)
+    {
+        if (core::Result<void> updated = m_renderer->updateMesh(found->second.handle, m_blendedVertices, reach); !updated)
+        {
+            DEVEX_LOG_WARNING("Cannot show the blend shapes of mesh {}: {}", id.uuid, updated.error());
+            return whole;
+        }
+        found->second.weights = std::move(shown);
+        found->second.lastAsked = m_frames;
+        return m_renderer->isReady(found->second.handle) ? found->second.handle : whole;
+    }
+    asset::MeshData copy{.vertices = data->vertices,
+                         .indices = data->indices,
+                         .submeshes = data->submeshes,
+                         .skin = data->skin,
+                         .extras = data->extras,
+                         .inverseBind = data->inverseBind,
+                         .bounds = data->bounds};
+    const core::Result<render::MeshHandle> made = m_renderer->createMesh(copy);
+    if (!made)
+    {
+        DEVEX_LOG_WARNING("Cannot show the blend shapes of mesh {}: {}", id.uuid, made.error());
+        return whole;
+    }
+    if (core::Result<void> updated = m_renderer->updateMesh(*made, m_blendedVertices, reach); !updated)
+    {
+        DEVEX_LOG_WARNING("Cannot show the blend shapes of mesh {}: {}", id.uuid, updated.error());
+        m_renderer->destroyMesh(*made);
+        return whole;
+    }
+    if (found != m_blendedMeshes.end())
+    {
+        m_renderer->destroyMesh(found->second.handle);
+    }
+    m_blendedMeshes.insert_or_assign(object, BlendedMesh{.mesh = id, .handle = *made, .weights = std::move(shown), .lastAsked = m_frames});
+    return m_renderer->isReady(*made) ? *made : whole;
 }
 
 render::MaterialHandle AssetManager::material(asset::AssetId id)
@@ -1578,6 +1669,13 @@ void AssetManager::releaseMesh(asset::AssetId id)
         }
         m_meshes.erase(found);
     }
+    std::erase_if(m_blendedMeshes, [&](const auto& entry) {
+        if (entry.second.mesh == id && m_renderer != nullptr)
+        {
+            m_renderer->destroyMesh(entry.second.handle);
+        }
+        return entry.second.mesh == id;
+    });
 }
 
 void AssetManager::releaseTexture(asset::AssetId id)

@@ -4,6 +4,7 @@
 
 #include <devex/animation/SpriteAnimation.hpp>
 #include <devex/core/Log.hpp>
+#include <devex/scene/BlendShapes.hpp>
 #include <devex/scene/AnimationComponents.hpp>
 #include <devex/scene/Components.hpp>
 #include <devex/scene/PhysicsComponents.hpp>
@@ -54,11 +55,19 @@ void collectBones(const Scene& scene, Entity entity, std::vector<Entity>& bones,
     }
 }
 
-// Writes a pose into the local transforms of the bones it drives.
-void applyPose(Scene& scene, std::span<const Entity> bones, std::span<const JointPose> poses)
+// Writes a pose into the local transforms of the bones it drives, and into the blend shapes, where `shapes` names one.
+void applyPose(Scene& scene, std::span<const Entity> bones, std::span<const std::string> shapes, std::span<const JointPose> poses)
 {
     for (std::size_t index = 0; index < bones.size() && index < poses.size(); ++index)
     {
+        if (index < shapes.size() && !shapes[index].empty())
+        {
+            if (poses[index].hasTranslation)
+            {
+                scene::setBlendShape(scene, bones[index], shapes[index], poses[index].translation.x);
+            }
+            continue;
+        }
         Transform* const transform = scene.tryGet<Transform>(bones[index]);
         const JointPose& pose = poses[index];
         if (transform == nullptr)
@@ -307,7 +316,12 @@ struct AnimationWorld::Implementation
         // The masks of the layers are found again once the bones or the controller change.
         bool masksStale = true;
 
+        // The bones, then the blend shapes the clips name: the entity that shows the mesh, and the shape in `shapes`, empty for
+        // a bone.
         std::vector<Entity> bones;
+        std::vector<std::string> shapes;
+        // The weights the shapes had before anything played, kept by the name of their joint.
+        std::unordered_map<std::string, float> shapeRests;
         std::unordered_map<std::string, std::uint32_t> boneIndex;
         std::vector<std::int32_t> joints;
         // The topmost bone a clip moves, which root motion takes from the pose.
@@ -387,8 +401,7 @@ struct AnimationWorld::Implementation
         playback.bones.clear();
         playback.boneIndex.clear();
         collectBones(sceneToRead, playback.entity, playback.bones, playback.boneIndex);
-        playback.joints = mapJoints(playback, playback.clip.get());
-        playback.previousJoints = mapJoints(playback, playback.previous.get());
+        playback.shapes.assign(playback.bones.size(), std::string{});
         playback.bindings.clear();
         playback.driven.assign(playback.bones.size(), 0);
         playback.masksStale = true;
@@ -411,9 +424,41 @@ struct AnimationWorld::Implementation
             }
             playback.rest.push_back(found->second);
         }
+        playback.joints = mapJoints(sceneToRead, playback, playback.clip.get());
+        playback.previousJoints = mapJoints(sceneToRead, playback, playback.previous.get());
     }
 
-    [[nodiscard]] static std::vector<std::int32_t> mapJoints(const Playback& playback, const Clip* clip)
+    // The blend shape a joint of a clip names takes a place after the bones, when the entity that shows the mesh is there.
+    [[nodiscard]] static std::int32_t bindShape(const Scene& sceneToRead, Playback& playback, const std::string& joint)
+    {
+        const asset::BlendShapeName named = asset::splitBlendShapeJoint(joint);
+        const auto node = named.shape.empty() ? playback.boneIndex.end() : playback.boneIndex.find(std::string(named.node));
+        if (node == playback.boneIndex.end())
+        {
+            return -1;
+        }
+        const Entity entity = playback.bones[node->second];
+        if (!sceneToRead.isAlive(entity) || (!sceneToRead.has<scene::SkinnedMeshRenderer>(entity) && !sceneToRead.has<scene::MeshRenderer>(entity)))
+        {
+            return -1;
+        }
+        const auto index = static_cast<std::uint32_t>(playback.bones.size());
+        const auto rest = playback.shapeRests.try_emplace(joint, 0.0f);
+        if (rest.second)
+        {
+            // Only read here.
+            rest.first->second = scene::blendShape(const_cast<Scene&>(sceneToRead), entity, named.shape).value_or(0.0f);
+        }
+        playback.boneIndex.emplace(joint, index);
+        playback.bones.push_back(entity);
+        playback.shapes.emplace_back(named.shape);
+        playback.driven.push_back(0);
+        playback.rest.push_back(JointPose{.translation = {rest.first->second, 0.0f, 0.0f}, .hasTranslation = true});
+        playback.masksStale = true;
+        return static_cast<std::int32_t>(index);
+    }
+
+    [[nodiscard]] static std::vector<std::int32_t> mapJoints(const Scene& sceneToRead, Playback& playback, const Clip* clip)
     {
         std::vector<std::int32_t> joints;
         if (clip == nullptr)
@@ -423,7 +468,7 @@ struct AnimationWorld::Implementation
         for (const std::string& name : clip->joints())
         {
             const auto found = playback.boneIndex.find(name);
-            joints.push_back(found != playback.boneIndex.end() ? static_cast<std::int32_t>(found->second) : -1);
+            joints.push_back(found != playback.boneIndex.end() ? static_cast<std::int32_t>(found->second) : bindShape(sceneToRead, playback, name));
         }
         return joints;
     }
@@ -440,7 +485,7 @@ struct AnimationWorld::Implementation
     {
         for (const std::int32_t bone : joints)
         {
-            if (bone < 0)
+            if (bone < 0 || !playback.shapes[static_cast<std::size_t>(bone)].empty())
             {
                 continue;
             }
@@ -480,7 +525,7 @@ struct AnimationWorld::Implementation
         playback.time = 0.0f;
         playback.playing = playback.clip != nullptr;
         playback.hasRootTranslation = false;
-        playback.joints = mapJoints(playback, playback.clip.get());
+        playback.joints = mapJoints(sceneToRead, playback, playback.clip.get());
         if (playback.clip != nullptr && bonesAreStale(sceneToRead, playback))
         {
             bindBones(sceneToRead, playback);
@@ -597,7 +642,7 @@ struct AnimationWorld::Implementation
         }
 
         applyRootMotion(sceneToWrite, playback, animator, playback.joints, wrapped, delta);
-        applyPose(sceneToWrite, playback.bones, playback.pose);
+        applyPose(sceneToWrite, playback.bones, playback.shapes, playback.pose);
     }
 
     // Reads the joints of a clip into the bones they drive.
@@ -607,7 +652,7 @@ struct AnimationWorld::Implementation
         clip.sample(time, sampled);
         for (std::size_t joint = 0; joint < joints.size() && joint < sampled.size(); ++joint)
         {
-            if (joints[joint] >= 0)
+            if (joints[joint] >= 0 && static_cast<std::size_t>(joints[joint]) < pose.size())
             {
                 pose[static_cast<std::size_t>(joints[joint])] = sampled[joint];
             }
@@ -878,7 +923,10 @@ struct AnimationWorld::Implementation
         if (created)
         {
             found->second.clip = clipOf(clip);
-            found->second.joints = mapJoints(playback, found->second.clip.get());
+            if (scene != nullptr)
+            {
+                found->second.joints = mapJoints(*scene, playback, found->second.clip.get());
+            }
             // The properties it drives, as its first frame has them.
             if (found->second.clip != nullptr)
             {
@@ -1177,7 +1225,7 @@ struct AnimationWorld::Implementation
             layOver(playback.pose, playback.layered, playback.layeredCovered, playback.layers[index].mask, playback.rest, weight,
                     playback.controller->layers[index].blending == asset::AnimatorLayerBlend::Additive);
         }
-        applyPose(sceneToWrite, playback.bones, playback.pose);
+        applyPose(sceneToWrite, playback.bones, playback.shapes, playback.pose);
     }
 
     // The events of a clip between two of its times, as its playback goes: from `from`, included, to
@@ -1349,7 +1397,7 @@ void AnimationWorld::update(scene::Scene& scene, core::Duration delta)
             {
                 playback.clipId = animator.clip;
                 playback.clip = world.clipOf(animator.clip);
-                playback.joints = Implementation::mapJoints(playback, playback.clip.get());
+                playback.joints = Implementation::mapJoints(scene, playback, playback.clip.get());
             }
         }
         else if (playback.clipId != animator.clip)
@@ -1664,15 +1712,25 @@ void applyClip(scene::Scene& scene, scene::Entity entity, const Clip& clip, floa
     clip.sample(time, sampled);
 
     std::vector<JointPose> pose(bones.size());
+    std::vector<std::string> shapes(bones.size());
     for (std::size_t joint = 0; joint < clip.joints().size(); ++joint)
     {
-        const auto found = byName.find(clip.joints()[joint]);
-        if (found != byName.end())
+        const asset::BlendShapeName named = asset::splitBlendShapeJoint(clip.joints()[joint]);
+        const auto found = byName.find(std::string(named.node));
+        if (found == byName.end())
+        {
+            continue;
+        }
+        if (named.shape.empty())
         {
             pose[found->second] = sampled[joint];
+            continue;
         }
+        bones.push_back(bones[found->second]);
+        shapes.emplace_back(named.shape);
+        pose.push_back(sampled[joint]);
     }
-    applyPose(scene, bones, pose);
+    applyPose(scene, bones, shapes, pose);
 }
 
 std::vector<float> linearBlendWeights(std::span<const float> thresholds, float value)

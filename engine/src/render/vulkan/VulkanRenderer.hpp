@@ -73,6 +73,7 @@ public:
     [[nodiscard]] static core::Result<void> probe(const platform::Platform& platform);
 
     [[nodiscard]] core::Result<MeshHandle> createMesh(const asset::MeshData& mesh) override;
+    [[nodiscard]] core::Result<void> updateMesh(MeshHandle mesh, std::span<const asset::Vertex> vertices, float reach) override;
     [[nodiscard]] bool isReady(MeshHandle mesh) const noexcept override;
     [[nodiscard]] bool isReady(TextureHandle texture) const noexcept override;
     void destroyMesh(MeshHandle mesh) override;
@@ -383,6 +384,22 @@ private:
         std::uint32_t extras = 0;
         // False until a frame has recorded the copy of its data: it is not drawn before.
         bool ready = false;
+        // Of a mesh given other vertices: buffers written in turn, each once no frame in flight reads it, with the frame
+        // that last did; the one read now, and where the mesh was made.
+        struct Written
+        {
+            Buffer buffer;
+            std::uint64_t lastUsed = 0;
+        };
+        std::vector<Written> written;
+        std::size_t current = 0;
+        math::Aabb madeBounds;
+        std::vector<GpuVertexExtra> madeExtras;
+
+        [[nodiscard]] VkDeviceAddress vertexAddress() const
+        {
+            return written.empty() ? vertices.deviceAddress() : written[current].buffer.deviceAddress();
+        }
     };
 
     // A destroyed mesh waiting for the frames that may still reference it.
@@ -1077,6 +1094,8 @@ private:
     std::chrono::steady_clock::time_point m_startTime = std::chrono::steady_clock::now();
     float m_time = 0.0f;
     float m_previousTime = 0.0f;
+    // Counts the meshes given other vertices, whose shadows are then drawn again.
+    std::uint64_t m_writtenMeshes = 0;
     std::uint64_t m_materialVersion = 1;
     bool m_materialsChanged = true;
 

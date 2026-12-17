@@ -19,6 +19,8 @@ enum class AnimationPath : std::uint8_t
     Translation = 1,
     Rotation = 2,
     Scale = 3,
+    // The weight of a blend shape, one number, of a joint whose name says both: see blendShapeJoint.
+    Weight = 4,
 };
 
 // How values are read between two keys, as glTF defines them.
@@ -31,11 +33,22 @@ enum class AnimationInterpolation : std::uint8_t
     CubicSpline = 3,
 };
 
-// Floats per value: three for a translation or a scale, four for a rotation.
+// Floats per value: three for a translation or a scale, four for a rotation, one for a weight.
 [[nodiscard]] DEVEX_API std::size_t componentCount(AnimationPath path) noexcept;
 
 [[nodiscard]] DEVEX_API std::string_view toString(AnimationPath path) noexcept;
 [[nodiscard]] DEVEX_API std::string_view toString(AnimationInterpolation interpolation) noexcept;
+
+// A blend shape stands among the joints of a clip under the name of the node that shows the mesh, then its own: the poses of
+// clips fade, mix and lay over each other for the shapes of a face as they do for its bones.
+[[nodiscard]] DEVEX_API std::string blendShapeJoint(std::string_view node, std::string_view shape);
+struct DEVEX_API BlendShapeName
+{
+    std::string_view node;
+    std::string_view shape;
+};
+// The two names, the shape empty for a bone.
+[[nodiscard]] DEVEX_API BlendShapeName splitBlendShapeJoint(std::string_view joint) noexcept;
 
 // The keys of one property of one joint, in seconds from the start of the clip.
 struct DEVEX_API AnimationChannel

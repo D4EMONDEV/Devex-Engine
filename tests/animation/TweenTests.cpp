@@ -1,6 +1,7 @@
 #include <devex/animation/TweenWorld.hpp>
 #include <devex/asset/CurveData.hpp>
 #include <devex/scene/AnimationComponents.hpp>
+#include <devex/scene/BlendShapes.hpp>
 #include <devex/scene/Components.hpp>
 #include <devex/scene/InstanceShaderParameters.hpp>
 #include <devex/scene/Scene.hpp>
@@ -403,4 +404,19 @@ TEST_CASE("Tweens reach the instance uniforms of renderers, from the default of 
     const Entity crate = box(scene);
     CHECK_FALSE(tweens.play(scene, {.entity = crate, .field = "Transform.instance_shader_parameters/flash"}));
     CHECK_FALSE(tweens.play(scene, {.entity = knight, .field = "SpriteRenderer.instance_shader_parameters/"}));
+}
+
+TEST_CASE("A tween moves a blend shape from the weight it has", "[animation][tween][blendshapes]")
+{
+    Scene scene;
+    const Entity entity = box(scene);
+    TweenWorld tweens;
+    CHECK_FALSE(tweens.play(scene, {.entity = entity, .field = "MeshRenderer.blend_shapes/smile", .to = Vec4{1.0f}}));
+    scene.add<devex::scene::MeshRenderer>(entity);
+    devex::scene::setBlendShape(scene, entity, "smile", 0.5f);
+    static_cast<void>(play(tweens, scene, {.entity = entity, .field = "MeshRenderer.blend_shapes/smile", .to = Vec4{1.0f}, .duration = 1.0f, .ease = Ease::Linear}));
+    step(tweens, scene, 0.5);
+    CHECK(devex::scene::blendShape(scene, entity, "smile") == Approx(0.75f));
+    step(tweens, scene, 1.0);
+    CHECK(devex::scene::blendShape(scene, entity, "smile") == Approx(1.0f));
 }

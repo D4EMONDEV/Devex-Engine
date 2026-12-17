@@ -290,11 +290,45 @@ struct MaterialImages
 
 // Where a vertex attribute is found in a corner, whose floats are compared byte for byte to merge
 // identical corners into one vertex: position, normal and uv, four joints and four weights, then the second uv and the bits of
-// the colour.
-constexpr std::size_t cornerFloats = 19;
+// the colour, and those of the number of the vertex in a mesh with blend shapes, which may move two in one place apart.
+constexpr std::size_t cornerFloats = 20;
 constexpr std::size_t cornerJoints = 8;
 constexpr std::size_t cornerWeights = 12;
 constexpr std::size_t cornerExtras = 16;
+constexpr std::size_t cornerVertex = 19;
+
+// The blend shapes of a mesh, with the names its model gives them.
+struct MeshShape
+{
+    const ufbx_blend_channel* channel = nullptr;
+    std::string name;
+};
+
+[[nodiscard]] std::vector<MeshShape> shapesOf(const ufbx_mesh& mesh)
+{
+    std::vector<MeshShape> shapes;
+    std::vector<std::string> names;
+    for (const ufbx_blend_deformer* const deformer : mesh.blend_deformers)
+    {
+        for (const ufbx_blend_channel* const channel : deformer->channels)
+        {
+            if (channel->target_shape == nullptr)
+            {
+                continue;
+            }
+            std::string name = toString(channel->name);
+            name = name.empty() ? toString(channel->target_shape->name) : std::move(name);
+            names.push_back(name.empty() ? std::format("Shape {}", shapes.size()) : std::move(name));
+            shapes.push_back({.channel = channel});
+        }
+    }
+    names = uniqueKeys(std::move(names));
+    for (std::size_t index = 0; index < shapes.size(); ++index)
+    {
+        shapes[index].name = std::move(names[index]);
+    }
+    return shapes;
+}
 
 // The colour of a corner, which the programs that write FBX and OBJ files keep as their screens show it.
 [[nodiscard]] std::uint32_t cornerColor(const ufbx_mesh& mesh, std::size_t corner)
@@ -335,6 +369,7 @@ constexpr std::size_t cornerExtras = 16;
     const bool hasColors =
         std::ranges::any_of(mesh.material_parts, [&mesh](const ufbx_mesh_part& part) { return hasVertexColors(mesh, part); });
     const ufbx_skin_deformer* const skin = mesh.skin_deformers.count > 0 ? mesh.skin_deformers.data[0] : nullptr;
+    const std::vector<MeshShape> shapes = shapesOf(mesh);
     std::vector<float> corners;
     corners.reserve(mesh.num_triangles * 3 * cornerFloats);
     std::vector<std::uint32_t> triangles(mesh.max_face_triangles * 3);
@@ -392,6 +427,7 @@ constexpr std::size_t cornerExtras = 16;
                 }
                 // Its bits, which are only compared and read back.
                 values[cornerExtras + 2] = std::bit_cast<float>(hasColors ? cornerColor(mesh, index) : VertexExtra{}.color);
+                values[cornerVertex] = std::bit_cast<float>(shapes.empty() ? 0u : vertex);
                 corners.insert(corners.end(), values.begin(), values.end());
             }
             cornerCount += count * 3;
@@ -458,10 +494,34 @@ constexpr std::size_t cornerExtras = 16;
         }
     }
 
+    // The shape of a channel, whole; the normals its file gives are often all zero: those of the triangles take their place.
+    std::vector<std::size_t> numbers;
+    for (const MeshShape& shape : shapes)
+    {
+        const ufbx_blend_shape& target = *shape.channel->target_shape;
+        std::unordered_map<std::uint32_t, math::Vec3> offsets;
+        for (std::size_t index = 0; index < std::min(target.num_offsets, target.position_offsets.count); ++index)
+        {
+            const double weight = index < target.offset_weights.count ? target.offset_weights.data[index] : 1.0;
+            offsets[target.offset_vertices.data[index]] = toVec3(target.position_offsets.data[index]) * scale * static_cast<float>(weight);
+        }
+        BlendShape made{.name = shape.name, .weight = static_cast<float>(shape.channel->weight)};
+        for (std::size_t vertex = 0; vertex < vertexCount; ++vertex)
+        {
+            const auto moved = offsets.find(std::bit_cast<std::uint32_t>(corners[vertex * cornerFloats + cornerVertex]));
+            if (moved != offsets.end() && moved->second != math::Vec3{0.0f})
+            {
+                made.deltas.push_back({.vertex = static_cast<std::uint32_t>(vertex), .position = moved->second});
+            }
+        }
+        numbers.push_back(result.blendShapes.size());
+        result.blendShapes.push_back(std::move(made));
+    }
     if (core::Result<void> valid = validate(result); !valid)
     {
         return std::unexpected(valid.error());
     }
+    computeBlendNormals(result, numbers);
     computeTangents(result);
     result.bounds = computeBounds(result);
     return result;
@@ -1125,6 +1185,63 @@ private:
         }
     }
 
+    // The weights of the blend shapes, which are properties of their channels, for every node that shows the mesh.
+    void addShapeChannels(const ModelData& model, const ufbx_baked_anim& baked, AnimationClipData& clip)
+    {
+        std::unordered_map<std::uint32_t, const ufbx_baked_prop*> moved;
+        for (const ufbx_baked_element& element : baked.elements)
+        {
+            for (const ufbx_baked_prop& property : element.props)
+            {
+                if (toString(property.name) == UFBX_DeformPercent && property.keys.count > 0)
+                {
+                    moved.emplace(element.element_id, &property);
+                }
+            }
+        }
+        for (std::size_t index = 0; !moved.empty() && index < m_scene.meshes.count; ++index)
+        {
+            const ufbx_mesh& mesh = *m_scene.meshes.data[index];
+            for (const MeshShape& shape : shapesOf(mesh))
+            {
+                const auto property = moved.find(shape.channel->element_id);
+                if (property == moved.end())
+                {
+                    continue;
+                }
+                AnimationChannel channel{.path = AnimationPath::Weight};
+                bool moves = false;
+                for (const ufbx_baked_vec3& key : property->second->keys)
+                {
+                    const auto time = static_cast<float>(key.time);
+                    if (!channel.times.empty() && time <= channel.times.back())
+                    {
+                        channel.values.pop_back();
+                    }
+                    else
+                    {
+                        channel.times.push_back(time);
+                    }
+                    channel.values.push_back(static_cast<float>(key.value.x / 100.0));
+                    moves |= std::abs(channel.values.back() - static_cast<float>(shape.channel->weight)) > 1.0e-5f;
+                }
+                for (const ufbx_node* const node : mesh.instances)
+                {
+                    const std::int32_t shown = node->typed_id < m_nodeToModel.size() ? m_nodeToModel[node->typed_id] : -1;
+                    if (!moves || shown < 0)
+                    {
+                        continue;
+                    }
+                    AnimationChannel made = channel;
+                    made.joint = static_cast<std::uint32_t>(clip.joints.size());
+                    clip.joints.push_back(blendShapeJoint(model.nodes[static_cast<std::size_t>(shown)].name, shape.name));
+                    clip.duration = std::max(clip.duration, made.times.back());
+                    clip.channels.push_back(std::move(made));
+                }
+            }
+        }
+    }
+
     // One AnimationClip asset per animation stack of the file, baked into linear keys. Channels target
     // the nodes by name, so that a clip plays on any skeleton whose bones carry the same names.
     void importAnimations(ModelData& model)
@@ -1188,6 +1305,7 @@ private:
                     clip.channels.push_back(std::move(*channel));
                 }
             }
+            addShapeChannels(model, *baked, clip);
             if (clip.channels.empty())
             {
                 // Files often carry a stack that moves nothing.

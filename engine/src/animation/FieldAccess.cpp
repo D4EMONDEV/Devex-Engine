@@ -1,5 +1,7 @@
 #include "FieldAccess.hpp"
 
+#include <devex/scene/BlendShapes.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -60,7 +62,7 @@ using reflection::ValueKind;
 
 std::optional<FieldShape> shapeOf(const FieldTarget& target) noexcept
 {
-    return target.field == nullptr ? std::optional(FieldShape{AnimationValueKind::Number, 4}) : shapeOfKind(target.field->kind);
+    return target.field == nullptr ? std::optional(FieldShape{AnimationValueKind::Number, target.shape.empty() ? 4u : 1u}) : shapeOfKind(target.field->kind);
 }
 
 std::pair<std::string_view, std::string_view> splitField(std::string_view path) noexcept
@@ -89,6 +91,19 @@ core::Result<FieldTarget> resolveField(scene::Scene& scene, scene::Entity entity
             return core::makeError(core::ErrorCode::InvalidArgument, "{} gives no instance uniforms to a shader", componentName);
         }
         return FieldTarget{.component = component, .uniform = std::string(uniform)};
+    }
+    if (fieldName.starts_with(scene::blendShapePrefix) && fieldName.size() > scene::blendShapePrefix.size())
+    {
+        void* const found = scene.isAlive(entity) ? component->findMutable(scene, entity) : nullptr;
+        if (found == nullptr)
+        {
+            return core::makeError(core::ErrorCode::NotFound, "the entity has no {}", componentName);
+        }
+        if (!scene::blendShapeWeights(*component, found).isValid())
+        {
+            return core::makeError(core::ErrorCode::InvalidArgument, "{} shows no blend shapes", componentName);
+        }
+        return FieldTarget{.component = component, .shape = std::string(fieldName.substr(scene::blendShapePrefix.size()))};
     }
     const reflection::FieldInfo* const field = component->type->findField(fieldName);
     const std::optional<FieldShape> shape = field != nullptr && field->list == nullptr ? shapeOfKind(field->kind) : std::nullopt;
@@ -152,6 +167,12 @@ void writeNumbers(ValueKind kind, void* address, math::Vec4 value) noexcept
 std::optional<asset::AnimationKey> readKey(const FieldTarget& target, const void* component)
 {
     asset::AnimationKey key;
+    if (!target.shape.empty())
+    {
+        // Only read here. A shape without a weight of its own shows as its file has it, most often not at all.
+        key.value.x = scene::blendShapeWeights(*target.component, const_cast<void*>(component)).find(target.shape).value_or(0.0f);
+        return key;
+    }
     if (target.field == nullptr)
     {
         // Only read here.
@@ -202,6 +223,11 @@ bool writeKey(const FieldTarget& target, void* component, AnimationValueKind kin
     if (!shape || shape->kind != kind)
     {
         return false;
+    }
+    if (!target.shape.empty())
+    {
+        scene::blendShapeWeights(*target.component, component).set(target.shape, key.value.x);
+        return true;
     }
     if (target.field == nullptr)
     {

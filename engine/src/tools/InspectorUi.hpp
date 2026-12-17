@@ -223,8 +223,22 @@ struct InstanceEdit
 {
     const scene::ComponentType* type = nullptr;
     core::Uuid entity;
+    // Of the uniforms of its shader, or of its blend shapes.
+    bool shapes = false;
     serialization::TextValue names;
     serialization::TextValue values;
+};
+
+// A row of the blend shapes of the mesh a renderer shows: the weight the entity gives it, else the one of its file.
+struct ShapeRow
+{
+    const scene::ComponentType* type = nullptr;
+    std::string name;
+    float weight = 0.0f;
+    FormRow form;
+    scene::Entity number;
+    PanelButton revert;
+    PanelButton key;
 };
 
 // The panel and the entities the code reads and changes.
@@ -285,6 +299,7 @@ struct InspectorUi : FormUi
     // Instance Shader Parameters; those of the shader of each material, read once from its artifact
     // until an import changes materials or shaders.
     std::vector<InstanceRow> instanceRows;
+    std::vector<ShapeRow> shapeRows;
     std::vector<NetworkFieldRow> networkRows;
     std::optional<std::size_t> instanceColorRow;
     std::optional<InstanceEdit> instanceEdit;
@@ -323,6 +338,12 @@ struct InspectorUi : FormUi
     void syncKeyButton(const ToolsState& state, EditorUiKit& kit, const PanelButton& key, scene::Entity labelBox, core::Uuid entity, std::string_view path,
                        bool shown);
     void answerInstanceRows(ToolsState& state, scene::Scene& edited, scene::Entity active);
+    void addBlendShapes(EditorUiKit& kit, const ToolsState& state, Section& section, const scene::ComponentType& type, const scene::Scene& edited,
+                        scene::Entity active);
+    void syncBlendShapes(const ToolsState& state, EditorUiKit& kit, const scene::Scene& edited, scene::Entity active);
+    void answerBlendShapes(ToolsState& state, scene::Scene& edited, scene::Entity active);
+    // Keeps the two lists a step of the history goes back to, before the first change of an edit.
+    void beginInstanceEdit(ToolsState& state, scene::Scene& edited, const scene::ComponentType& type, scene::Entity active, bool shapes);
     void commitInstanceEdit(ToolsState& state, scene::Scene& edited);
 
     void sync(ToolsState& state, EditorUiKit& kit, scene::Scene& edited, std::span<const scene::Entity> inspected);

@@ -3,6 +3,7 @@
 #include "FieldAccess.hpp"
 
 #include <devex/core/Log.hpp>
+#include <devex/scene/BlendShapes.hpp>
 #include <devex/scene/ComponentRegistry.hpp>
 #include <devex/scene/InstanceShaderParameters.hpp>
 #include <devex/scene/Scene.hpp>
@@ -46,7 +47,7 @@ core::Result<TweenWorld::Target> TweenWorld::resolve(scene::Scene& scene, scene:
     {
         return std::unexpected(target.error());
     }
-    return Target{.component = target->component, .field = target->field, .uniform = std::move(target->uniform)};
+    return Target{.component = target->component, .field = target->field, .uniform = std::move(target->uniform), .shape = std::move(target->shape)};
 }
 
 core::Result<std::uint64_t> TweenWorld::start(scene::Scene& scene, const TweenSpec& tween, bool fromTweener)
@@ -151,6 +152,10 @@ bool TweenWorld::write(scene::Scene& scene, Tween& tween, float progress) const
     {
         return writeUniform(*target, component, tween, progress);
     }
+    if (!target->shape.empty())
+    {
+        return writeShape(*target, component, tween, progress);
+    }
     const reflection::FieldInfo& field = *target->field;
     void* const address = field.address(component);
 
@@ -222,6 +227,23 @@ bool TweenWorld::writeUniform(const Target& target, void* component, Tween& twee
     }
     const float eased = easedProgress(tween, progress);
     values.set(target.uniform, tween.start + (tween.end - tween.start) * eased);
+    return true;
+}
+
+bool TweenWorld::writeShape(const Target& target, void* component, Tween& tween, float progress) const
+{
+    const scene::BlendShapeWeights weights = scene::blendShapeWeights(*target.component, component);
+    if (!weights.isValid())
+    {
+        return false;
+    }
+    if (!tween.started)
+    {
+        tween.started = true;
+        tween.start = tween.spec.from.value_or(math::Vec4{weights.find(target.shape).value_or(0.0f)});
+        tween.end = tween.spec.relative ? tween.start + tween.spec.to : tween.spec.to;
+    }
+    weights.set(target.shape, math::mix(tween.start.x, tween.end.x, easedProgress(tween, progress)));
     return true;
 }
 

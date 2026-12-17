@@ -125,9 +125,10 @@ private:
     struct DEVEX_API Target
     {
         const scene::ComponentType* component = nullptr;
-        // Null for an instance uniform, which `uniform` names.
+        // Null for an instance uniform, which `uniform` names, and for a blend shape, which `shape` does.
         const reflection::FieldInfo* field = nullptr;
         std::string uniform;
+        std::string shape;
     };
 
     struct DEVEX_API Tween
@@ -165,6 +166,7 @@ private:
     // its component or the field is gone.
     bool write(scene::Scene& scene, Tween& tween, float progress) const;
     bool writeUniform(const Target& target, void* component, Tween& tween, float progress) const;
+    bool writeShape(const Target& target, void* component, Tween& tween, float progress) const;
     // The progress along the ease or the curve of the tween.
     [[nodiscard]] float easedProgress(const Tween& tween, float progress) const;
     // Starts the next step of a sequence; false once it has none.
