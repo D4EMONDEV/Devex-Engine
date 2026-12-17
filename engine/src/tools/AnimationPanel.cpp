@@ -1,8 +1,9 @@
 // The Animation panel, made with the interface of the engine: the clip of the selected Animator, played
 // or scrubbed over the skeleton in the viewport, and its keys on a timeline that zooms and scrolls as
 // the one of Godot does, under the events of the clip, which the panel adds, moves, names and removes.
-#include "FormUi.hpp"
+#include "AnimationPanels.hpp"
 #include "SettingsUi.hpp"
+#include "TimelineUi.hpp"
 #include "ToolsState.hpp"
 
 #include <devex/animation/AnimationWorld.hpp>
@@ -31,25 +32,6 @@ using Button = PanelButton;
 namespace {
 
 constexpr std::uint32_t animationSurface = 18;
-
-[[nodiscard]] std::string formatSeconds(float seconds)
-{
-    return std::format("{:.2f} s", seconds);
-}
-
-// The seconds between two marks of the ruler, so that they stay readable at any zoom.
-[[nodiscard]] float rulerStep(float span, float width)
-{
-    const float target = std::max(span * 80.0f / std::max(width, 1.0f), 0.001f);
-    for (const float step : {0.01f, 0.02f, 0.05f, 0.1f, 0.25f, 0.5f, 1.0f, 2.0f, 5.0f, 10.0f})
-    {
-        if (step >= target)
-        {
-            return step;
-        }
-    }
-    return 30.0f;
-}
 
 // The keys of a clip, gathered per joint: what the timeline draws as a track.
 struct Track
@@ -98,25 +80,20 @@ struct Track
 
 } // namespace
 
-struct AnimationUi : FormUi
+struct AnimationUi : TimelineUi
 {
     AnimationUi()
-        : FormUi(animationSurface)
+        : TimelineUi(animationSurface)
     {
     }
-
-    // A mark of the ruler: its line down the tracks, and its time.
-    struct MarkView
-    {
-        Entity rule;
-        Entity label;
-    };
 
     bool built = false;
     float builtFont = 0.0f;
     Entity bar;
     Entity glyph;
     Entity name;
+    // The animations of the AnimationPlayer of the same entity.
+    Button player;
     Entity clipBox;
     Entity clipList;
     Button play;
@@ -131,12 +108,6 @@ struct AnimationUi : FormUi
     Button eventDelete;
     Entity message;
 
-    Entity timeline;
-    Entity marksLayer;
-    Entity tracks;
-    Entity trackRows;
-    Entity playhead;
-    std::vector<MarkView> marks;
     // The marks of the keys of each track, whose bounds follow what is in view.
     std::vector<Entity> keyPlots;
     // The row of the events above the tracks, their marks and the mark of the one chosen.
@@ -154,44 +125,14 @@ struct AnimationUi : FormUi
     std::vector<asset::AssetId> clips;
     // The clip whose tracks are shown.
     const animation::Clip* shownClip = nullptr;
-    // What is in view of the clip, in seconds; both zero for all of it.
-    float visibleBegin = 0.0f;
-    float visibleEnd = 0.0f;
     bool scrubbing = false;
     std::optional<bool> shownPlaying;
-
-    [[nodiscard]] float margin() const noexcept
-    {
-        return std::round(font * 0.5f);
-    }
-    [[nodiscard]] float barHeight() const noexcept
-    {
-        return std::round(font * 2.5f);
-    }
-    [[nodiscard]] float rulerHeight() const noexcept
-    {
-        return std::round(font * 1.6f);
-    }
-    [[nodiscard]] float rowHeight() const noexcept
-    {
-        return std::round(font * 1.55f);
-    }
-    // The room of the names of the joints, at the left of the tracks, and of the bar that scrolls them.
-    [[nodiscard]] float namesWidth() const noexcept
-    {
-        return std::round(font * 9.0f);
-    }
-    [[nodiscard]] float rightPad() const noexcept
-    {
-        return 12.0f;
-    }
 
     void build(EditorUiKit& kit);
     void fillClips(const ToolsState& state, asset::AssetId value);
     void fillTracks(const animation::Clip& clip);
     // Shows a sentence in the place of the controls and of the timeline, or of the timeline alone.
     void say(const char* sentence, bool withBar);
-    void layoutRuler(float begin, float end, float width);
     // Writes the events into the import settings of the model of the clip, which imports again.
     void writeEvents(ToolsState& state);
     void update(ToolsState& state, EditorUiKit& kit, scene::Scene& edited, core::Duration delta);
@@ -199,18 +140,9 @@ struct AnimationUi : FormUi
 
 void AnimationUi::build(EditorUiKit& kit)
 {
-    std::vector<Entity> children;
-    for (Entity child = scene().firstChild(panel.canvas()); child.isValid(); child = scene().nextSibling(child))
-    {
-        children.push_back(child);
-    }
-    for (const Entity child : children)
-    {
-        scene().destroyEntity(child);
-    }
+    clearPanel();
     built = true;
     builtFont = font;
-    marks.clear();
     keyPlots.clear();
     shownClip = nullptr;
     shownPlaying.reset();
@@ -224,6 +156,8 @@ void AnimationUi::build(EditorUiKit& kit)
     scene().add<scene::UiLayout>(bar, scene::UiLayout{.kind = scene::UiLayoutKind::Row, .spacing = font * 0.6f, .align = scene::TextAlign::Left});
     glyph = icon(kit, bar, middle({iconSize, iconSize}), Icon::Film, {});
     name = asWritten(text(bar, middle({font * 6.0f, tall}), "", "text", true));
+    player = button(kit, bar, Icon::Clapperboard, "", "button", 0.0f, tall);
+    tooltip(player.entity, "Shows the animations of the AnimationPlayer of the entity");
     clipBox = add(bar, "Clip", middle({font * 14.0f, tall}));
     clipList = asWritten(choice(clipBox));
     tooltip(clipList, "The clip the Animator plays");
@@ -255,26 +189,7 @@ void AnimationUi::build(EditorUiKit& kit)
     message = text({}, whole(math::Vec4{side, barHeight(), side, side}), "", "dim", false, scene::TextAlign::Center);
     scene().get<scene::UiText>(message).wrap = true;
 
-    // The ruler over the tracks, which scroll under it; the lines of its marks run down behind them,
-    // and the head that says where the clip is stands over all of it.
-    timeline = add({}, "Timeline",
-                   UiRect{.anchorMin = {0.0f, 0.0f},
-                          .anchorMax = {1.0f, 1.0f},
-                          .offsetMin = {side, barHeight()},
-                          .offsetMax = {-side, -side},
-                          .clipChildren = true},
-                   "list");
-    scene().add<scene::UiImage>(timeline);
-    marksLayer = add(timeline, "Marks", whole());
-    tracks = add(timeline, "Tracks",
-                 UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {0.0f, rulerHeight()}, .offsetMax = {0.0f, 0.0f}, .clipChildren = true},
-                 "scroll");
-    scene().add<scene::UiScroll>(tracks, scene::UiScroll{.speed = rowHeight() * 3.0f});
-    trackRows = add(tracks, "Rows", wide(1.0f));
-    scene().add<scene::UiLayout>(trackRows, scene::UiLayout{.kind = scene::UiLayoutKind::Column, .spacing = 0.0f, .align = scene::TextAlign::Left});
-    playhead = add(timeline, "Playhead", UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {0.0f, 1.0f}, .offsetMin = {0.0f, 0.0f}, .offsetMax = {2.0f, 0.0f}},
-                   "mark");
-    scene().add<scene::UiImage>(playhead, scene::UiImage{.raycastTarget = false});
+    buildTimeline(barHeight());
 }
 
 void AnimationUi::fillClips(const ToolsState& state, asset::AssetId value)
@@ -319,15 +234,7 @@ void AnimationUi::fillClips(const ToolsState& state, asset::AssetId value)
 
 void AnimationUi::fillTracks(const animation::Clip& clip)
 {
-    std::vector<Entity> children;
-    for (Entity child = scene().firstChild(trackRows); child.isValid(); child = scene().nextSibling(child))
-    {
-        children.push_back(child);
-    }
-    for (const Entity child : children)
-    {
-        scene().destroyEntity(child);
-    }
+    clearRows();
     keyPlots.clear();
     const std::vector<Track> made = tracksOf(clip.data());
     const math::Vec4 tint = linearColor(themeColors().animation);
@@ -338,7 +245,7 @@ void AnimationUi::fillTracks(const animation::Clip& clip)
                        "a drag moves it, Delete removes it.");
     text(eventsRow, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {0.0f, 1.0f}, .offsetMin = {font * 0.5f, 0.0f}, .offsetMax = {namesWidth() - 4.0f, 0.0f}},
          "Events", "text", true);
-    const UiRect eventArea{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {namesWidth(), 0.0f}, .offsetMax = {-rightPad(), 0.0f}};
+    const UiRect eventArea = keysArea();
     const float eventWidth = std::max(std::round(font * 0.4f), 3.0f);
     eventPlot = add(eventsRow, "Marks", eventArea);
     scene().add<scene::UiPlot>(eventPlot, scene::UiPlot{.kind = scene::UiPlotKind::Marks, .color = linearColor(themeColors().gameCode), .lineWidth = eventWidth});
@@ -356,7 +263,7 @@ void AnimationUi::fillTracks(const animation::Clip& clip)
         }
         asWritten(text(row, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {0.0f, 1.0f}, .offsetMin = {font * 0.5f, 0.0f}, .offsetMax = {namesWidth() - 4.0f, 0.0f}},
                        made[index].joint, "text"));
-        const Entity keys = add(row, "Keys", UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {1.0f, 1.0f}, .offsetMin = {namesWidth(), 0.0f}, .offsetMax = {-rightPad(), 0.0f}});
+        const Entity keys = add(row, "Keys", keysArea());
         scene().add<scene::UiPlot>(keys, scene::UiPlot{.values = made[index].times,
                                                        .kind = scene::UiPlotKind::Marks,
                                                        .color = tint,
@@ -381,50 +288,6 @@ void AnimationUi::say(const char* sentence, bool withBar)
     if (shown.text != sentence)
     {
         shown.text = sentence;
-    }
-}
-
-void AnimationUi::layoutRuler(float begin, float end, float width)
-{
-    const float step = rulerStep(end - begin, width);
-    std::size_t used = 0;
-    // A few marks past what is in view cost nothing, and none is ever missing at an edge.
-    for (float mark = std::floor(begin / step) * step; mark <= end + step * 0.5f && used < 256; mark += step)
-    {
-        if (mark < begin - 1.0e-4f)
-        {
-            continue;
-        }
-        if (used == marks.size())
-        {
-            MarkView made;
-            made.rule = add(marksLayer, "Line", UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {0.0f, 1.0f}}, "separator");
-            scene().add<scene::UiImage>(made.rule, scene::UiImage{.raycastTarget = false});
-            made.label = text(marksLayer, UiRect{.anchorMin = {0.0f, 0.0f}, .anchorMax = {0.0f, 0.0f}}, "", "dim", false, scene::TextAlign::Left,
-                              std::round(font * 0.85f));
-            marks.push_back(made);
-        }
-        const MarkView& shown = marks[used++];
-        const float x = namesWidth() + (mark - begin) / (end - begin) * width;
-        UiRect& rule = scene().get<UiRect>(shown.rule);
-        rule.visible = true;
-        rule.offsetMin = {x, 0.0f};
-        rule.offsetMax = {x + 1.0f, 0.0f};
-        UiRect& label = scene().get<UiRect>(shown.label);
-        // A time that would be cut by the edge is left out.
-        label.visible = x + font * 3.2f <= namesWidth() + width + rightPad();
-        label.offsetMin = {x + 3.0f, 0.0f};
-        label.offsetMax = {x + font * 5.0f, rulerHeight()};
-        scene::UiText& written = scene().get<scene::UiText>(shown.label);
-        if (std::string value = step < 0.1f ? std::format("{:.2f} s", mark) : std::format("{:.1f} s", mark); written.text != value)
-        {
-            written.text = std::move(value);
-        }
-    }
-    for (std::size_t index = used; index < marks.size(); ++index)
-    {
-        scene().get<UiRect>(marks[index].rule).visible = false;
-        scene().get<UiRect>(marks[index].label).visible = false;
     }
 }
 
@@ -466,7 +329,7 @@ void AnimationUi::update(ToolsState& state, EditorUiKit& kit, scene::Scene& edit
     const scene::Entity entity = animatorOf(edited, edited.findEntity(state.selection.active()));
     if (!entity.isValid())
     {
-        say("Select an entity with an Animator to play its clips.", false);
+        say("Select an entity with an AnimationPlayer to animate what is under it, or one with an Animator to play its clips.", false);
         panel.update(kit, delta, zoom);
         return;
     }
@@ -477,8 +340,13 @@ void AnimationUi::update(ToolsState& state, EditorUiKit& kit, scene::Scene& edit
     scene().get<UiRect>(bar).visible = true;
     scene().get<scene::UiImage>(glyph).color = linearColor(colors.animation);
     fitText(kit, name, std::string(edited.name(entity)), true);
+    scene().get<UiRect>(player.entity).visible = edited.has<scene::AnimationPlayer>(entity);
     fillClips(state, animator.clip);
     const auto answerClip = [&] {
+        if (world.wasClicked(player.entity))
+        {
+            state.animationEditor.preferAnimator = false;
+        }
         if (world.wasChanged(clipList))
         {
             const std::int32_t chosen = scene().get<scene::UiDropdown>(clipList).selected;
@@ -566,16 +434,7 @@ void AnimationUi::update(ToolsState& state, EditorUiKit& kit, scene::Scene& edit
 
     // What is in view, the marks of the ruler, the keys of the tracks between the same bounds, and
     // the head where the clip is.
-    float begin = 0.0f;
-    float end = duration;
-    if (visibleEnd > visibleBegin)
-    {
-        const float span = std::min(visibleEnd - visibleBegin, duration);
-        begin = std::clamp(visibleBegin, 0.0f, duration - span);
-        end = begin + span;
-    }
-    const float areaWidth = std::max(panel.size().x - margin() * 2.0f - namesWidth() - rightPad(), 1.0f);
-    layoutRuler(begin, end, areaWidth);
+    layoutTimeline(state, duration, state.animationPreviewTime);
     for (const Entity keys : keyPlots)
     {
         scene::UiPlot& plot = scene().get<scene::UiPlot>(keys);
@@ -598,17 +457,6 @@ void AnimationUi::update(ToolsState& state, EditorUiKit& kit, scene::Scene& edit
             setText(eventName, events[*chosenEvent].name);
         }
     }
-    {
-        UiRect& head = scene().get<UiRect>(playhead);
-        const float at = (state.animationPreviewTime - begin) / (end - begin);
-        head.visible = at >= 0.0f && at <= 1.0f;
-        const float x = namesWidth() + at * areaWidth;
-        head.offsetMin.x = x - 1.0f;
-        head.offsetMax.x = x + 1.0f;
-    }
-    // The wheel scrolls the tracks; with Ctrl it zooms, and with Shift it slides along the clip.
-    scene().get<scene::UiScroll>(tracks).speed = state.input.ctrl() || state.input.shift() ? 0.0f : rowHeight() * 3.0f;
-
     panel.update(kit, delta, zoom);
     answerClip();
 
@@ -670,48 +518,18 @@ void AnimationUi::update(ToolsState& state, EditorUiKit& kit, scene::Scene& edit
     }
 
     // The timeline: where the pointer is over it, in seconds.
-    const ui::LaidOutRect* const area = world.canvases().empty() ? nullptr : world.canvases().front().layout.find(timeline);
-    if (area != nullptr && areaWidth > 16.0f)
+    if (const Pointed over = answerTimeline(state, duration, true); areaWidth > 16.0f && !world.canvases().empty())
     {
         const ui::UiInput& input = panel.input();
-        const float left = area->min.x + namesWidth();
-        const bool inside = panel.hovered() && input.pointer.x >= left && input.pointer.x <= left + areaWidth && input.pointer.y >= area->min.y &&
-                            input.pointer.y <= area->max.y;
-        const float across = std::clamp((input.pointer.x - left) / areaWidth, 0.0f, 1.0f);
-        float span = end - begin;
-        if (inside && input.wheel != 0.0f && state.input.ctrl())
-        {
-            // Around the pointer, no closer than a few hundredths of a second across the width.
-            const float at = begin + across * span;
-            span = std::clamp(span * std::pow(0.8f, input.wheel), std::min(0.05f, duration), duration);
-            begin = std::clamp(at - across * span, 0.0f, duration - span);
-        }
-        else if (inside && input.wheel != 0.0f && state.input.shift())
-        {
-            begin = std::clamp(begin - input.wheel * span * 0.1f, 0.0f, duration - span);
-        }
-        if (inside && state.input.down(Mouse::Middle))
-        {
-            begin = std::clamp(begin - state.input.mouseDelta().x * (panel.unitsOf(math::Vec2(1.0f, 0.0f)).x - panel.unitsOf(math::Vec2(0.0f, 0.0f)).x) / areaWidth * span, 0.0f,
-                               duration - span);
-        }
-        // A double click shows the whole clip again.
-        if (inside && state.input.doubleClicked(Mouse::Left))
-        {
-            begin = 0.0f;
-            span = duration;
-        }
-        end = begin + span;
-        const bool entire = begin <= 0.0f && end >= duration;
-        visibleBegin = entire ? 0.0f : begin;
-        visibleEnd = entire ? 0.0f : end;
+        const bool inside = over.inside;
+        const float span = end - begin;
 
         // The row of the events: a press on one chooses it and drags it, a press beside them chooses
         // none, and a right click adds one there.
         const ui::LaidOutRect* const row = world.canvases().front().layout.find(eventsRow);
         const bool onEvents = inside && row != nullptr && input.pointer.y >= row->min.y && input.pointer.y <= row->max.y;
         // To the millisecond, which keeps the times of the file short.
-        const float pointed = std::clamp(std::round((begin + across * span) * 1000.0f) / 1000.0f, 0.0f, clip->duration());
+        const float pointed = std::clamp(std::round(over.seconds * 1000.0f) / 1000.0f, 0.0f, clip->duration());
         if (onEvents && input.pointerPressed)
         {
             std::optional<std::size_t> nearest;
@@ -758,7 +576,7 @@ void AnimationUi::update(ToolsState& state, EditorUiKit& kit, scene::Scene& edit
         }
         if (scrubbing && input.pointerDown)
         {
-            state.animationPreviewTime = std::clamp(begin + across * span, 0.0f, duration);
+            state.animationPreviewTime = std::clamp(over.seconds, 0.0f, duration);
             state.animationPreviewPlaying = false;
             if (playing && state.animationWorld != nullptr)
             {
@@ -796,6 +614,16 @@ void drawAnimationPanel(ToolsState& state, scene::Scene& scene)
         return;
     }
     EditorUiKit& kit = editorUiKit(state);
+    AnimationEditor& editor = state.animationEditor;
+    editor.panelShown = true;
+    const Entity player = scene.findEntity(editor.player);
+    editor.panelShowsPlayer = !editor.showsAnimator && player.isValid() && scene.has<scene::AnimationPlayer>(player);
+    if (editor.panelShowsPlayer)
+    {
+        updateAnimationPlayerPanel(state, kit, scene);
+        endDockedPanel(state);
+        return;
+    }
     if (!state.animationUi)
     {
         state.animationUi = std::make_shared<AnimationUi>();
@@ -806,7 +634,11 @@ void drawAnimationPanel(ToolsState& state, scene::Scene& scene)
 
 void renderAnimationPanel(ToolsState& state, render::RenderWorld& world)
 {
-    if (state.animationUi && state.uiKit)
+    if (state.animationEditor.panelShowsPlayer)
+    {
+        renderAnimationPlayerPanel(state, world);
+    }
+    else if (state.animationUi && state.uiKit)
     {
         state.animationUi->panel.render(*state.uiKit, world, linearColor(themeColors().panel));
     }

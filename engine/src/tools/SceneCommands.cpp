@@ -7,7 +7,10 @@
 #include <devex/scene/SceneSerializer.hpp>
 #include <devex/tools/SceneCommands.hpp>
 
+#include <algorithm>
 #include <format>
+#include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -89,6 +92,11 @@ public:
     [[nodiscard]] std::string description() const override
     {
         return detail::editorFormat("Edit {}.{}", m_component, m_field);
+    }
+
+    [[nodiscard]] std::optional<FieldChange> fieldChange() const override
+    {
+        return FieldChange{.entity = m_entity, .component = m_component, .field = m_field, .before = &m_before};
     }
 
     [[nodiscard]] core::Result<void> apply(Scene& scene) override
@@ -179,6 +187,11 @@ public:
     [[nodiscard]] std::string description() const override
     {
         return "Rename entity";
+    }
+
+    [[nodiscard]] bool movesEntities() const override
+    {
+        return true;
     }
 
     [[nodiscard]] core::Result<void> apply(Scene& scene) override
@@ -452,6 +465,11 @@ public:
         return "Move entity";
     }
 
+    [[nodiscard]] bool movesEntities() const override
+    {
+        return true;
+    }
+
     [[nodiscard]] core::Result<void> apply(Scene& scene) override
     {
         const core::Result<Entity> entity = findEntity(scene, m_entity);
@@ -656,6 +674,16 @@ public:
     [[nodiscard]] std::string description() const override
     {
         return m_description;
+    }
+
+    [[nodiscard]] bool movesEntities() const override
+    {
+        return std::ranges::any_of(m_commands, &Command::movesEntities);
+    }
+
+    [[nodiscard]] std::span<std::unique_ptr<Command>> parts() noexcept override
+    {
+        return m_commands;
     }
 
     [[nodiscard]] core::Result<void> apply(scene::Scene& scene) override

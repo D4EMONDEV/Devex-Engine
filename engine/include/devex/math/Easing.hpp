@@ -1,8 +1,10 @@
 #pragma once
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+#include <string_view>
 
 // How a tween moves from its start to its end: the classic easing curves, in, out and both. Each
 // takes the progress of the tween from 0 to 1 and returns how far the value is, 0 at the start and
@@ -36,6 +38,13 @@ enum class Ease : std::uint8_t
 };
 
 inline constexpr std::uint8_t easeCount = 22;
+
+// As files and the editor write them, in the order of Ease.
+inline constexpr std::array<std::string_view, easeCount> easeNames{
+    "linear",      "in_quad",      "out_quad",       "in_out_quad",    "in_cubic",     "out_cubic",
+    "in_out_cubic", "in_sine",     "out_sine",       "in_out_sine",    "in_expo",      "out_expo",
+    "in_out_expo", "in_back",      "out_back",       "in_out_back",    "in_elastic",   "out_elastic",
+    "in_out_elastic", "in_bounce", "out_bounce",     "in_out_bounce"};
 
 namespace detail {
 

@@ -98,11 +98,19 @@ public abstract class Component
     }
 
     /// <summary>
-    /// Called, before LateUpdate, when an animation of the entity, played by its Animator or its
-    /// SpriteAnimator, came to an event: a step, a blow that lands. The bones already stand where
-    /// the frame shows them.
+    /// Called, before LateUpdate, when an animation of the entity, played by its Animator, its
+    /// SpriteAnimator or its AnimationPlayer, came to an event: a step, a blow that lands. The bones
+    /// already stand where the frame shows them.
     /// </summary>
     public virtual void OnAnimationEvent(string name)
+    {
+    }
+
+    /// <summary>
+    /// Called, before LateUpdate, when an animation of the AnimationPlayer of the entity came to its end. One that
+    /// loops never does, nor one that is stopped.
+    /// </summary>
+    public virtual void OnAnimationFinished(string animation)
     {
     }
 

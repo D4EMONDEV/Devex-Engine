@@ -41,6 +41,7 @@ mais seulement explicitement ici : le code suit ce document, pas l'inverse.
 | Rendu des particules     | Billboards, étirées, traînées en ruban, triées avec la transparence |
 | Sprites                  | Découpés à l'import de la texture, dessinés dans le rendu 3D       |
 | Animation des sprites    | Asset `.dvxframes` d'animations nommées, joué par `SpriteAnimator` |
+| Animation des champs     | `AnimationPlayer` de Godot : fichier `.dvxanims` partagé, clés sur n'importe quel champ |
 | Tri 2D                   | Couches de tri nommées du projet, ordre, puis distance ; `YSort` par la hauteur |
 | Caméra 2D                | `Camera2D` de Godot à côté d'une `Camera` : suivi, marges, limites, secousses |
 | Parallaxe                | `Parallax2D` de Godot, répété d'après ce que voit la caméra        |
@@ -602,6 +603,7 @@ MyGame/
     materials/rock.dvxmat.dvxmeta
     ui/game.dvxtheme          # styles des interfaces, référencé par les canevas
     curves/hover.dvxcurve     # courbe dessinée qui adoucit les tweens
+    scenes/intro.dvxanims     # animations des champs, jouées par un AnimationPlayer
     models/hero.glb
     models/hero.glb.dvxmeta   # UUID, options d'import et sous-assets
   .devex/                     # cache d'import local, ignoré par Git
@@ -781,6 +783,27 @@ entre deux clés :
 [key time=0 value=0 in=0 out=0]
 [key time=0.6 value=1.08 in=0.9 out=0.9]
 [key time=1 value=1 in=0 out=0]
+```
+
+Animations (`.dvxanims`, format 1) : chaque animation, sa durée en secondes, sa boucle (`none`, `loop` ou `ping_pong`) et le
+pas de l'éditeur, puis ses pistes. Une piste nomme l'entité par son chemin depuis la racine du lecteur (`Frame/Door`, rien pour
+la racine, `..` pour un parent, `Coin#2` pour le deuxième enfant de ce nom) et le champ. Ses clés disent leur instant, leur
+valeur et, si elle n'est pas linéaire, la façon d'aller à la suivante. Les pistes `event`, `audio` et `clip` ont un nom, un son
+avec son volume, un clip avec son fondu ou l'animation d'un autre lecteur :
+
+```text
+[animations format=1]
+
+[animation name="open" length=1.5 loop="none" step=0.1]
+
+[track target="Frame/Door" field="Transform.rotation"]
+keys = list(key(0, quat(0, 0, 0, 1), "out_cubic"), key(1.2, quat(0, 0.79, 0, 0.61)))
+
+[track kind="audio" target="Frame/Door"]
+keys = list(key(0, asset("c47b2e90-1f6a-4d3e-8b95-3a0c7e2d9f14"), 0.8))
+
+[track kind="event"]
+keys = list(key(1.2, "opened"))
 ```
 
 Artefact (`.dvxasset`) : en-tête `DVXA`, type d'asset, version de disposition du type, puis les
@@ -1645,7 +1668,7 @@ les assets s'écrivent au fil de leur lecture.
 - **Sources et importeurs** : chaque fichier dont l'extension a un importeur est une source ;
   `texture` (`.png`, `.jpg`, `.tga`, `.bmp`, `.hdr`, décodés par stb_image), `material`
   (`.dvxmat`), `gltf` (`.gltf`, `.glb`), `fbx` (`.fbx`), `obj` (`.obj`), `scene` (`.dvxscene`),
-  `curve` (`.dvxcurve`), `frames` (`.dvxframes`), `tileset` (`.dvxtileset`), `animator`
+  `curve` (`.dvxcurve`), `frames` (`.dvxframes`), `animations` (`.dvxanims`), `tileset` (`.dvxtileset`), `animator`
   (`.dvxanimator`), `navmesh` (`.dvxnavmesh`), `shader` (`.dvxshader`) et `shader_graph`
   (`.dvxshadergraph`), entre autres. Les fichiers et dossiers cachés (`.`) sont ignorés.
 - **`.dvxmeta`** : créé au premier scan avec un UUID aléatoire et les options par défaut de
@@ -6486,8 +6509,8 @@ avec lui, faits l'un après l'autre en alternant la 3D et la 2D, chacun testé e
 1. **Les matériaux complets** (fait, ci-dessous).
 2. **Les bases 2D** (fait, ci-dessous) : caméra qui suit, ses limites et ses secousses, parallaxe, tri en Y, lignes et
    polygones texturés, modes de mélange des sprites.
-3. **L'animation complète** : un AnimationPlayer dont les clés touchent n'importe quel champ, les morph targets de glTF et FBX,
-   la cinématique inverse.
+3. **L'animation complète** (en cours, ci-dessous) : un AnimationPlayer dont les clés touchent n'importe quel champ, les morph
+   targets de glTF et FBX, la cinématique inverse.
 4. **Aseprite et les sprites** : import des `.aseprite`, éditeur de découpage libre.
 5. **La lumière en temps réel** : lumière indirecte dans l'esprit du SDFGI, ombres plus douces au loin de ce qui les porte,
    ombres des surfaces transparentes.
@@ -6581,6 +6604,51 @@ qui donne les noms et le comportement.
   lisent comme celui du moteur : le renommer avec la version d'avant, avec `[WasNamed]`, et y réenregistrer ses scènes.
 - **Reste à faire** : lire l'écran dans un `canvas_item`, les normal maps sur les lignes et les polygones, et un tri en Y par tuile (avec
   les tuiles avancées).
+
+### L'animation complète (2026-12-17)
+
+**`AnimationPlayer`**, comme celui de Godot, joue des animations dessinées dans l'éditeur sur n'importe quel champ des entités
+sous lui. Deux choix de l'utilisateur : les animations vivent dans un fichier partagé, et le lecteur est un composant à lui, à
+côté de l'`Animator` des squelettes.
+
+- **Un fichier `.dvxanims`** tient plusieurs animations nommées. Dix portes partagent le même, et il se relit dans Git. Écarté :
+  les garder dans la scène, comme le fait Godot par défaut, où chaque copie d'une porte a les siennes.
+- **N'importe quel champ** : nombres, vecteurs, couleurs et rotations vont d'une clé à l'autre ; cases, entiers, textes, choix et
+  ressources changent sur leur clé. Les uniforms d'instance d'un shader s'animent aussi. Les tweens et les pistes trouvent leurs
+  champs par le même code (`FieldAccess`).
+- **Chaque clé dit comment aller à la suivante** : tout droit, par paliers, en passant sans angle par les clés, ou par une des
+  courbes des tweens. Dans Godot, c'est l'interpolation de la piste et une courbe par clé ; un seul réglage fait ici les deux.
+  Une animation en boucle va de sa dernière clé à la première en passant par sa fin : pour un raccord sans couture, il n'y a
+  rien à recopier.
+- **Les autres pistes** disent un nom au code (`OnAnimationEvent`, comme les clips), jouent un son d'où est l'entité, ou un clip
+  d'un `Animator`, ou une animation d'un autre lecteur. `OnAnimationFinished` annonce la fin.
+- **Les entités sont nommées par leur chemin** depuis la racine du lecteur, comme dans Godot : le même fichier marche sur chaque copie
+  d'un préfab. Renommer ou déplacer une entité dans l'éditeur corrige les pistes des lecteurs de la scène, dans la même étape
+  d'annulation.
+- **Le code le pilote par ses champs**, comme `SpriteAnimator` : `Play`, `PlayBackwards`, `Enqueue`, `Pause`, `Stop` et `Seek` ne font
+  qu'écrire dedans. Redemander l'animation qui joue ne la relance pas, pour pouvoir l'appeler à chaque image.
+- **Il passe après les clips et les images des sprites**, avant les tweens, et avant que l'interface soit placée et les transformations
+  calculées. Un fondu part des valeurs présentes au démarrage ; il n'y a pas de mélange de plusieurs animations à la fois, ce
+  que fait l'`Animator`.
+
+**Dans l'éditeur**, le panneau *Animation* montre le lecteur dès qu'on sélectionne une entité sous lui, et les clips d'un `Animator`
+sinon. Une punaise le garde quoi qu'on sélectionne.
+
+- **La pose n'appartient jamais à la scène** : elle y est mise avant les panneaux et retirée une fois l'image extraite. Enregistrer,
+  copier, faire un préfab, annuler ou lancer le jeu lisent la scène sans elle. Dans Godot, la pose reste dans la scène, d'où sa
+  piste RESET ; Unity la retire, et c'est ce comportement qui est suivi.
+- **Ce qu'on change devient une clé** à la tête de lecture, avec les gizmos comme dans l'inspecteur, si le champ a une piste. Avec
+  *Enregistrer*, tout champ changé en reçoit une, et garde sa valeur d'avant au début. Godot demande d'appuyer sur la clé à chaque
+  fois ; ici, rien de ce qu'on change sous une pose n'est perdu. *Arrêter* rend la scène telle qu'elle est.
+- **Les losanges de l'inspecteur** posent et retirent une clé, et disent si le champ en a une à cet instant. La liste des propriétés
+  du panneau fait de même pour l'entité sélectionnée.
+- **L'annulation est celle de la scène** : le fichier est réécrit à chaque changement, et Ctrl+Z revient dans l'ordre, qu'on ait touché
+  à la scène ou aux clés. Un fichier changé ailleurs entre-temps est relu.
+- **Les angles** de l'inspecteur choisissent désormais l'écriture qui tourne le moins sur X et Z : un quart de tour et plus sur Y
+  s'affichait 180, 75, 180.
+- **Exemple** : `assets/scenes/animations.dvxscene` du bac à sable, une petite scène jouée sans aucun code.
+- **À dire à la prochaine version** : `AnimationPlayer` est désormais un composant du moteur. Un composant C# d'un projet qui porte ce
+  nom est ignoré : même conseil que pour les composants 2D ci-dessus.
 
 ## Le web et Android comme Godot les exporte — décidé le 2026-11-29
 

@@ -1,0 +1,201 @@
+[scene format=1 kind="3d"]
+
+[entity uuid="419ef37a-ae05-54e5-b058-ecf6da44cd18" name="Sun"]
+
+[component type="Transform"]
+position = vec3(0, 0, 0)
+rotation = quat(-0.388835, 0.329014, 0.149552, 0.847461)
+scale = vec3(1, 1, 1)
+
+[component type="DirectionalLight"]
+color = vec3(0.6, 0.72, 1)
+illuminance = 10
+cast_shadows = true
+shadow_distance = 40
+
+[entity uuid="3642875c-e570-59cb-b3a2-554235e396c4" name="Sky"]
+
+[component type="Environment"]
+color = vec3(0.16, 0.2, 0.42)
+intensity = 3
+
+[entity uuid="3a881427-e3c2-5a28-83c7-a7f885e42bb5" name="Camera"]
+
+[component type="Transform"]
+position = vec3(0, 2.3, 7.2)
+rotation = quat(-0.052336, 0, 0, 0.99863)
+scale = vec3(1, 1, 1)
+
+[component type="Camera"]
+vertical_fov = 0.87
+primary = true
+auto_exposure = true
+
+[entity uuid="79664e5f-30e9-5c78-9d21-e060c392af00" name="Ground"]
+
+[component type="Transform"]
+position = vec3(0, 0, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(30, 1, 30)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000003")
+material = asset("78014e97-7de2-4e27-89db-74abd840010d")
+
+[entity uuid="21296904-296a-5d2e-ae7d-54e048f75f9b" name="Show"]
+
+[component type="Transform"]
+position = vec3(0, 0, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[component type="AnimationPlayer"]
+library = asset("4acf3bc3-b06d-59cb-b84b-646cce0a42ca")
+autoplay = "show"
+speed = 1
+blend_time = 0
+
+[entity uuid="03e93599-a5a2-54ec-ba9e-3e042509a51a" name="Doorway"]
+parent = "21296904-296a-5d2e-ae7d-54e048f75f9b"
+
+[component type="Transform"]
+position = vec3(-2.2, 0, -0.5)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[entity uuid="3b596d87-e8eb-51ea-b812-5b8d7581c83f" name="Left post"]
+parent = "03e93599-a5a2-54ec-ba9e-3e042509a51a"
+
+[component type="Transform"]
+position = vec3(-0.75, 1.3, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(0.3, 2.6, 0.4)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("576ad271-2890-5687-907e-a283236fea5d")
+
+[entity uuid="cf1fe5c5-e425-5839-9800-f633f0a115c7" name="Right post"]
+parent = "03e93599-a5a2-54ec-ba9e-3e042509a51a"
+
+[component type="Transform"]
+position = vec3(0.75, 1.3, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(0.3, 2.6, 0.4)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("576ad271-2890-5687-907e-a283236fea5d")
+
+[entity uuid="d0336a27-ec9f-5ed8-b043-ed317fe6dcc4" name="Lintel"]
+parent = "03e93599-a5a2-54ec-ba9e-3e042509a51a"
+
+[component type="Transform"]
+position = vec3(0, 2.75, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1.8, 0.3, 0.4)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("576ad271-2890-5687-907e-a283236fea5d")
+
+[entity uuid="e7090c68-67f8-5629-b5b9-48953be7b3fe" name="Door"]
+parent = "03e93599-a5a2-54ec-ba9e-3e042509a51a"
+
+[component type="Transform"]
+position = vec3(-0.6, 0, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[entity uuid="bd3aa1c9-fde5-5579-b76f-8074ea7809e7" name="Panel"]
+parent = "e7090c68-67f8-5629-b5b9-48953be7b3fe"
+
+[component type="Transform"]
+position = vec3(0.6, 1.3, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1.18, 2.56, 0.1)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("4b8f2d61-9c0e-4a7b-b3d5-18e6f0a9c247")
+
+[entity uuid="3f27c9df-b469-56f0-89eb-e19275c7a160" name="Lamp"]
+parent = "21296904-296a-5d2e-ae7d-54e048f75f9b"
+
+[component type="Transform"]
+position = vec3(-2.2, 1.6, -2)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[component type="PointLight"]
+color = vec3(1, 0.6, 0.25)
+intensity = 0
+range = 12
+
+[entity uuid="4ca0cf50-4d90-5bc9-9768-4266180301e0" name="Coin"]
+parent = "21296904-296a-5d2e-ae7d-54e048f75f9b"
+
+[component type="Transform"]
+position = vec3(0, 1.3, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[entity uuid="5de5c9df-2766-5f5b-8691-233aac17cfc6" name="Disc"]
+parent = "4ca0cf50-4d90-5bc9-9768-4266180301e0"
+
+[component type="Transform"]
+position = vec3(0, 0, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(0.55, 0.55, 0.08)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000002")
+material = asset("3f9c979f-a63e-5cb2-86c6-9a530b320d24")
+
+[entity uuid="56b8b813-f7f4-5fd5-b53c-1cadfeb64adc" name="Pedestal"]
+parent = "21296904-296a-5d2e-ae7d-54e048f75f9b"
+
+[component type="Transform"]
+position = vec3(0, 0.3, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(0.9, 0.6, 0.9)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("1d33c123-a5ff-50a6-9192-d19568c5f130")
+
+[entity uuid="1f56865c-03de-57d1-be02-92b6720eda3b" name="Crate"]
+parent = "21296904-296a-5d2e-ae7d-54e048f75f9b"
+
+[component type="Transform"]
+position = vec3(2.2, 0.5, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("bc2c9cd8-2818-5f6c-853c-675911b628d0")
+
+[entity uuid="e68e7a39-ac34-5a7f-95a0-572ea1705306" name="Titles"]
+parent = "21296904-296a-5d2e-ae7d-54e048f75f9b"
+
+[component type="Canvas"]
+scale_mode = "scale_with_screen"
+reference_resolution = vec2(1920, 1080)
+
+[entity uuid="a5f34298-fe3c-5888-bad1-d0e5e3de38fd" name="Title"]
+parent = "e68e7a39-ac34-5a7f-95a0-572ea1705306"
+
+[component type="UiRect"]
+anchor_min = vec2(0, 0)
+anchor_max = vec2(1, 0)
+offset_min = vec2(0, 60)
+offset_max = vec2(0, 170)
+opacity = 1
+
+[component type="UiText"]
+text = "Once upon a time"
+font = asset("3f5c9a10-8d21-4b77-9d3e-6a41c0f2e510")
+size = 72
+align = "center"
+color = vec4(1, 1, 1, 1)

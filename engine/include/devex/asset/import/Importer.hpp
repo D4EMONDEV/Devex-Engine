@@ -138,6 +138,7 @@ struct DEVEX_API Importer
 [[nodiscard]] DEVEX_API core::Result<ImportResult> importSceneFile(ImportContext& context);
 [[nodiscard]] DEVEX_API core::Result<ImportResult> importCurveFile(ImportContext& context);
 [[nodiscard]] DEVEX_API core::Result<ImportResult> importSpriteFramesFile(ImportContext& context);
+[[nodiscard]] DEVEX_API core::Result<ImportResult> importAnimationLibraryFile(ImportContext& context);
 [[nodiscard]] DEVEX_API core::Result<ImportResult> importTilesetFile(ImportContext& context);
 [[nodiscard]] DEVEX_API core::Result<ImportResult> importAnimatorFile(ImportContext& context);
 [[nodiscard]] DEVEX_API core::Result<ImportResult> importNavMeshFile(ImportContext& context);

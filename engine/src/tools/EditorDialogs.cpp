@@ -9,6 +9,7 @@
 #include "SettingsUi.hpp"
 #include "EditorModal.hpp"
 
+#include <devex/asset/import/AnimationLibraryFile.hpp>
 #include <devex/core/Profiler.hpp>
 #include <devex/core/BuildInfo.hpp>
 #include <devex/core/Path.hpp>
@@ -43,7 +44,7 @@ struct FileType
     std::string_view extension;
     std::string_view description;
 };
-constexpr std::array<FileType, 10> fileTypes{{
+constexpr std::array<FileType, 11> fileTypes{{
     {Icon::FilePlus, "Script", "NewComponent", ".cs", "A game component written in C# or C++."},
     {Icon::Activity, "Curve", "Curve", ".dvxcurve", "A curve for tweens and animation."},
     {Icon::Clapperboard, "Sprite Frames", "Sprite Frames", ".dvxframes", "Named animations made from sprites."},
@@ -53,11 +54,13 @@ constexpr std::array<FileType, 10> fileTypes{{
     {Icon::Palette, "Material", "Material", ".dvxmat", "The look of a surface: the standard one, or a shader with its values."},
     {Icon::FileCode, "Shader", "Shader", ".dvxshader", "Code that draws surfaces, sprites, particles or the sky, in Slang."},
     {Icon::Workflow, "Shader Graph", "Shader Graph", ".dvxshadergraph", "Nodes linked into a shader, as Godot's visual shaders."},
+    {Icon::Film, "Animations", "Animations", ".dvxanims", "Animations of any property, which AnimationPlayers play."},
     {Icon::Folder, "Folder", "New Folder", "", "An empty folder for organizing assets or scripts."},
 }};
 constexpr std::size_t materialType = 6;
 constexpr std::size_t shaderType = 7;
 constexpr std::size_t shaderGraphType = 8;
+constexpr std::size_t animationsType = 9;
 constexpr std::size_t folderType = fileTypes.size() - 1;
 // The kinds of shaders, in the order of their choice.
 constexpr std::array<asset::ShaderKind, 4> shaderKinds{asset::ShaderKind::Spatial, asset::ShaderKind::CanvasItem,
@@ -678,6 +681,9 @@ void EditorDialogsUi::update(ToolsState& state, EditorUiKit& kit, scene::Scene& 
                     return selectedType == shaderType ? createShaderFile(state, state.newFileFolder, name, newKind)
                                                       : createShaderGraphFile(state, state.newFileFolder, name, newKind);
                 }
+                case animationsType:
+                    return writeNewAssetFile(state, state.newFileFolder, name, "Animations", asset::animationLibraryExtension,
+                                             asset::writeAnimationLibraryFile({.animations = {{.name = "animation"}}}));
                 case folderType: return createContentFolder(state, state.newFileFolder, name);
                 default: return createAnimatorFile(state, state.newFileFolder, name);
                 }

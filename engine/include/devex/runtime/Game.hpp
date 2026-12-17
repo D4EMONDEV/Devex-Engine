@@ -90,7 +90,7 @@ struct GameView2D;
 // and RenderView how the scene fits its image, and SystemContext the stretch; AudioSettings its buses, RenderingSettings
 // the clear colour and the antialiasing, RenderWorld the clear colour and RenderCamera FXAA; the materials their details;
 // the sprites and the tilemaps their blends and their Y sort, RenderWorld the shapes, the scene the Camera2D, Parallax2D,
-// YSort, Line2D and Polygon2D components, and SystemContext the view of the game.
+// YSort, Line2D, Polygon2D and AnimationPlayer components, and SystemContext the view of the game.
 inline constexpr std::uint32_t gameApiVersion = 72;
 
 enum class SystemPhase : std::uint8_t

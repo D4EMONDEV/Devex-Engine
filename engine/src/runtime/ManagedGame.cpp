@@ -325,6 +325,7 @@ struct NativeApi
     void (*setAnimatorLayerWeight)(Entity entity, const char* layer, float weight);
     int (*animatorLayerWeight)(Entity entity, const char* layer, float* weight);
     const char* (*animatorLayerState)(Entity entity, const char* layer, float* normalizedTime);
+    int (*finishedAnimations)(const struct NativeAnimationEvent** finished);
 
     // The window, as the Window of C++ code: its size, title, state and scale.
     void (*setWindowSize)(int width, int height);
@@ -416,7 +417,7 @@ struct ManagedApi
 };
 
 // Devex.Managed's Bootstrap.Version: both sides change it with the function tables.
-constexpr int bootstrapVersion = 42;
+constexpr int bootstrapVersion = 43;
 
 struct BootstrapArguments
 {
@@ -1661,20 +1662,31 @@ struct NativeAnimationEvent
     const char* name;
 };
 
+// Into a list kept until the next call, while C# reads it.
+int giveAnimationEvents(std::span<const animation::FiredAnimationEvent> events, std::vector<NativeAnimationEvent>& kept,
+                        const NativeAnimationEvent** given)
+{
+    kept.clear();
+    for (const animation::FiredAnimationEvent& event : events)
+    {
+        kept.push_back({event.entity, event.name.c_str()});
+    }
+    *given = kept.data();
+    return static_cast<int>(kept.size());
+}
+
 int apiAnimationEvents(const NativeAnimationEvent** events)
 {
-    // Kept until the next call, while C# reads it.
     static std::vector<NativeAnimationEvent> passed;
-    passed.clear();
-    if (animationWorld() != nullptr)
-    {
-        for (const animation::FiredAnimationEvent& event : animationWorld()->events())
-        {
-            passed.push_back({event.entity, event.name.c_str()});
-        }
-    }
-    *events = passed.data();
-    return static_cast<int>(passed.size());
+    return giveAnimationEvents(animationWorld() != nullptr ? animationWorld()->events() : std::span<const animation::FiredAnimationEvent>{},
+                               passed, events);
+}
+
+int apiFinishedAnimations(const NativeAnimationEvent** finished)
+{
+    static std::vector<NativeAnimationEvent> ended;
+    return giveAnimationEvents(animationWorld() != nullptr ? animationWorld()->finished() : std::span<const animation::FiredAnimationEvent>{},
+                               ended, finished);
 }
 
 int apiAnimatorParameter(Entity entity, const char* name, float* value)
@@ -3506,6 +3518,7 @@ int apiRaycastSolid(const math::Vec3* origin, const math::Vec3* direction, float
         .setAnimatorLayerWeight = &apiSetAnimatorLayerWeight,
         .animatorLayerWeight = &apiAnimatorLayerWeight,
         .animatorLayerState = &apiAnimatorLayerState,
+        .finishedAnimations = &apiFinishedAnimations,
         .setWindowSize = &apiSetWindowSize,
         .setWindowTitle = &apiSetWindowTitle,
         .windowState = &apiWindowState,

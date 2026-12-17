@@ -2,6 +2,7 @@
 #include "tools/EditorUi.hpp"
 #include "tools/EditorView.hpp"
 #include "tools/Gizmo.hpp"
+#include "tools/ToolsState.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -351,4 +352,26 @@ TEST_CASE("In 2D, the gizmo keeps the handles of the XY plane", "[tools][editor]
     REQUIRE(ring.has_value());
     const GizmoHandle hit = gizmo.hitTest(view, world, *ring);
     CHECK((hit == GizmoHandle::Z || hit == GizmoHandle::View));
+}
+
+TEST_CASE("A turn around Y shows as one, however far it goes", "[tools][math]")
+{
+    using devex::math::Quat;
+    using devex::math::Vec3;
+    for (const float yaw : {0.0f, 45.0f, 105.0f, 170.0f, -105.0f, -60.0f})
+    {
+        const Quat rotation = devex::math::quatFromEulerAngles(devex::math::radians(Vec3{0.0f, yaw, 0.0f}));
+        const Vec3 shown = devex::tools::detail::shownAngles(rotation);
+        CAPTURE(yaw, shown.x, shown.y, shown.z);
+        CHECK(std::abs(shown.x) < 0.01f);
+        CHECK(std::abs(shown.y - yaw) < 0.01f);
+        CHECK(std::abs(shown.z) < 0.01f);
+    }
+    // Whatever is shown is the same rotation.
+    for (const Vec3 angles : {Vec3{30.0f, 120.0f, -40.0f}, Vec3{170.0f, 20.0f, 160.0f}, Vec3{-100.0f, -80.0f, 95.0f}})
+    {
+        const Quat rotation = devex::math::quatFromEulerAngles(devex::math::radians(angles));
+        const Quat back = devex::math::quatFromEulerAngles(devex::math::radians(devex::tools::detail::shownAngles(rotation)));
+        CHECK(std::abs(devex::math::dot(rotation, back)) > 0.9999f);
+    }
 }

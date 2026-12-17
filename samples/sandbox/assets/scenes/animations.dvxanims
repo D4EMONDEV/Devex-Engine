@@ -1,0 +1,44 @@
+[animations format=1]
+
+[animation name="show" length=8 loop="loop" step=0.1]
+
+[track target="Doorway/Door" field="Transform.rotation"]
+keys = list(key(1, quat(0, 0.0, 0, 1.0), "out_cubic"), key(2.2, quat(0, -0.793353, 0, 0.608761)), key(6, quat(0, -0.793353, 0, 0.608761), "in_out_sine"), key(7, quat(0, 0.0, 0, 1.0)))
+
+[track target="Lamp" field="PointLight.intensity"]
+keys = list(key(1, 0, "smooth"), key(2, 5000, "smooth"), key(2.4, 3000, "smooth"), key(6, 4000, "smooth"), key(7, 0))
+
+[track target="Lamp" field="PointLight.color"]
+keys = list(key(2, vec3(1, 0.6, 0.25)), key(4, vec3(0.3, 0.6, 1)), key(6, vec3(1, 0.6, 0.25)))
+
+[track target="Coin" field="Transform.position"]
+keys = list(key(0, vec3(0, 1.3, 0), "in_out_sine"), key(2, vec3(0, 1.6, 0), "in_out_sine"), key(4, vec3(0, 1.3, 0), "in_out_sine"), key(6, vec3(0, 1.6, 0), "in_out_sine"), key(8, vec3(0, 1.3, 0)))
+
+[track target="Coin" field="Transform.rotation"]
+keys = list(key(0, quat(0, 0.0, 0, 1.0)), key(1.3333, quat(0, 0.866025, 0, 0.5)), key(2.6667, quat(0, 0.866025, 0, -0.5)), key(4, quat(0, 0.0, 0, -1.0)), key(5.3333, quat(0, -0.866025, 0, -0.5)), key(6.6667, quat(0, -0.866025, 0, 0.5)), key(8, quat(0, 0.0, 0, 1.0)))
+
+[track target="Crate" field="Transform.position"]
+keys = list(key(0, vec3(2.2, 6, 0), "step"), key(2.5, vec3(2.2, 6, 0), "out_bounce"), key(4, vec3(2.2, 0.5, 0)), key(6.6, vec3(2.2, 0.5, 0), "in_cubic"), key(7.6, vec3(2.2, 6, 0)))
+
+[track target="Crate" field="Transform.scale"]
+keys = list(key(6.1, vec3(1, 1, 1), "in_out_sine"), key(6.5, vec3(1.15, 0.8, 1.15), "out_back"), key(6.9, vec3(1, 1, 1)))
+
+[track target="Titles/Title" field="UiRect.offset_min"]
+keys = list(key(0, vec2(-1920, 60), "out_cubic"), key(1.2, vec2(0, 60)), key(6.8, vec2(0, 60), "in_cubic"), key(7.8, vec2(1920, 60)))
+
+[track target="Titles/Title" field="UiRect.offset_max"]
+keys = list(key(0, vec2(-1920, 170), "out_cubic"), key(1.2, vec2(0, 170)), key(6.8, vec2(0, 170), "in_cubic"), key(7.8, vec2(1920, 170)))
+
+[track target="Titles/Title" field="UiText.text"]
+keys = list(key(0, "Once upon a time"), key(3.5, "a crate fell"), key(6, "The end"))
+
+[track kind="audio" target="Doorway/Door"]
+keys = list(key(1, asset("c47b2e90-1f6a-4d3e-8b95-3a0c7e2d9f14"), 0.8), key(6, asset("c47b2e90-1f6a-4d3e-8b95-3a0c7e2d9f14"), 0.8))
+
+[track kind="event"]
+keys = list(key(2.2, "opened"), key(7, "closed"))
+
+[animation name="knock" length=0.6]
+
+[track target="Doorway/Door" field="Transform.rotation"]
+keys = list(key(0, quat(0, 0.0, 0, 1.0), "out_quad"), key(0.1, quat(0, -0.052336, 0, 0.99863), "out_bounce"), key(0.6, quat(0, 0.0, 0, 1.0)))

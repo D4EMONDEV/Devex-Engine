@@ -1,5 +1,7 @@
 #include <devex/animation/TweenWorld.hpp>
 
+#include "FieldAccess.hpp"
+
 #include <devex/core/Log.hpp>
 #include <devex/scene/ComponentRegistry.hpp>
 #include <devex/scene/InstanceShaderParameters.hpp>
@@ -22,75 +24,9 @@ using reflection::ValueKind;
     return next.fetch_add(1, std::memory_order_relaxed);
 }
 
-[[nodiscard]] bool isAnimatable(ValueKind kind) noexcept
-{
-    return kind == ValueKind::Float || kind == ValueKind::Vec2 || kind == ValueKind::Vec3 || kind == ValueKind::Vec4 ||
-           kind == ValueKind::Quat;
-}
-
-// The value of the field in four components; a rotation as its quaternion, x, y, z, w.
-[[nodiscard]] math::Vec4 readValue(ValueKind kind, const void* address) noexcept
-{
-    switch (kind)
-    {
-    case ValueKind::Float:
-        return {*static_cast<const float*>(address), 0.0f, 0.0f, 0.0f};
-    case ValueKind::Vec2:
-        return {*static_cast<const math::Vec2*>(address), 0.0f, 0.0f};
-    case ValueKind::Vec3:
-        return {*static_cast<const math::Vec3*>(address), 0.0f};
-    case ValueKind::Vec4:
-        return *static_cast<const math::Vec4*>(address);
-    case ValueKind::Quat: {
-        const math::Quat rotation = *static_cast<const math::Quat*>(address);
-        return {rotation.x, rotation.y, rotation.z, rotation.w};
-    }
-    default:
-        return math::Vec4{0.0f};
-    }
-}
-
-void writeValue(ValueKind kind, void* address, math::Vec4 value) noexcept
-{
-    switch (kind)
-    {
-    case ValueKind::Float:
-        *static_cast<float*>(address) = value.x;
-        break;
-    case ValueKind::Vec2:
-        *static_cast<math::Vec2*>(address) = math::Vec2{value};
-        break;
-    case ValueKind::Vec3:
-        *static_cast<math::Vec3*>(address) = math::Vec3{value};
-        break;
-    case ValueKind::Vec4:
-        *static_cast<math::Vec4*>(address) = value;
-        break;
-    default:
-        break;
-    }
-}
-
 [[nodiscard]] math::Quat fromDegrees(math::Vec4 angles) noexcept
 {
     return math::quatFromEulerAngles(math::radians(math::Vec3{angles}));
-}
-
-// "Component.field" split in two.
-[[nodiscard]] std::pair<std::string_view, std::string_view> splitField(std::string_view path) noexcept
-{
-    const std::size_t dot = path.find('.');
-    return dot == std::string_view::npos ? std::pair{path, std::string_view{}}
-                                         : std::pair{path.substr(0, dot), path.substr(dot + 1)};
-}
-
-// "instance_shader_parameters/flash" names the instance uniform flash.
-[[nodiscard]] std::string_view uniformOf(std::string_view fieldName) noexcept
-{
-    const std::string_view field = scene::instanceShaderParametersField;
-    return fieldName.size() > field.size() + 1 && fieldName.starts_with(field) && fieldName[field.size()] == '/'
-               ? fieldName.substr(field.size() + 1)
-               : std::string_view{};
 }
 
 } // namespace
@@ -105,36 +41,12 @@ TweenWorld::~TweenWorld() = default;
 
 core::Result<TweenWorld::Target> TweenWorld::resolve(scene::Scene& scene, scene::Entity entity, std::string_view field) const
 {
-    const auto [componentName, fieldName] = splitField(field);
-    const scene::ComponentType* const component = scene::componentRegistry().find(componentName);
-    if (component == nullptr)
+    core::Result<detail::FieldTarget> target = detail::resolveField(scene, entity, field, true);
+    if (!target)
     {
-        return core::makeError(core::ErrorCode::NotFound, "no component {} for '{}'", componentName, field);
+        return std::unexpected(target.error());
     }
-    if (const std::string_view uniform = uniformOf(fieldName); !uniform.empty())
-    {
-        void* const found = scene.isAlive(entity) ? component->findMutable(scene, entity) : nullptr;
-        if (found == nullptr)
-        {
-            return core::makeError(core::ErrorCode::NotFound, "the entity has no {}", componentName);
-        }
-        if (!scene::instanceShaderValues(*component, found).isValid())
-        {
-            return core::makeError(core::ErrorCode::InvalidArgument, "{} gives no instance uniforms to a shader", componentName);
-        }
-        return Target{.component = component, .uniform = std::string(uniform)};
-    }
-    const reflection::FieldInfo* const info = component->type->findField(fieldName);
-    if (info == nullptr || info->list != nullptr || !isAnimatable(info->kind))
-    {
-        return core::makeError(core::ErrorCode::InvalidArgument,
-                               "{} has no field {} holding a number, a vector, a color or a rotation", componentName, fieldName);
-    }
-    if (!scene.isAlive(entity) || component->find(scene, entity) == nullptr)
-    {
-        return core::makeError(core::ErrorCode::NotFound, "the entity has no {}", componentName);
-    }
-    return Target{component, info};
+    return Target{.component = target->component, .field = target->field, .uniform = std::move(target->uniform)};
 }
 
 core::Result<std::uint64_t> TweenWorld::start(scene::Scene& scene, const TweenSpec& tween, bool fromTweener)
@@ -246,7 +158,7 @@ bool TweenWorld::write(scene::Scene& scene, Tween& tween, float progress) const
     {
         // The start is taken once the delay is over, from the value the field has then.
         tween.started = true;
-        const math::Vec4 current = readValue(field.kind, address);
+        const math::Vec4 current = detail::readNumbers(field.kind, address);
         if (field.kind == ValueKind::Quat)
         {
             const math::Quat now{current.w, current.x, current.y, current.z};
@@ -268,7 +180,7 @@ bool TweenWorld::write(scene::Scene& scene, Tween& tween, float progress) const
     }
     else
     {
-        writeValue(field.kind, address, tween.start + (tween.end - tween.start) * eased);
+        detail::writeNumbers(field.kind, address, tween.start + (tween.end - tween.start) * eased);
     }
     return true;
 }

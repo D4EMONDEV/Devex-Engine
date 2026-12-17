@@ -29,6 +29,24 @@ DEVEX_REFLECT(Animator)
         .field("lod_far_frame_rate", &Animator::lodFarFrameRate);
 }
 
+DEVEX_REFLECT(AnimationPlayer)
+{
+    type.field("library", &AnimationPlayer::library, {.assetType = "animations", .group = "Animation"})
+        .field("autoplay", &AnimationPlayer::autoplay)
+        .field("speed", &AnimationPlayer::speed, {.group = "Playback"})
+        .field("blend_time", &AnimationPlayer::blendTime)
+        .field("root", &AnimationPlayer::root)
+        .field("current", &AnimationPlayer::current, {.runtime = true})
+        .field("playing", &AnimationPlayer::playing, {.runtime = true})
+        .field("time", &AnimationPlayer::time, {.runtime = true})
+        .field("play_speed", &AnimationPlayer::playSpeed, {.runtime = true})
+        .field("fade", &AnimationPlayer::fade, {.runtime = true})
+        .field("queue", &AnimationPlayer::queue, {.runtime = true})
+        .field("ended", &AnimationPlayer::ended, {.runtime = true})
+        .field("moved", &AnimationPlayer::moved, {.runtime = true})
+        .field("plays", &AnimationPlayer::plays, {.runtime = true});
+}
+
 DEVEX_REFLECT(Tweener)
 {
     type.field("field", &Tweener::field, {.group = "Target"})

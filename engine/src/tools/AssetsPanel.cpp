@@ -117,6 +117,8 @@ struct Folder
         return {icons::Activity, colors.animation};
     case asset::AssetType::SpriteFrames:
         return {icons::Clapperboard, colors.animation};
+    case asset::AssetType::AnimationLibrary:
+        return {icons::Film, colors.animation};
     case asset::AssetType::Tileset:
         return {icons::Grid, colors.texture};
     case asset::AssetType::Animator:

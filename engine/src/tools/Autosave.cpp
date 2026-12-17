@@ -169,6 +169,7 @@ void syncCopies(ToolsState& state, scene::Scene& scene, bool copy)
         }
     };
 
+    const PosePause pause(state, scene);
     const ActiveDocument live = activeDocument(state, scene);
     for (std::size_t index = 0; index < state.tabs.size(); ++index)
     {

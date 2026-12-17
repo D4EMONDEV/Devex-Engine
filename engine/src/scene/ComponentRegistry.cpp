@@ -121,6 +121,7 @@ ComponentRegistry& componentRegistry()
         builtins.add<MeshRenderer>();
         builtins.add<SkinnedMeshRenderer>();
         builtins.add<Animator>();
+        builtins.add<AnimationPlayer>();
         builtins.add<Tweener>();
         builtins.add<ParticleEmitter>();
         builtins.add<TrailRenderer>();

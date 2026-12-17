@@ -49,6 +49,7 @@ namespace devex::tools::detail {
     ICON(Crosshair, "crosshair")                     \
     ICON(Cuboid, "cuboid")                           \
     ICON(Cylinder, "cylinder")                       \
+    ICON(Diamond, "diamond")                         \
     ICON(Ear, "ear")                                 \
     ICON(Ellipsis, "ellipsis-vertical")              \
     ICON(ExternalLink, "external-link")              \
@@ -75,6 +76,7 @@ namespace devex::tools::detail {
     ICON(Image, "image")                             \
     ICON(Info, "info")                               \
     ICON(Keyboard, "keyboard")                       \
+    ICON(Keyframe, "keyframe")                       \
     ICON(Languages, "languages")                     \
     ICON(Layers, "layers")                           \
     ICON(LayoutDashboard, "layout-dashboard")        \
@@ -95,6 +97,7 @@ namespace devex::tools::detail {
     ICON(Pause, "pause")                             \
     ICON(Pencil, "pencil")                           \
     ICON(PersonStanding, "person-standing")          \
+    ICON(Pin, "pin")                                 \
     ICON(Play, "play")                               \
     ICON(Plus, "plus")                               \
     ICON(Pointer, "mouse-pointer-2")                 \

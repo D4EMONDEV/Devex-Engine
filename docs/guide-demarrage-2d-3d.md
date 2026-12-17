@@ -24,6 +24,8 @@ Les scripts complets sont inclus dans ce document et disponibles séparément da
 11. [Alléger une scène 3D avec les LODs](#11-alléger-une-scène-3d-avec-les-lods)
 12. [Personnaliser le viewport et lire l'inspecteur](#12-personnaliser-le-viewport-et-lire-linspecteur)
 13. [Soigner les réglages et utiliser Globals](#13-soigner-les-réglages-et-utiliser-globals)
+14. [Réutiliser du contenu avec des addons](#14-réutiliser-du-contenu-avec-des-addons)
+15. [Animer une porte, un menu, une cinématique](#15-animer-une-porte-un-menu-une-cinématique)
 
 ## 1. Préparer Devex et créer un projet
 
@@ -1160,3 +1162,74 @@ Après compilation, activer **Editor Tools** pour afficher les commandes C# d'un
 **Editor > Addon Tools**. Elles modifient la scène éditée et se défont avec **Ctrl+Z**.
 Le package `samples/addons/scene-tools` du moteur donne un exemple de scène, de composant de jeu
 et de commandes. La même page exporte, met à jour et désinstalle un addon. Voir [la création et l'installation des addons](addons.md).
+
+## 15. Animer une porte, un menu, une cinématique
+
+Un **AnimationPlayer** joue des animations dessinées à la souris sur n'importe quelle propriété des entités placées sous lui : une porte
+qui s'ouvre, un menu qui glisse, une lampe qui clignote, une petite cinématique. La scène `assets/scenes/animations.dvxscene` du
+bac à sable en montre une, sans aucun code.
+
+### Dessiner une animation
+
+1. Placer ce qui bouge sous une même entité, par exemple **Doorway** avec **Door** dessous. Pour une porte, mettre le pivot à la charnière :
+   une entité vide à la charnière, le panneau en enfant, décalé.
+2. Ajouter **AnimationPlayer** à **Doorway**, puis ouvrir **Éditeur > Animation**.
+3. Cliquer **Nouvelles animations** : le fichier `Doorway.dvxanims` est créé à côté de la scène. Le menu **⋮** ajoute, duplique et renomme
+   les animations. Nommer la première `open`, et régler sa **Longueur**.
+4. Cliquer le rond **Enregistrer** : il devient rouge, la tête de lecture aussi.
+5. Glisser la tête de lecture sur la règle, à 1 seconde par exemple, puis tourner **Door** dans la vue ou dans l'inspecteur. Une piste
+   apparaît avec deux clés : la position de départ, et la nouvelle.
+6. **Espace** joue l'animation. **Arrêter** montre la scène telle qu'elle est : ce que l'animation déplace n'y est jamais enregistré.
+
+Sans **Enregistrer**, seules les propriétés qui ont déjà une piste prennent une clé quand on les change sous la tête de lecture. Les losanges
+de l'inspecteur posent une clé sur une propriété précise, et la retirent si elle y est déjà.
+
+| Geste | Effet |
+| --- | --- |
+| Glisser une clé | La déplace ; **Ctrl** la libère du pas |
+| Glisser dans le vide | Choisit les clés du rectangle ; **Maj** en ajoute |
+| Double-clic sur une piste | Ajoute une clé |
+| Clic droit sur une piste | Ajoute une clé, colle, supprime la piste |
+| **Ctrl+C**, **Ctrl+V**, **Suppr** | Copie, colle à la tête de lecture, supprime |
+| **Ctrl+molette**, **Maj+molette** | Zoome, fait défiler le temps |
+
+La clé choisie se règle au-dessus des pistes : son instant, sa valeur, et sa courbe vers la suivante. *Sortie avec rebond* suffit à faire tomber
+une caisse.
+
+**+ Piste** ajoute des sons, entendus d'où est l'entité sélectionnée, des événements que le code reçoit, et les clips d'un personnage.
+
+### La jouer
+
+**⋮ > Jouer au démarrage** la lance dès que l'entité apparaît. Depuis le code, sur la même entité que l'AnimationPlayer :
+
+```csharp
+public class Doorway : Component
+{
+    private bool _open;
+
+    public void Use()
+    {
+        _open = !_open;
+        AnimationPlayer player = Entity.Get<AnimationPlayer>();
+        if (_open)
+        {
+            player.Play("open");
+        }
+        else
+        {
+            // De sa fin à son début : pas besoin d'une animation de fermeture.
+            player.PlayBackwards("open");
+        }
+    }
+
+    public override void OnAnimationFinished(string animation)
+    {
+        Log.Info(_open ? "La porte est ouverte" : "La porte est fermée");
+    }
+}
+```
+
+`Enqueue` fait suivre une autre animation, et `Play("close", fade: 0.2f)` part en fondu de là où sont les choses.
+
+Les pistes trouvent les entités par leur nom sous l'AnimationPlayer : le même fichier sert à toutes les copies d'un préfab. Les renommer dans
+l'éditeur corrige les pistes ; une entité introuvable s'affiche en rouge dans le panneau.

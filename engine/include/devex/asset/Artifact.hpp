@@ -3,6 +3,7 @@
 #include <devex/core/Export.hpp>
 
 #include <devex/asset/AnimationData.hpp>
+#include <devex/asset/AnimationLibraryData.hpp>
 #include <devex/asset/AssetType.hpp>
 #include <devex/asset/AudioClipData.hpp>
 #include <devex/asset/CurveData.hpp>
@@ -61,6 +62,7 @@ inline constexpr std::string_view artifactExtension = ".dvxasset";
 [[nodiscard]] DEVEX_API std::vector<std::byte> encodeSpriteFrames(const SpriteFramesData& frames);
 [[nodiscard]] DEVEX_API std::vector<std::byte> encodeTileset(const TilesetData& tileset);
 [[nodiscard]] DEVEX_API std::vector<std::byte> encodeAnimator(const AnimatorData& animator);
+[[nodiscard]] DEVEX_API std::vector<std::byte> encodeAnimationLibrary(const AnimationLibraryData& library);
 // Also the contents of a .dvxnavmesh file.
 [[nodiscard]] DEVEX_API std::vector<std::byte> encodeNavMesh(const NavMeshData& navMesh);
 [[nodiscard]] DEVEX_API std::vector<std::byte> encodeReflectionProbe(const ReflectionProbeData& probe);
@@ -86,6 +88,7 @@ inline constexpr std::string_view artifactExtension = ".dvxasset";
 [[nodiscard]] DEVEX_API core::Result<SpriteFramesData> decodeSpriteFrames(std::span<const std::byte> bytes);
 [[nodiscard]] DEVEX_API core::Result<TilesetData> decodeTileset(std::span<const std::byte> bytes);
 [[nodiscard]] DEVEX_API core::Result<AnimatorData> decodeAnimator(std::span<const std::byte> bytes);
+[[nodiscard]] DEVEX_API core::Result<AnimationLibraryData> decodeAnimationLibrary(std::span<const std::byte> bytes);
 [[nodiscard]] DEVEX_API core::Result<NavMeshData> decodeNavMesh(std::span<const std::byte> bytes);
 [[nodiscard]] DEVEX_API core::Result<ReflectionProbeData> decodeReflectionProbe(std::span<const std::byte> bytes);
 [[nodiscard]] DEVEX_API core::Result<IrradianceVolumeData> decodeIrradianceVolume(std::span<const std::byte> bytes);

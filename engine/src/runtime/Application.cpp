@@ -2724,7 +2724,8 @@ void ApplicationRunner::createAnimation()
     m_animation = std::make_unique<animation::AnimationWorld>(
         [this](asset::AssetId clip) { return m_services.assets.animationClip(clip); },
         [this](asset::AssetId controller) { return m_services.assets.animator(controller); },
-        [this](asset::AssetId frames) { return m_services.assets.spriteFrames(frames); });
+        [this](asset::AssetId frames) { return m_services.assets.spriteFrames(frames); },
+        [this](asset::AssetId library) { return m_services.assets.animationLibrary(library); });
     m_application.m_animation = m_animation.get();
     if (m_services.tools != nullptr)
     {
@@ -3580,6 +3581,16 @@ void ApplicationRunner::updateAnimation(std::chrono::nanoseconds frameTime)
     m_animation->setViewPositions(viewers);
     // Sprites move from frame to frame too, while the game plays.
     m_animation->update(*m_application.m_scene, core::Duration(gameTime(frameTime)));
+    for (const animation::AnimationSound& sound : m_animation->sounds())
+    {
+        const scene::WorldTransform* const at =
+            m_application.m_scene->isAlive(sound.entity) ? m_application.m_scene->tryGet<scene::WorldTransform>(sound.entity) : nullptr;
+        if (m_audio)
+        {
+            // Heard from the entity its track names; the same everywhere for one without a place, such as a menu.
+            m_audio->playOneShot(sound.sound, at != nullptr ? math::Vec3(at->matrix[3]) : math::Vec3{0.0f}, sound.volume, 0, at != nullptr);
+        }
+    }
     // After the clips, so that a tween moves an animated entity as a whole.
     if (m_tweens)
     {

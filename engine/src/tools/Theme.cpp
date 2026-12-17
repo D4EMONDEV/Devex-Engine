@@ -118,7 +118,7 @@ ThemeMetrics g_metrics = deriveThemeMetrics(ThemeSettings{}, 1.0f);
 
 [[nodiscard]] bool isEngineComponent(std::string_view name) noexcept
 {
-    constexpr std::array<std::string_view, 100> engineComponents{
+    constexpr std::array<std::string_view, 101> engineComponents{
         "Transform",       "MeshRenderer",        "Camera",       "DirectionalLight",
         "PointLight",      "SpotLight",           "Environment",  "Atmosphere", "Fog", "PostProcessVolume", "Terrain", "ReflectionProbe", "LightProbeVolume", "RigidBody",
         "BoxCollider",     "SphereCollider",      "CapsuleCollider", "CylinderCollider",
@@ -141,7 +141,7 @@ ThemeMetrics g_metrics = deriveThemeMetrics(ThemeSettings{}, 1.0f);
         "Camera2D",        "Parallax2D",          "YSort",        "Line2D",       "Polygon2D",
         "HingeJoint",      "SliderJoint",         "DistanceJoint", "FixedJoint",
         "HingeJoint2D",    "SliderJoint2D",       "DistanceJoint2D", "FixedJoint2D",
-        "Decal",           "VolumetricFog",       "FogVolume",    "UiTouchButton", "UiTouchStick", "GlobalRoot"};
+        "Decal",           "VolumetricFog",       "FogVolume",    "UiTouchButton", "UiTouchStick", "GlobalRoot", "AnimationPlayer"};
     return std::ranges::find(engineComponents, name) != engineComponents.end();
 }
 
@@ -719,6 +719,10 @@ EntityIcon componentIcon(std::string_view componentName)
     if (componentName == "Animator")
     {
         return {icons::Film, colors.animation};
+    }
+    if (componentName == "AnimationPlayer")
+    {
+        return {icons::Clapperboard, colors.animation};
     }
     if (componentName == "Tweener")
     {

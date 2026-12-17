@@ -61,6 +61,39 @@ struct DEVEX_API Animator
 };
 DEVEX_DECLARE_ENGINE_REFLECTION(Animator);
 
+// Plays the animations of a .dvxanims file on the entities under it, as Godot's AnimationPlayer: a door that opens, a menu
+// that slides in, a cutscene. Each of their tracks gives a field of a component its values, tells the code a name, or plays a
+// sound or the clip of an Animator. The functions of animation/AnimationPlayers.hpp play them.
+struct DEVEX_API AnimationPlayer
+{
+    asset::AssetId library;
+    // The animation that plays when the entity appears in a game that plays; empty waits for the code.
+    std::string autoplay;
+    // Times the speed of every animation; negative plays them backwards.
+    float speed = 1.0f;
+    // Seconds an animation takes to bring things from where they are to where it has them, when it starts.
+    float blendTime = 0.0f;
+    // The entity the tracks start from; none starts from this one.
+    EntityRef root;
+
+    // The animation that plays, or played last, and how far into it in seconds.
+    std::string current;
+    bool playing = false;
+    float time = 0.0f;
+    // The speed and the fade it was asked to play at; a negative fade is that of the player.
+    float playSpeed = 1.0f;
+    float fade = -1.0f;
+    // What plays once it ends.
+    std::vector<std::string> queue;
+    // It reached its end or was stopped, rather than paused.
+    bool ended = true;
+    // The time was set from outside: things go there at the next update.
+    bool moved = false;
+    // Grows each time an animation starts, so that one that starts over is noticed.
+    std::uint32_t plays = 0;
+};
+DEVEX_DECLARE_ENGINE_REFLECTION(AnimationPlayer);
+
 // What a tween does once it reaches its end.
 enum class TweenLoop : std::uint8_t
 {
@@ -107,11 +140,7 @@ DEVEX_DECLARE_ENGINE_REFLECTION(Tweener);
 template <>
 struct devex::reflection::EnumNames<devex::math::Ease>
 {
-    static constexpr std::array<std::string_view, devex::math::easeCount> names{
-        "linear",      "in_quad",      "out_quad",       "in_out_quad",    "in_cubic",     "out_cubic",
-        "in_out_cubic", "in_sine",     "out_sine",       "in_out_sine",    "in_expo",      "out_expo",
-        "in_out_expo", "in_back",      "out_back",       "in_out_back",    "in_elastic",   "out_elastic",
-        "in_out_elastic", "in_bounce", "out_bounce",     "in_out_bounce"};
+    static constexpr std::array<std::string_view, devex::math::easeCount> names = devex::math::easeNames;
 };
 
 template <>

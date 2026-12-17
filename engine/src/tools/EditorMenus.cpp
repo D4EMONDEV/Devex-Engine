@@ -68,7 +68,7 @@ void openPath(ToolsState& state, const std::filesystem::path& path)
         kinds.children.push_back({.label = label, .checked = scene.kind() == kind, .action = [kind](ToolsState& tools, scene::Scene& edited) {
                                       if (edited.kind() != kind)
                                       {
-                                          logFailure(tools.history.execute(edited, makeSetSceneKindCommand(edited.kind(), kind)));
+                                          logFailure(executeEdit(tools, edited, makeSetSceneKindCommand(edited.kind(), kind)));
                                       }
                                   }});
     }
@@ -98,7 +98,7 @@ void addHistoryEntries(ToolsState& state, std::vector<MenuEntry>& entries)
                        .action = [](ToolsState& tools, scene::Scene& edited) {
                            if (tools.history.nextUndo() != nullptr)
                            {
-                               logFailure(tools.history.undo(edited));
+                               logFailure(undoEdit(tools, edited));
                            }
                        }});
     const Command* const nextRedo = state.history.nextRedo();
@@ -107,7 +107,7 @@ void addHistoryEntries(ToolsState& state, std::vector<MenuEntry>& entries)
                        .action = [](ToolsState& tools, scene::Scene& edited) {
                            if (tools.history.nextRedo() != nullptr)
                            {
-                               logFailure(tools.history.redo(edited));
+                               logFailure(redoEdit(tools, edited));
                            }
                        }});
 }
@@ -276,6 +276,7 @@ void addPanelEntries(ToolsState& state, std::vector<MenuEntry>& entries)
                      {
                          if (!tools.addonCommandExecutor)
                              return;
+                         const PosePause pause(tools, edited);
                          auto working = edited.clone();
                          std::vector<Entity> selection;
                          for (const auto& id : tools.selection.entities())

@@ -68,6 +68,7 @@ internal static unsafe partial class GameRuntime
         public bool HandlesTriggers { get; init; }
         public bool HandlesJointBreaks { get; init; }
         public bool HandlesAnimationEvents { get; init; }
+        public bool HandlesAnimationEnds { get; init; }
         // The zones of the profiler its methods run in, named once.
         public string StartZone => field ??= Name + ".Start";
         public string UpdateZone => field ??= Name + ".Update";
@@ -138,6 +139,7 @@ internal static unsafe partial class GameRuntime
                                   Overrides(type, nameof(Component.OnTriggerExit)),
                 HandlesJointBreaks = Overrides(type, nameof(Component.OnJointBreak)),
                 HandlesAnimationEvents = Overrides(type, nameof(Component.OnAnimationEvent)),
+                HandlesAnimationEnds = Overrides(type, nameof(Component.OnAnimationFinished)),
             };
             if (Types.Any(other => other.Name == info.Name))
             {
@@ -248,7 +250,11 @@ internal static unsafe partial class GameRuntime
             }
             else if (phase == SystemPhase.LateUpdate)
             {
-                DispatchAnimationEvents();
+                // Read once, since the handlers may change the scene.
+                AnimationEvent[] passed = Types.Any(info => info.HandlesAnimationEvents) ? Animation.Events : [];
+                AnimationEvent[] ended = Types.Any(info => info.HandlesAnimationEnds) ? Animation.Finished : [];
+                DispatchAnimationEvents(passed, info => info.HandlesAnimationEvents, (component, name) => component.OnAnimationEvent(name));
+                DispatchAnimationEvents(ended, info => info.HandlesAnimationEnds, (component, name) => component.OnAnimationFinished(name));
             }
             if (phase != SystemPhase.Start)
             {
@@ -570,26 +576,20 @@ internal static unsafe partial class GameRuntime
         }
     }
 
-    private static void DispatchAnimationEvents()
+    private static void DispatchAnimationEvents(AnimationEvent[] passed, Func<ComponentTypeInfo, bool> handles, Action<Component, string> tell)
     {
-        if (!Types.Any(info => info.HandlesAnimationEvents))
-        {
-            return;
-        }
-        // Read once, since the handlers may change the scene.
-        AnimationEvent[] passed = Animation.Events;
         foreach (AnimationEvent passedEvent in passed)
         {
             foreach (ComponentTypeInfo info in Types)
             {
-                if (!info.HandlesAnimationEvents || !info.Instances.TryGetValue(passedEvent.Entity.Key, out Component? instance))
+                if (!handles(info) || !info.Instances.TryGetValue(passedEvent.Entity.Key, out Component? instance))
                 {
                     continue;
                 }
                 Coroutines.CurrentOwner = instance;
                 try
                 {
-                    instance.OnAnimationEvent(passedEvent.Name);
+                    tell(instance, passedEvent.Name);
                 }
                 catch (Exception exception)
                 {

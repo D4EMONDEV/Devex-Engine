@@ -5,6 +5,7 @@
 #include <devex/asset/import/MaterialFile.hpp>
 #include <devex/asset/import/ShaderFile.hpp>
 #include <devex/asset/import/ShaderGraphFile.hpp>
+#include <devex/asset/import/AnimationLibraryFile.hpp>
 #include <devex/asset/import/SpriteFramesFile.hpp>
 #include <devex/asset/import/AnimatorFile.hpp>
 #include <devex/asset/import/TilesetFile.hpp>
@@ -590,6 +591,23 @@ core::Result<ImportResult> importSpriteFramesFile(ImportContext& context)
     return result;
 }
 
+core::Result<ImportResult> importAnimationLibraryFile(ImportContext& context)
+{
+    const core::Result<std::string> text = core::readTextFile(context.source);
+    if (!text)
+    {
+        return std::unexpected(text.error());
+    }
+    const core::Result<AnimationLibraryData> library = parseAnimationLibraryFile(*text);
+    if (!library)
+    {
+        return std::unexpected(library.error());
+    }
+    ImportResult result;
+    result.artifacts.push_back({context.mainId, AssetType::AnimationLibrary, context.name, encodeAnimationLibrary(*library)});
+    return result;
+}
+
 core::Result<ImportResult> importTilesetFile(ImportContext& context)
 {
     const core::Result<std::string> text = core::readTextFile(context.source);
@@ -876,6 +894,13 @@ std::span<const Importer> importers()
             .mainType = AssetType::SpriteFrames,
             .extensions = {spriteFramesExtension},
             .run = &importSpriteFramesFile,
+        },
+        Importer{
+            .name = "animations",
+            .version = 1,
+            .mainType = AssetType::AnimationLibrary,
+            .extensions = {animationLibraryExtension},
+            .run = &importAnimationLibraryFile,
         },
         Importer{
             .name = "tileset",

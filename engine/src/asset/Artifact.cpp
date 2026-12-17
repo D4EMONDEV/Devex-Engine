@@ -158,6 +158,7 @@ std::uint32_t artifactVersion(AssetType type) noexcept
     case AssetType::IrradianceVolume:
     case AssetType::Terrain:
     case AssetType::Translation:
+    case AssetType::AnimationLibrary:
         return 1;
     // 2: the nodes of shader graphs that diagnostics name. 3: instance uniforms.
     case AssetType::Shader:
@@ -170,7 +171,7 @@ std::uint32_t artifactLayouts() noexcept
 {
     std::uint32_t combined = 0;
     for (std::uint8_t value = static_cast<std::uint8_t>(AssetType::Mesh);
-         value <= static_cast<std::uint8_t>(AssetType::Shader); ++value)
+         value <= static_cast<std::uint8_t>(AssetType::AnimationLibrary); ++value)
     {
         combined = combined * 31 + artifactVersion(static_cast<AssetType>(value));
     }
@@ -856,6 +857,90 @@ core::Result<SpriteFramesData> decodeSpriteFrames(std::span<const std::byte> byt
         return std::unexpected(valid.error());
     }
     return frames;
+}
+
+std::vector<std::byte> encodeAnimationLibrary(const AnimationLibraryData& library)
+{
+    BinaryWriter writer = beginArtifact(AssetType::AnimationLibrary);
+    writer.write(static_cast<std::uint32_t>(library.animations.size()));
+    for (const LibraryAnimation& animation : library.animations)
+    {
+        writer.writeString(animation.name);
+        writer.write(animation.length);
+        writer.write(animation.loop);
+        writer.write(animation.step);
+        writer.write(static_cast<std::uint32_t>(animation.tracks.size()));
+        for (const AnimationTrack& track : animation.tracks)
+        {
+            writer.write(track.kind);
+            writer.writeString(track.target);
+            writer.writeString(track.field);
+            writer.write(track.value);
+            writer.write(track.components);
+            writer.write(static_cast<std::uint8_t>(track.enabled ? 1 : 0));
+            writer.write(static_cast<std::uint32_t>(track.keys.size()));
+            for (const AnimationKey& key : track.keys)
+            {
+                writer.write(key.time);
+                writer.write(key.value);
+                writer.writeString(key.text);
+                writer.write(key.asset);
+                writer.write(key.curve);
+                writer.write(key.ease);
+            }
+        }
+    }
+    return writer.take();
+}
+
+core::Result<AnimationLibraryData> decodeAnimationLibrary(std::span<const std::byte> bytes)
+{
+    BinaryReader reader(bytes);
+    if (core::Result<void> header = readHeader(reader, AssetType::AnimationLibrary); !header)
+    {
+        return std::unexpected(header.error());
+    }
+    AnimationLibraryData library;
+    const auto animationCount = reader.read<std::uint32_t>();
+    for (std::uint32_t index = 0; index < animationCount && !reader.failed(); ++index)
+    {
+        LibraryAnimation& animation = library.animations.emplace_back();
+        animation.name = reader.readString();
+        animation.length = reader.read<float>();
+        animation.loop = reader.read<AnimationLoop>();
+        animation.step = reader.read<float>();
+        const auto trackCount = reader.read<std::uint32_t>();
+        for (std::uint32_t at = 0; at < trackCount && !reader.failed(); ++at)
+        {
+            AnimationTrack& track = animation.tracks.emplace_back();
+            track.kind = reader.read<AnimationTrackKind>();
+            track.target = reader.readString();
+            track.field = reader.readString();
+            track.value = reader.read<AnimationValueKind>();
+            track.components = reader.read<std::uint32_t>();
+            track.enabled = reader.read<std::uint8_t>() != 0;
+            const auto keyCount = reader.read<std::uint32_t>();
+            for (std::uint32_t passed = 0; passed < keyCount && !reader.failed(); ++passed)
+            {
+                AnimationKey& key = track.keys.emplace_back();
+                key.time = reader.read<float>();
+                key.value = reader.read<math::Vec4>();
+                key.text = reader.readString();
+                key.asset = reader.read<AssetId>();
+                key.curve = reader.read<KeyCurve>();
+                key.ease = reader.read<math::Ease>();
+            }
+        }
+    }
+    if (reader.failed())
+    {
+        return std::unexpected(truncated(AssetType::AnimationLibrary));
+    }
+    if (core::Result<void> valid = validate(library); !valid)
+    {
+        return std::unexpected(valid.error());
+    }
+    return library;
 }
 
 std::vector<std::byte> encodeTileset(const TilesetData& tileset)

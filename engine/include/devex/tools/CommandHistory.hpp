@@ -3,13 +3,18 @@
 #include <devex/core/Export.hpp>
 
 #include <devex/core/Error.hpp>
+#include <devex/core/Uuid.hpp>
 #include <devex/scene/Scene.hpp>
+#include <devex/serialization/Text.hpp>
 
 #include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace devex::tools {
@@ -25,6 +30,30 @@ public:
     [[nodiscard]] virtual std::string description() const = 0;
     [[nodiscard]] virtual core::Result<void> apply(scene::Scene& scene) = 0;
     [[nodiscard]] virtual core::Result<void> revert(scene::Scene& scene) = 0;
+
+    // The field of an entity the command changes, when it does nothing else: the Animation panel may make a key of it. The
+    // values are those of the command.
+    struct FieldChange
+    {
+        core::Uuid entity;
+        std::string_view component;
+        std::string_view field;
+        const serialization::TextValue* before = nullptr;
+    };
+    [[nodiscard]] virtual std::optional<FieldChange> fieldChange() const
+    {
+        return std::nullopt;
+    }
+    // Whether it changes the names or the parents of entities, by which animations find them.
+    [[nodiscard]] virtual bool movesEntities() const
+    {
+        return false;
+    }
+    // The commands a composite is made of, in order; none for the others.
+    [[nodiscard]] virtual std::span<std::unique_ptr<Command>> parts() noexcept
+    {
+        return {};
+    }
 };
 
 // Undo and redo stacks of commands.

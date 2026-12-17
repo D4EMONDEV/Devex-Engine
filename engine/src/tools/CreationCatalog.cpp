@@ -178,6 +178,8 @@ constexpr std::array engineComponents{
     ComponentInfo{"AudioListener", "Audio listener", Category::Audio, "Where the game hears from."},
     ComponentInfo{"Animator", "Animator", Category::Animation,
                   "Plays a state machine of animations, on a skeleton or on a sprite."},
+    ComponentInfo{"AnimationPlayer", "Animation player", Category::Animation,
+                  "Plays animations drawn in the Animation panel on any property of the entities under it: doors, menus, cutscenes."},
     ComponentInfo{"Tweener", "Tweener", Category::Animation,
                   "Moves a field of a component from one value to another over time."},
     ComponentInfo{"ParticleEmitter", "Particles", Category::Effects, "Emits particles: fire, smoke, sparks, rain."},

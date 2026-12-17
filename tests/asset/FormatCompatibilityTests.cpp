@@ -10,6 +10,7 @@
 #include <devex/asset/import/MaterialFile.hpp>
 #include <devex/asset/import/MetaFile.hpp>
 #include <devex/asset/import/ShaderGraphFile.hpp>
+#include <devex/asset/import/AnimationLibraryFile.hpp>
 #include <devex/asset/import/SpriteFramesFile.hpp>
 #include <devex/asset/import/ThemeFile.hpp>
 #include <devex/asset/import/TilesetFile.hpp>
@@ -188,7 +189,26 @@ void changeValue(const reflection::FieldInfo& field, void* component)
 void freezeThisVersion()
 {
     const fs::path folder = formats() / std::string(core::version());
-    fs::create_directories(folder);
+    if (!fs::exists(folder))
+    {
+        // Every kind of track and of value, from the versions that have them.
+        fs::create_directories(folder);
+        asset::LibraryAnimation animation{.name = "open", .length = 1.5f, .loop = asset::AnimationLoop::PingPong, .step = 0.1f};
+        const asset::AssetId sound{*core::Uuid::parse(bakedMaterial)};
+        const auto track = [&](std::string field, asset::AnimationValueKind value, std::uint32_t components, asset::AnimationKey key) {
+            animation.tracks.push_back({.target = "Door", .field = std::move(field), .value = value, .components = components, .keys = {std::move(key)}});
+        };
+        track("Transform.position", asset::AnimationValueKind::Number, 3, {.value = {1.0f, 2.0f, 3.0f, 0.0f}, .curve = asset::KeyCurve::Smooth});
+        track("Transform.rotation", asset::AnimationValueKind::Rotation, 4, {.value = {0.0f, 0.0f, 0.0f, 1.0f}, .ease = math::Ease::InOutSine});
+        track("UiRect.visible", asset::AnimationValueKind::Flag, 1, {.time = 0.5f, .value = {1.0f, 0.0f, 0.0f, 0.0f}});
+        track("SpriteRenderer.order", asset::AnimationValueKind::Integer, 1, {.value = {3.0f, 0.0f, 0.0f, 0.0f}});
+        track("UiText.text", asset::AnimationValueKind::Text, 1, {.text = "Hello"});
+        track("SpriteRenderer.sprite", asset::AnimationValueKind::Asset, 1, {.asset = sound});
+        animation.tracks.push_back({.kind = asset::AnimationTrackKind::Event, .keys = {{.time = 1.0f, .text = "opened"}}});
+        animation.tracks.push_back({.kind = asset::AnimationTrackKind::Audio, .target = "Door", .keys = {{.value = {0.5f, 0.0f, 0.0f, 0.0f}, .asset = sound}}});
+        animation.tracks.push_back({.kind = asset::AnimationTrackKind::Clip, .target = "Guard", .keys = {{.value = {0.2f, 0.0f, 0.0f, 0.0f}, .text = "wave"}}});
+        REQUIRE(core::writeTextFile(folder / "animations.dvxanims", asset::writeAnimationLibraryFile({.animations = {animation}})));
+    }
     if (const fs::path file = folder / everyComponent; !fs::exists(file))
     {
         scene::Scene scene;
@@ -504,6 +524,10 @@ TEST_CASE("The asset files of every version can be saved and reopened", "[format
         if (extension == ".dvxframes")
         {
             return roundTrip(asset::parseSpriteFramesFile, asset::writeSpriteFramesFile);
+        }
+        if (extension == asset::animationLibraryExtension)
+        {
+            return roundTrip(asset::parseAnimationLibraryFile, asset::writeAnimationLibraryFile);
         }
         if (extension == ".dvxtileset")
         {

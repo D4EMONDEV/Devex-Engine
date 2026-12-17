@@ -71,6 +71,8 @@ struct PropertyRow
     scene::Entity opacity;
     // Adds an element to a list, or removes this one.
     PanelButton button;
+    // Puts the value in a key of the animation the Animation panel edits.
+    PanelButton key;
     // What the choices stand for, in the order of the options.
     std::vector<asset::AssetId> assets;
     std::vector<scene::EntityRef> references;
@@ -193,6 +195,7 @@ struct InstanceRow
     // The toggle, or the swatch of a colour.
     scene::Entity control;
     PanelButton revert;
+    PanelButton key;
 };
 
 // A field of an entity that its NetworkSync can keep the same on every player's game.
@@ -298,7 +301,7 @@ struct InspectorUi : FormUi
     void answerToolbar();
     [[nodiscard]] std::string signatureOf(const scene::Scene& edited, std::span<const scene::Entity> inspected) const;
     // Forgets what the panel shows, the edits under way ending as they stand.
-    void clear(ToolsState& state, const scene::Scene& edited);
+    void clear(ToolsState& state, scene::Scene& edited);
     void rebuild(ToolsState& state, EditorUiKit& kit, scene::Scene& edited, std::span<const scene::Entity> inspected);
     void buildTop(EditorUiKit& kit, const scene::Scene& edited, std::span<const scene::Entity> inspected);
     // The card of a component, with its menu.
@@ -314,12 +317,16 @@ struct InspectorUi : FormUi
     void addNetworkFields(Section& section, const scene::Scene& edited, scene::Entity active);
     void syncNetworkFields(const scene::Scene& edited, scene::Entity active);
     void answerNetworkFields(ToolsState& state, scene::Scene& edited, scene::Entity active);
-    void syncInstanceRows(const scene::Scene& edited, scene::Entity active);
+    void syncInstanceRows(const ToolsState& state, EditorUiKit& kit, const scene::Scene& edited, scene::Entity active);
+    // The diamond that puts a key, at the end of the labels, and how it shows whether the field has one at the playhead.
+    PanelButton addKeyButton(EditorUiKit& kit, scene::Entity row);
+    void syncKeyButton(const ToolsState& state, EditorUiKit& kit, const PanelButton& key, scene::Entity labelBox, core::Uuid entity, std::string_view path,
+                       bool shown);
     void answerInstanceRows(ToolsState& state, scene::Scene& edited, scene::Entity active);
-    void commitInstanceEdit(ToolsState& state, const scene::Scene& edited);
+    void commitInstanceEdit(ToolsState& state, scene::Scene& edited);
 
     void sync(ToolsState& state, EditorUiKit& kit, scene::Scene& edited, std::span<const scene::Entity> inspected);
-    void syncRow(const ToolsState& state, const scene::Scene& edited, std::span<const scene::Entity> inspected, PropertyRow& row,
+    void syncRow(const ToolsState& state, EditorUiKit& kit, const scene::Scene& edited, std::span<const scene::Entity> inspected, PropertyRow& row,
                  const ui::ElementStyle& style, const scene::Scene* base, scene::Entity prefabEntity, bool editing);
     void fillChoices(const ToolsState& state, const scene::Scene& edited, PropertyRow& row, const void* address, bool mixed);
     void syncExtras(ToolsState& state, EditorUiKit& kit, scene::Scene& edited, scene::Entity active, Section& section,
@@ -331,11 +338,11 @@ struct InspectorUi : FormUi
     void answerEntityColor(scene::Scene& edited, std::span<const scene::Entity> inspected);
     void answerMenus(ToolsState& state, EditorUiKit& kit, scene::Scene& edited, std::span<const scene::Entity> inspected);
     void beginEdit(const scene::Scene& edited, std::span<const scene::Entity> inspected, PropertyRow& row);
-    void commit(ToolsState& state, const scene::Scene& edited, PropertyRow& row);
+    void commit(ToolsState& state, scene::Scene& edited, PropertyRow& row);
     [[nodiscard]] bool isActive(std::size_t index);
 
     void update(ToolsState& state, EditorUiKit& kit, scene::Scene& edited, core::Duration delta);
-    void updatePage(ToolsState& state, EditorUiKit& kit, const scene::Scene& edited, std::string_view kind, core::Duration delta);
+    void updatePage(ToolsState& state, EditorUiKit& kit, scene::Scene& edited, std::string_view kind, core::Duration delta);
 
     // Writes into the value every inspected entity has, knowing which one is the active entity.
     template <typename Write>

@@ -183,6 +183,15 @@ void requestCreateEntity(ToolsState& state, core::Uuid parent)
     state.selection.set(entity);
 }
 
+math::Vec3 shownAngles(math::Quat rotation) noexcept
+{
+    const math::Vec3 angles = math::degrees(math::eulerAngles(rotation));
+    const auto wrapped = [](float degrees) { return degrees > 180.0f ? degrees - 360.0f : degrees <= -180.0f ? degrees + 360.0f : degrees; };
+    const math::Vec3 other{wrapped(angles.x + 180.0f), wrapped(180.0f - angles.y), wrapped(angles.z + 180.0f)};
+    // Nearly as much: the first writing stays, so that the angles do not jump from one to the other.
+    return std::abs(other.x) + std::abs(other.z) + 0.01f < std::abs(angles.x) + std::abs(angles.z) ? other : angles;
+}
+
 std::string displayName(std::string_view identifier)
 {
     std::string name(identifier);
@@ -215,7 +224,7 @@ void undo(ToolsState& state, scene::Scene& scene)
 {
     if (state.history.nextUndo() != nullptr)
     {
-        logFailure(state.history.undo(scene));
+        logFailure(detail::undoEdit(state, scene));
     }
 }
 
@@ -223,7 +232,7 @@ void redo(ToolsState& state, scene::Scene& scene)
 {
     if (state.history.nextRedo() != nullptr)
     {
-        logFailure(state.history.redo(scene));
+        logFailure(detail::redoEdit(state, scene));
     }
 }
 
@@ -388,6 +397,8 @@ void updateEditor(ToolsState& state, scene::Scene& scene, PlayState playState)
         detail::showSceneScreen(state, scene);
     }
     state.shownSceneKind = scene.kind();
+    // The pose of the Animation panel is in the scene while the panels draw and the frame is extracted.
+    detail::updateAnimationEditor(state, scene, state.input.delta());
     detail::drawEditorMenus(state, scene);
     if (std::exchange(state.mainScreenChanged, false))
     {
@@ -436,7 +447,12 @@ void updateEditor(ToolsState& state, scene::Scene& scene, PlayState playState)
     detail::drawEditorLayer(state, scene);
     if (state.pendingCommand != nullptr)
     {
-        logFailure(state.history.execute(scene, std::exchange(state.pendingCommand, nullptr)));
+        logFailure(detail::executeEdit(state, scene, std::exchange(state.pendingCommand, nullptr)));
+    }
+    if (state.requests.play)
+    {
+        // The game starts from the scene, not from the pose.
+        detail::stopAnimationPreview(state, scene);
     }
     detail::updateAutosave(state, scene);
     detail::updateWindowTitle(state, scene);
@@ -444,7 +460,7 @@ void updateEditor(ToolsState& state, scene::Scene& scene, PlayState playState)
     // The camera moves while its buttons and keys are held, the click of a pick is answered a few
     // frames later, and the faces of the probes being baked come back some frames after they are drawn.
     state.animating = state.animating || state.flying || state.orbiting || state.panning || state.input.anyDown() ||
-                      state.animationPreviewPlaying || state.pickQuery.has_value() || state.awaitedPick != 0 ||
+                      state.animationPreviewPlaying || state.animationEditor.playing || state.pickQuery.has_value() || state.awaitedPick != 0 ||
                       (state.audio != nullptr && state.audio->isPreviewing()) || state.probeBake.has_value() ||
                       state.volumeBake.has_value();
 
@@ -795,6 +811,8 @@ void ToolsOverlay::prepareRender(scene::Scene& scene, render::RenderWorld& world
     }
     detail::prepareProbeBake(state, scene, world);
     detail::prepareVolumeBake(state, world);
+    // The frame took what it shows from the scene, which is itself again.
+    detail::hideAnimationPose(state, scene);
 }
 
 void ToolsOverlay::receiveCaptures(std::vector<render::CapturedImage>& captures)

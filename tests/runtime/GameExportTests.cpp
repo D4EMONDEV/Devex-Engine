@@ -184,6 +184,24 @@ prefab = asset("{}")
         devex::runtime::assetReferences(devex::asset::AssetType::Model, devex::asset::encodeModel(model));
     REQUIRE(fromModel.has_value());
     CHECK(*fromModel == std::vector{mesh});
+
+    // The sounds, the clips and the pictures the keys of animations hold.
+    const AssetId sound = AssetId::generate();
+    const AssetId clip = AssetId::generate();
+    const AssetId picture = AssetId::generate();
+    const devex::asset::AnimationLibraryData library{
+        .animations = {{.name = "show",
+                        .tracks = {{.kind = devex::asset::AnimationTrackKind::Audio, .keys = {{.asset = sound}}},
+                                   {.kind = devex::asset::AnimationTrackKind::Clip, .keys = {{.asset = clip}, {.time = 1.0f, .text = "wave"}}},
+                                   {.field = "SpriteRenderer.sprite", .value = devex::asset::AnimationValueKind::Asset, .keys = {{.asset = picture}}}}}}};
+    const devex::core::Result<std::vector<AssetId>> fromAnimations =
+        devex::runtime::assetReferences(devex::asset::AssetType::AnimationLibrary, devex::asset::encodeAnimationLibrary(library));
+    REQUIRE(fromAnimations.has_value());
+    CHECK(fromAnimations->size() == 3);
+    for (const AssetId held : {sound, clip, picture})
+    {
+        CHECK(std::ranges::find(*fromAnimations, held) != fromAnimations->end());
+    }
 }
 
 TEST_CASE("A game exported for the web takes the page, the web player, its package and a ZIP", "[runtime][export][noweb]")

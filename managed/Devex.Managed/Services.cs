@@ -816,17 +816,20 @@ public static unsafe class InstanceShaderParameters
 }
 
 /// <summary>
-/// The animations of the game: the clips the Animator components play on the bones of their entity.
+/// An event an animation played past: the entity of its Animator, SpriteAnimator or AnimationPlayer, and the name the animation gives it.
 /// </summary>
-/// <summary>An event an animation played past: the entity of its Animator or SpriteAnimator, and the name the animation gives it.</summary>
 public readonly record struct AnimationEvent(Entity Entity, string Name);
 
+/// <summary>
+/// The animations of the game: the clips the Animator components play on the bones of their entity.
+/// </summary>
 public static unsafe class Animation
 {
     /// <summary>
     /// The events the animations played past this frame, in the order they came: those of the clips
-    /// of Animators, set in the import settings of their model, and of the frames of SpriteAnimators,
-    /// set in their .dvxframes. They also reach the OnAnimationEvent of the components of the entity.
+    /// of Animators, set in the import settings of their model, of the frames of SpriteAnimators, set in
+    /// their .dvxframes, and of the event tracks of AnimationPlayers. They also reach the
+    /// OnAnimationEvent of the components of the entity.
     /// </summary>
     public static AnimationEvent[] Events
     {
@@ -834,13 +837,32 @@ public static unsafe class Animation
         {
             NativeAnimationEvent* events = null;
             int count = Bootstrap.Native.AnimationEvents(&events);
-            var passed = new AnimationEvent[count];
-            for (int index = 0; index < count; ++index)
-            {
-                passed[index] = new AnimationEvent(events[index].Entity, Utf8.ToString(events[index].Name) ?? string.Empty);
-            }
-            return passed;
+            return Read(events, count);
         }
+    }
+
+    /// <summary>
+    /// The animations of AnimationPlayers that came to their end this frame, with the entity of their
+    /// player. They also reach the OnAnimationFinished of its components.
+    /// </summary>
+    public static AnimationEvent[] Finished
+    {
+        get
+        {
+            NativeAnimationEvent* finished = null;
+            int count = Bootstrap.Native.FinishedAnimations(&finished);
+            return Read(finished, count);
+        }
+    }
+
+    private static AnimationEvent[] Read(NativeAnimationEvent* events, int count)
+    {
+        var read = new AnimationEvent[count];
+        for (int index = 0; index < count; ++index)
+        {
+            read[index] = new AnimationEvent(events[index].Entity, Utf8.ToString(events[index].Name) ?? string.Empty);
+        }
+        return read;
     }
 
     /// <summary>
@@ -996,6 +1018,77 @@ public static class SpriteAnimations
             animator.Frame = animator.Speed < 0.0f ? int.MaxValue : 0;
         }
         animator.Playing = true;
+    }
+}
+
+/// <summary>
+/// The AnimationPlayer components, which play the animations of a .dvxanims file on the fields of the entities under them: a
+/// door that opens, a menu that slides in, a cutscene.
+/// </summary>
+public static class AnimationPlayers
+{
+    /// <summary>
+    /// Plays an animation by name from its start, or from its end at a negative speed, fading from where things are over
+    /// fade seconds; a negative fade takes the blend time of the player. The one that plays already goes on, and one that
+    /// was paused goes on from where it was, so that this can be called every frame. What waited is forgotten.
+    /// </summary>
+    public static void Play(this AnimationPlayer player, string animation, float fade = -1.0f, float speed = 1.0f)
+    {
+        // As animation::play of the engine.
+        player.Queue.Clear();
+        player.PlaySpeed = speed;
+        if (player.Current == animation && !player.Ended)
+        {
+            player.Playing = true;
+            return;
+        }
+        player.Current = animation;
+        player.Fade = fade;
+        player.Time = speed * player.Speed < 0.0f ? float.MaxValue : 0.0f;
+        player.Playing = animation.Length > 0;
+        player.Ended = !player.Playing;
+        ++player.Plays;
+    }
+
+    /// <summary>Plays the animation the player holds: goes on from a pause, or starts over.</summary>
+    public static void Play(this AnimationPlayer player) => player.Play(player.Current, player.Fade, player.PlaySpeed);
+
+    /// <summary>Plays an animation from its end to its start: the door that opened closes.</summary>
+    public static void PlayBackwards(this AnimationPlayer player, string animation, float fade = -1.0f) => player.Play(animation, fade, -1.0f);
+
+    /// <summary>Plays an animation once the one that plays ends, after those that wait already; at once when none plays.</summary>
+    public static void Enqueue(this AnimationPlayer player, string animation)
+    {
+        if (player.Playing)
+        {
+            player.Queue.Add(animation);
+        }
+        else
+        {
+            player.Play(animation);
+        }
+    }
+
+    /// <summary>Holds the animation where it is: Play goes on from there.</summary>
+    public static void Pause(this AnimationPlayer player) => player.Playing = false;
+
+    /// <summary>Stops, leaving things where they are, and forgets what waits: Play starts over.</summary>
+    public static void Stop(this AnimationPlayer player)
+    {
+        player.Playing = false;
+        player.Ended = true;
+        player.Time = 0.0f;
+        player.Queue.Clear();
+    }
+
+    /// <summary>
+    /// Moves the player to a time of its animation in seconds, without passing the events on the way. Things go there even
+    /// when it does not play.
+    /// </summary>
+    public static void Seek(this AnimationPlayer player, float seconds)
+    {
+        player.Time = MathF.Max(seconds, 0.0f);
+        player.Moved = true;
     }
 }
 

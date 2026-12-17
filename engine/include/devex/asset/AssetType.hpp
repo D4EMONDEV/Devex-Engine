@@ -48,13 +48,15 @@ enum class AssetType : std::uint8_t
     IrradianceVolume = 19,
     // The relief and the paint of a terrain, a .dvxterrain file the editor sculpts.
     Terrain = 20,
+    // Animations made by hand of the fields of entities, a .dvxanims file.
+    AnimationLibrary = 21,
 };
 
 // Whether a stored value is one of the types above: update it with them.
 [[nodiscard]] constexpr bool isAssetType(std::uint8_t value) noexcept
 {
     return value >= static_cast<std::uint8_t>(AssetType::Mesh) &&
-           value <= static_cast<std::uint8_t>(AssetType::Terrain);
+           value <= static_cast<std::uint8_t>(AssetType::AnimationLibrary);
 }
 
 // "mesh", "texture", "material", "model", "scene", "audio", "animation" or "font", as written in

@@ -166,11 +166,11 @@ void finishGizmoDrag(ToolsState& state, scene::Scene& scene, core::Uuid active)
     const std::size_t moved = state.gizmoFollowers.size() + 1;
     if (commands.size() == 1)
     {
-        state.history.recordApplied(std::move(commands.front()));
+        recordEdit(state, scene, std::move(commands.front()));
     }
     else if (!commands.empty())
     {
-        state.history.recordApplied(makeCompositeCommand(std::move(commands), editorFormat("Transform {} entities", moved)));
+        recordEdit(state, scene, makeCompositeCommand(std::move(commands), editorFormat("Transform {} entities", moved)));
     }
     state.gizmoFollowers.clear();
     state.gizmo.end();

@@ -23,6 +23,11 @@ Animator.lod_distance float
 Animator.lod_frame_rate float
 Animator.lod_far_distance float
 Animator.lod_far_frame_rate float
+AnimationPlayer.library asset
+AnimationPlayer.autoplay string
+AnimationPlayer.speed float
+AnimationPlayer.blend_time float
+AnimationPlayer.root entity
 Tweener.field string
 Tweener.from vec4
 Tweener.to vec4

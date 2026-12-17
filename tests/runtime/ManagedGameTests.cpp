@@ -2,6 +2,7 @@
 #include "runtime/ManagedCodeBuilder.hpp"
 #include "runtime/ManagedGame.hpp"
 
+#include <devex/animation/AnimationPlayers.hpp>
 #include <devex/animation/AnimationWorld.hpp>
 #include <devex/animation/TweenWorld.hpp>
 #include <devex/asset/Artifact.hpp>
@@ -299,7 +300,7 @@ TEST_CASE("C# addon commands edit a scene without running the game and reload cl
 TEST_CASE("The C# runtime registers components and runs them", "[runtime][managed]")
 {
     const std::unique_ptr<ManagedGame> game = startRuntime();
-    CHECK(game->componentTypes().size() == 34);
+    CHECK(game->componentTypes().size() == 35);
 
     devex::scene::ComponentRegistry& registry = devex::scene::componentRegistry();
     const devex::scene::ComponentType* const mover = registry.find("Mover");
@@ -1372,6 +1373,52 @@ TEST_CASE("C# components hear the events of their animations", "[runtime][manage
     CHECK(field<std::string>(*listener, component, "heard") == "start;step;");
     CHECK(field<int>(*listener, component, "listed") == 2);
     CHECK(field<std::string>(*listener, deaf, "heard").empty());
+    game->unloadAssembly();
+}
+
+TEST_CASE("C# code plays the animations of an AnimationPlayer and hears their ends", "[runtime][managed][animation]")
+{
+    const std::unique_ptr<ManagedGame> game = startRuntime();
+    const devex::scene::ComponentType* const doorman = devex::scene::componentRegistry().find("Doorman");
+    REQUIRE(doorman != nullptr);
+    const auto library = std::make_shared<const devex::asset::AnimationLibraryData>(devex::asset::AnimationLibraryData{
+        .animations = {{.name = "open", .length = 1.0f,
+                        .tracks = {{.kind = devex::asset::AnimationTrackKind::Event, .keys = {{.time = 0.9f, .text = "creak"}}}}},
+                       {.name = "close"}}});
+    devex::animation::AnimationWorld world([](devex::asset::AssetId) { return nullptr; }, {}, {}, [&](devex::asset::AssetId) { return library; });
+
+    Scene scene;
+    const Entity door = scene.createEntity("Door");
+    scene.add<devex::scene::Transform>(door);
+    scene.add<devex::scene::AnimationPlayer>(door).library = devex::asset::AssetId::generate();
+    REQUIRE(doorman->emplace(scene, door) != nullptr);
+    const auto value = [&](const char* name) -> std::string {
+        return field<std::string>(*doorman, const_cast<void*>(doorman->find(scene, door)), name);
+    };
+    const auto step = [&](double seconds) {
+        ManagedGame::Frame frame{.scene = &scene, .delta = devex::core::Duration(seconds), .animation = &world};
+        game->runPhase(frame, SystemPhase::Update);
+        world.update(scene, devex::core::Duration(seconds));
+        game->runPhase(frame, SystemPhase::LateUpdate);
+    };
+
+    step(0.1);
+    CHECK(value("shown") == "open True 2 1");
+    CHECK(scene.get<devex::scene::AnimationPlayer>(door).time == Catch::Approx(0.2f));
+    step(0.1);
+    CHECK(value("shown") == "False 0.5");
+    step(0.45);
+    CHECK(value("shown") == "True 0.5 0");
+    CHECK(value("heard") == "creak;");
+    CHECK(scene.get<devex::scene::AnimationPlayer>(door).time == Catch::Approx(0.95f));
+    step(0.1);
+    CHECK(value("shown") == "close False 2");
+    CHECK(value("heard") == "creak;");
+    devex::animation::play(scene.get<devex::scene::AnimationPlayer>(door), "open", 0.0f, 10.0f);
+    step(1.0);
+    CHECK(value("heard") == "creak;creak;open ended;");
+    CHECK(scene.get<devex::scene::AnimationPlayer>(door).current == "close");
+    CHECK(scene.get<devex::scene::AnimationPlayer>(door).playing);
     game->unloadAssembly();
 }
 

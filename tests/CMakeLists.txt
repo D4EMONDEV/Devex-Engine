@@ -127,6 +127,7 @@ devex_add_tests(animation
     SOURCES
         animation/AnimationTests.cpp
         animation/AnimationBenchmark.cpp
+        animation/AnimationPlayerTests.cpp
         animation/SpriteAnimationTests.cpp
         animation/StateMachineTests.cpp
         animation/TweenTests.cpp
@@ -180,6 +181,7 @@ devex_add_tests(asset
         asset/ProjectSettingsTests.cpp
         asset/ShaderGraphTests.cpp
         asset/AnimationEventTests.cpp
+        asset/AnimationLibraryTests.cpp
         asset/ShaderTests.cpp
         asset/SurfaceDetailsTests.cpp
         asset/SpriteTests.cpp
@@ -327,6 +329,7 @@ devex_add_tests(tools
         tools/ScriptSettingsTests.cpp
         tools/ShortcutsTests.cpp
         tools/ToolsOverlayTests.cpp
+        tools/AnimationEditingTests.cpp
         tools/AutosaveTests.cpp
         tools/ExportWindowTests.cpp
         tools/EditorBenchmark.cpp

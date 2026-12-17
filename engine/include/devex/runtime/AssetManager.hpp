@@ -10,6 +10,7 @@
 #include <devex/asset/MaterialData.hpp>
 #include <devex/asset/ShaderData.hpp>
 #include <devex/asset/ModelData.hpp>
+#include <devex/asset/AnimationLibraryData.hpp>
 #include <devex/asset/CurveData.hpp>
 #include <devex/asset/SpriteData.hpp>
 #include <devex/asset/AnimatorData.hpp>
@@ -168,6 +169,8 @@ public:
     // The animations of sprites of a character, read once and shared; null when they cannot be
     // loaded.
     [[nodiscard]] std::shared_ptr<const asset::SpriteFramesData> spriteFrames(asset::AssetId id);
+    // The animations an AnimationPlayer plays, read once and shared; null when they cannot be loaded.
+    [[nodiscard]] std::shared_ptr<const asset::AnimationLibraryData> animationLibrary(asset::AssetId id);
     // The tiles a tilemap paints with, read once and shared; null when they cannot be loaded.
     [[nodiscard]] std::shared_ptr<const asset::TilesetData> tileset(asset::AssetId id);
     // The state machine of animators, read once and shared; null when it cannot be loaded. A new
@@ -319,6 +322,7 @@ private:
     std::unordered_map<asset::AssetId, std::shared_ptr<const asset::TranslationData>> m_translations;
     std::unordered_map<asset::AssetId, std::shared_ptr<const asset::SpriteData>> m_sprites;
     std::unordered_map<asset::AssetId, std::shared_ptr<const asset::SpriteFramesData>> m_spriteFrames;
+    std::unordered_map<asset::AssetId, std::shared_ptr<const asset::AnimationLibraryData>> m_animationLibraries;
     std::unordered_map<asset::AssetId, std::shared_ptr<const asset::TilesetData>> m_tilesets;
     std::unordered_map<asset::AssetId, std::shared_ptr<const asset::AnimatorData>> m_animators;
     std::unordered_map<asset::AssetId, std::shared_ptr<const asset::NavMeshData>> m_navMeshes;

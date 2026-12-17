@@ -3,6 +3,7 @@
 // shows them under its GeometryInstance3D.
 #include "InspectorUi.hpp"
 
+#include <devex/core/Log.hpp>
 #include <devex/asset/Artifact.hpp>
 #include <devex/scene/FieldValue.hpp>
 #include <devex/scene/InstanceShaderParameters.hpp>
@@ -138,6 +139,7 @@ void InspectorUi::addInstanceParameters(EditorUiKit& kit, ToolsState& state, Sec
                                  UiRect{.anchorMin = {1.0f, 0.5f}, .anchorMax = {1.0f, 0.5f}, .offsetMin = {-revertSize - 2.0f, -revertSize * 0.5f},
                                         .offsetMax = {-2.0f, revertSize * 0.5f}});
         tooltip(made.revert.entity, "Takes the default of the shader again");
+        made.key = addKeyButton(kit, made.form.row);
 
         const std::uint32_t count = asset::componentCount(uniform.type);
         if (uniform.type == asset::ShaderParameterType::Bool)
@@ -171,7 +173,7 @@ void InspectorUi::addInstanceParameters(EditorUiKit& kit, ToolsState& state, Sec
     }
 }
 
-void InspectorUi::syncInstanceRows(const scene::Scene& edited, Entity active)
+void InspectorUi::syncInstanceRows(const ToolsState& state, EditorUiKit& kit, const scene::Scene& edited, Entity active)
 {
     const ui::UiWorld& world = panel.world();
     for (InstanceRow& row : instanceRows)
@@ -180,6 +182,8 @@ void InspectorUi::syncInstanceRows(const scene::Scene& edited, Entity active)
         const std::optional<math::Vec4> given = values.find(row.uniform.name);
         const math::Vec4 value = given.value_or(row.uniform.defaultValue);
         scene().get<UiRect>(row.form.mark).visible = given.has_value();
+        syncKeyButton(state, kit, row.key, {}, edited.uuid(active), std::format("{}.{}/{}", row.type->name(), scene::instanceShaderParametersField, row.uniform.name),
+                      true);
         scene().get<UiRect>(row.revert.entity).visible = given.has_value();
         if (row.uniform.type == asset::ShaderParameterType::Bool)
         {
@@ -230,6 +234,28 @@ void InspectorUi::answerInstanceRows(ToolsState& state, scene::Scene& edited, En
     for (std::size_t index = 0; index < instanceRows.size(); ++index)
     {
         const InstanceRow& row = instanceRows[index];
+        if (world.wasClicked(row.key.entity))
+        {
+            commitInstanceEdit(state, edited);
+            // One that keeps the default of its shader has it for as long as the key is made.
+            const scene::InstanceShaderValues values = scene::instanceShaderValues(*row.type, row.type->findMutable(edited, active));
+            const bool given = values.find(row.uniform.name).has_value();
+            if (!given)
+            {
+                values.set(row.uniform.name, row.uniform.defaultValue);
+            }
+            if (core::Result<void> keyed =
+                    toggleFieldKey(state, edited, active, std::format("{}.{}/{}", row.type->name(), scene::instanceShaderParametersField, row.uniform.name));
+                !keyed)
+            {
+                DEVEX_LOG_WARNING("{}", keyed.error());
+            }
+            if (!given)
+            {
+                static_cast<void>(values.erase(row.uniform.name));
+            }
+            return;
+        }
         const scene::InstanceShaderValues values = scene::instanceShaderValues(*row.type, row.type->findMutable(edited, active));
         if (!values.isValid())
         {
@@ -291,7 +317,7 @@ void InspectorUi::answerInstanceRows(ToolsState& state, scene::Scene& edited, En
     }
 }
 
-void InspectorUi::commitInstanceEdit(ToolsState& state, const scene::Scene& edited)
+void InspectorUi::commitInstanceEdit(ToolsState& state, scene::Scene& edited)
 {
     if (!instanceEdit)
     {
@@ -318,7 +344,7 @@ void InspectorUi::commitInstanceEdit(ToolsState& state, const scene::Scene& edit
     }
     if (!commands.empty())
     {
-        state.history.recordApplied(makeCompositeCommand(std::move(commands), "Edit Instance Shader Parameters"));
+        recordEdit(state, edited, makeCompositeCommand(std::move(commands), "Edit Instance Shader Parameters"));
     }
 }
 

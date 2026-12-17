@@ -490,6 +490,7 @@ void saveAsPrefab(ToolsState& state, scene::Scene& scene, std::filesystem::path 
     }
 
     // The prefab: the entity and its descendants, with the root at the origin.
+    const PosePause pause(state, scene);
     scene::Scene prefab;
     const core::Result<scene::Entity> root = scene::loadEntityTree(prefab, scene::saveEntityTree(scene, entity), {});
     if (!root)
@@ -1043,6 +1044,7 @@ bool saveScene(ToolsState& state, scene::Scene& scene)
         showSaveSceneDialog(state);
         return false;
     }
+    const PosePause pause(state, scene);
     if (core::Result<void> saved = scene::saveSceneFile(scene, state.scenePath); !saved)
     {
         DEVEX_LOG_ERROR("Cannot save the scene: {}", saved.error());

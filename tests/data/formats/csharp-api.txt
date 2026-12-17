@@ -4,6 +4,7 @@ Devex.Animation: Boolean IsInState(Devex.Entity, System.String)
 Devex.Animation: Boolean IsInState(Devex.Entity, System.String, System.String)
 Devex.Animation: Boolean IsPlaying(Devex.Entity)
 Devex.Animation: Devex.AnimationEvent[] Events
+Devex.Animation: Devex.AnimationEvent[] Finished
 Devex.Animation: Int32 GetInteger(Devex.Entity, System.String)
 Devex.Animation: Single GetFloat(Devex.Entity, System.String)
 Devex.Animation: Single GetLayerWeight(Devex.Entity, System.String)
@@ -25,6 +26,7 @@ Devex.Animation: Void SetTime(Devex.Entity, Single)
 Devex.Animation: Void SetTrigger(Devex.Entity, System.String)
 Devex.Animation: Void Stop(Devex.Entity)
 Devex.Animation: public static Devex.AnimationEvent[] get_Events()
+Devex.Animation: public static Devex.AnimationEvent[] get_Finished()
 Devex.AnimationEvent: Boolean Equals(Devex.AnimationEvent)
 Devex.AnimationEvent: Boolean Equals(System.Object)
 Devex.AnimationEvent: Boolean op_Equality(Devex.AnimationEvent, Devex.AnimationEvent)
@@ -39,6 +41,49 @@ Devex.AnimationEvent: public Devex.Entity get_Entity()
 Devex.AnimationEvent: public System.String get_Name()
 Devex.AnimationEvent: public init Void set_Entity(Devex.Entity)
 Devex.AnimationEvent: public init Void set_Name(System.String)
+Devex.AnimationPlayer: Boolean& Ended
+Devex.AnimationPlayer: Boolean& Moved
+Devex.AnimationPlayer: Boolean& Playing
+Devex.AnimationPlayer: Devex.AnimationPlayer At(Void*)
+Devex.AnimationPlayer: Devex.AssetId& Library
+Devex.AnimationPlayer: Devex.Entity Root
+Devex.AnimationPlayer: Devex.NativeStringList Queue
+Devex.AnimationPlayer: Single& BlendTime
+Devex.AnimationPlayer: Single& Fade
+Devex.AnimationPlayer: Single& PlaySpeed
+Devex.AnimationPlayer: Single& Speed
+Devex.AnimationPlayer: Single& Time
+Devex.AnimationPlayer: System.String Autoplay
+Devex.AnimationPlayer: System.String Current
+Devex.AnimationPlayer: System.String TypeName
+Devex.AnimationPlayer: UInt32& Plays
+Devex.AnimationPlayer: UInt64 LayoutHash
+Devex.AnimationPlayer: public Boolean& get_Ended()
+Devex.AnimationPlayer: public Boolean& get_Moved()
+Devex.AnimationPlayer: public Boolean& get_Playing()
+Devex.AnimationPlayer: public Devex.AssetId& get_Library()
+Devex.AnimationPlayer: public Devex.Entity get_Root()
+Devex.AnimationPlayer: public Devex.NativeStringList get_Queue()
+Devex.AnimationPlayer: public Single& get_BlendTime()
+Devex.AnimationPlayer: public Single& get_Fade()
+Devex.AnimationPlayer: public Single& get_PlaySpeed()
+Devex.AnimationPlayer: public Single& get_Speed()
+Devex.AnimationPlayer: public Single& get_Time()
+Devex.AnimationPlayer: public System.String get_Autoplay()
+Devex.AnimationPlayer: public System.String get_Current()
+Devex.AnimationPlayer: public UInt32& get_Plays()
+Devex.AnimationPlayer: public Void set_Autoplay(System.String)
+Devex.AnimationPlayer: public Void set_Current(System.String)
+Devex.AnimationPlayer: public Void set_Root(Devex.Entity)
+Devex.AnimationPlayer: public static System.String get_TypeName()
+Devex.AnimationPlayer: public static UInt64 get_LayoutHash()
+Devex.AnimationPlayers: Void Enqueue(Devex.AnimationPlayer, System.String)
+Devex.AnimationPlayers: Void Pause(Devex.AnimationPlayer)
+Devex.AnimationPlayers: Void Play(Devex.AnimationPlayer)
+Devex.AnimationPlayers: Void Play(Devex.AnimationPlayer, System.String, Single, Single)
+Devex.AnimationPlayers: Void PlayBackwards(Devex.AnimationPlayer, System.String, Single)
+Devex.AnimationPlayers: Void Seek(Devex.AnimationPlayer, Single)
+Devex.AnimationPlayers: Void Stop(Devex.AnimationPlayer)
 Devex.Animator: Boolean& ApplyRootMotion
 Devex.Animator: Boolean& Loop
 Devex.Animator: Boolean& PlayOnStart
@@ -477,6 +522,7 @@ Devex.Component: Void DestroyEntity()
 Devex.Component: Void FixedUpdate(Single)
 Devex.Component: Void LateUpdate(Single)
 Devex.Component: Void OnAnimationEvent(System.String)
+Devex.Component: Void OnAnimationFinished(System.String)
 Devex.Component: Void OnCollisionEnter(Devex.Entity)
 Devex.Component: Void OnCollisionExit(Devex.Entity)
 Devex.Component: Void OnJointBreak(Devex.Entity)
@@ -3359,6 +3405,8 @@ Devex.YSort: public static UInt64 get_LayoutHash()
 type Devex.AngleAttribute
 type Devex.Animation
 type Devex.AnimationEvent
+type Devex.AnimationPlayer
+type Devex.AnimationPlayers
 type Devex.Animator
 type Devex.AssetId
 type Devex.AssetTypeAttribute

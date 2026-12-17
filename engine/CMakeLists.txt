@@ -234,6 +234,7 @@ target_sources(devex_asset
         src/asset/ShaderData.cpp
         src/asset/ShaderGraphData.cpp
         src/asset/SpriteData.cpp
+        src/asset/AnimationLibraryData.cpp
         src/asset/TextureData.cpp
         src/asset/TilesetData.cpp
         src/asset/TileCollision.cpp
@@ -271,6 +272,7 @@ target_sources(devex_asset
             include/devex/asset/ShaderData.hpp
             include/devex/asset/ShaderGraphData.hpp
             include/devex/asset/SpriteData.hpp
+            include/devex/asset/AnimationLibraryData.hpp
             include/devex/asset/TextureData.hpp
             include/devex/asset/TilesetData.hpp
             include/devex/asset/TranslationData.hpp
@@ -329,6 +331,7 @@ target_sources(devex_asset_import
         src/asset/import/ShaderFile.cpp
         src/asset/import/ShaderGraphFile.cpp
         src/asset/import/SpriteFramesFile.cpp
+        src/asset/import/AnimationLibraryFile.cpp
         src/asset/import/StbImage.cpp
         src/asset/import/Zip.cpp
         src/asset/import/TextureProcessing.cpp
@@ -348,6 +351,7 @@ target_sources(devex_asset_import
             include/devex/asset/import/ShaderFile.hpp
             include/devex/asset/import/ShaderGraphFile.hpp
             include/devex/asset/import/SpriteFramesFile.hpp
+            include/devex/asset/import/AnimationLibraryFile.hpp
             include/devex/asset/import/Zip.hpp
             include/devex/asset/import/TextureProcessing.hpp
             include/devex/asset/import/TilesetFile.hpp
@@ -855,6 +859,10 @@ target_sources(devex_animation
         src/animation/Clip.cpp
         src/animation/SpriteAnimation.cpp
         src/animation/TweenWorld.cpp
+        src/animation/AnimationPlayers.cpp
+        src/animation/FieldAccess.cpp
+        src/animation/FieldAccess.hpp
+        src/animation/PlayerSystem.hpp
     PUBLIC
         FILE_SET HEADERS
         BASE_DIRS include
@@ -863,6 +871,7 @@ target_sources(devex_animation
             include/devex/animation/Clip.hpp
             include/devex/animation/SpriteAnimation.hpp
             include/devex/animation/TweenWorld.hpp
+            include/devex/animation/AnimationPlayers.hpp
 )
 
 target_link_libraries(devex_animation
@@ -1042,7 +1051,12 @@ add_library(Devex::Tools ALIAS devex_tools)
 
 target_sources(devex_tools
     PRIVATE
+        src/tools/AnimationEditing.cpp
+        src/tools/AnimationEditing.hpp
         src/tools/AnimationPanel.cpp
+        src/tools/AnimationPlayerPanel.cpp
+        src/tools/TimelineUi.cpp
+        src/tools/TimelineUi.hpp
         src/tools/AnimatorPanel.cpp
         src/tools/AssetsPanel.cpp
         src/tools/FileCreation.cpp

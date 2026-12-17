@@ -6,6 +6,7 @@
 #include <devex/core/Export.hpp>
 
 #include "../runtime/RemoteInspection.hpp"
+#include "AnimationEditing.hpp"
 #include "CodeArea.hpp"
 #include "EditorCamera.hpp"
 #include "EditorDock.hpp"
@@ -208,6 +209,7 @@ struct EditorDialogsUi;
 struct StatisticsUi;
 struct ProfilerUi;
 struct AnimationUi;
+struct AnimationPlayerUi;
 struct ScriptUi;
 struct ViewportOverlayUi;
 struct EditorDockUi;
@@ -888,6 +890,7 @@ struct DEVEX_API ToolsState
     std::shared_ptr<StatisticsUi> statisticsUi;
     std::shared_ptr<ProfilerUi> profilerUi;
     std::shared_ptr<AnimationUi> animationUi;
+    std::shared_ptr<AnimationPlayerUi> animationPlayerUi;
     std::shared_ptr<ScriptUi> scriptUi;
     std::shared_ptr<ViewportOverlayUi> viewportOverlayUi;
     ViewportMarks viewportMarks;
@@ -1082,6 +1085,8 @@ struct DEVEX_API ToolsState
     asset::AssetId previewedAnimation;
     float animationPreviewTime = 0.0f;
     bool animationPreviewPlaying = false;
+    // What it edits of an AnimationPlayer.
+    AnimationEditor animationEditor;
     std::string assetFilter;
     std::string hierarchyFilter;
 
@@ -1363,8 +1368,8 @@ DEVEX_API void fileSystemMoved(ToolsState& state, const std::string& from, const
                                const std::filesystem::path& fromFile, const std::filesystem::path& toFile);
 // The text of a moved file stays open in the Script screen, with its cursor and its history.
 DEVEX_API void openTextMoved(ToolsState& state, const std::filesystem::path& from, const std::filesystem::path& to);
-// The clips of the selected Animator: a timeline of their keys, played or scrubbed. Outside Play
-// the panel poses the skeleton itself; during Play it follows the game.
+// The animations of the AnimationPlayer the selection is under, whose keys the panel edits, or the clips of its Animator: a
+// timeline of their keys, played or scrubbed. Outside Play the panel poses the scene itself; during Play it follows the game.
 DEVEX_API void drawAnimationPanel(ToolsState& state, scene::Scene& scene);
 DEVEX_API void renderAnimationPanel(ToolsState& state, render::RenderWorld& world);
 // Shows an asset of the FileSystem in the inspector, in place of the selected entity or code file.
@@ -1670,7 +1675,7 @@ DEVEX_API void requestCreateEntity(ToolsState& state, core::Uuid parent);
 // The selection copied to the clipboard of the system, cut, pasted beside the active entity,
 // duplicated beside itself or deleted, each as one undo step. Pasted and duplicated entities are
 // selected, and renamed when a sibling has their name.
-DEVEX_API void copySelection(ToolsState& state, const scene::Scene& scene);
+DEVEX_API void copySelection(ToolsState& state, scene::Scene& scene);
 DEVEX_API void cutSelection(ToolsState& state, scene::Scene& scene);
 DEVEX_API void pasteEntities(ToolsState& state, scene::Scene& scene);
 DEVEX_API void duplicateSelection(ToolsState& state, scene::Scene& scene);
@@ -1698,5 +1703,8 @@ DEVEX_API void handleEntityShortcuts(ToolsState& state, scene::Scene& scene);
 
 // "vertical_fov" becomes "Vertical fov".
 [[nodiscard]] DEVEX_API std::string displayName(std::string_view identifier);
+// The angles of a rotation around X, Y and Z, in degrees, as the panels show them. Each rotation is written two ways: this is
+// the one that turns the least around X and Z, so that a half turn and more around Y shows as one.
+[[nodiscard]] DEVEX_API math::Vec3 shownAngles(math::Quat rotation) noexcept;
 
 } // namespace devex::tools::detail

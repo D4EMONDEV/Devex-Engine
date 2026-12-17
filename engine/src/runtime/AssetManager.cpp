@@ -714,6 +714,13 @@ std::shared_ptr<const asset::SpriteFramesData> AssetManager::spriteFrames(asset:
         [](std::span<const std::byte> bytes) { return asset::decodeSpriteFrames(bytes); });
 }
 
+std::shared_ptr<const asset::AnimationLibraryData> AssetManager::animationLibrary(asset::AssetId id)
+{
+    return loadShared<asset::AnimationLibraryData>(
+        id, m_source, m_failed, m_animationLibraries, "animations",
+        [](std::span<const std::byte> bytes) { return asset::decodeAnimationLibrary(bytes); });
+}
+
 std::shared_ptr<const asset::TilesetData> AssetManager::tileset(asset::AssetId id)
 {
     return loadShared<asset::TilesetData>(id, m_source, m_failed, m_tilesets, "tileset",
@@ -1123,6 +1130,9 @@ void AssetManager::handleEvents(std::span<const asset::AssetEvent> events)
         case asset::AssetType::SpriteFrames:
             m_spriteFrames.erase(event.id);
             break;
+        case asset::AssetType::AnimationLibrary:
+            m_animationLibraries.erase(event.id);
+            break;
         case asset::AssetType::Tileset:
             m_tilesets.erase(event.id);
             break;
@@ -1331,6 +1341,7 @@ void AssetManager::setSource(asset::AssetSource* source)
     m_curves.clear();
     m_sprites.clear();
     m_spriteFrames.clear();
+    m_animationLibraries.clear();
     m_tilesets.clear();
     m_animators.clear();
     m_navMeshes.clear();

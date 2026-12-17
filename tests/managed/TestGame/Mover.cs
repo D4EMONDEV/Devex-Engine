@@ -777,6 +777,53 @@ public class Listener : Component
     public override void LateUpdate(float delta) => Listed += Animation.Events.Length;
 }
 
+// Opens the door of its AnimationPlayer, and has it close once it is open.
+public class Doorman : Component
+{
+    public string Heard = "";
+    public string Shown = "";
+
+    private int _frame;
+
+    public override void OnAnimationFinished(string animation)
+    {
+        Heard += $"{animation} ended;";
+        if (animation == "open")
+        {
+            Entity.Get<AnimationPlayer>().Play("close");
+        }
+    }
+
+    public override void OnAnimationEvent(string name) => Heard += name + ";";
+
+    public override void Update(float delta)
+    {
+        AnimationPlayer player = Entity.Get<AnimationPlayer>();
+        switch (++_frame)
+        {
+            case 1:
+                player.Play("open", 0.25f, 2.0f);
+                player.Enqueue("wait");
+                Shown = $"{player.Current} {player.Playing} {player.PlaySpeed} {player.Queue.Count}";
+                break;
+            case 2:
+                player.Pause();
+                player.Seek(0.5f);
+                Shown = $"{player.Playing} {player.Time}";
+                break;
+            case 3:
+                player.Play("open");
+                Shown = $"{player.Playing} {player.Time} {player.Queue.Count}";
+                break;
+            case 4:
+                player.PlayBackwards("close");
+                player.Stop();
+                Shown = $"{player.Current} {player.Playing} {player.Plays}";
+                break;
+        }
+    }
+}
+
 // Reads what C++ code reads: the bodies of the scene, the ground of its terrain, a curve, a mesh and
 // the names of assets, and pulls particles less.
 public class Surveyor : Component

@@ -272,7 +272,7 @@ void dragRect(scene::UiRect& rect, Handle handle, math::Vec2 delta)
 
 // Records the offsets a drag changed, already applied, as one undoable step: both corners move
 // together, so undoing one alone would leave a rectangle turned inside out.
-void recordRectEdit(ToolsState& state, core::Uuid entity, const scene::UiRect& before, const scene::UiRect& after)
+void recordRectEdit(ToolsState& state, scene::Scene& scene, core::Uuid entity, const scene::UiRect& before, const scene::UiRect& after)
 {
     std::vector<std::unique_ptr<Command>> commands;
     const auto record = [&](const char* field, const math::Vec2& from, const math::Vec2& to) {
@@ -287,7 +287,7 @@ void recordRectEdit(ToolsState& state, core::Uuid entity, const scene::UiRect& b
     record("offset_max", before.offsetMax, after.offsetMax);
     if (std::unique_ptr<Command> composite = makeCompositeCommand(std::move(commands), "Move element"))
     {
-        state.history.recordApplied(std::move(composite));
+        recordEdit(state, scene, std::move(composite));
     }
 }
 
@@ -427,7 +427,7 @@ bool handleInterfaceEditing(ToolsState& state, scene::Scene& scene, bool hovered
             state.input.cursor = cursorOf(handle);
             return true;
         }
-        recordRectEdit(state, state.interfaceDragEntity, state.interfaceDragStart, *component);
+        recordRectEdit(state, scene, state.interfaceDragEntity, state.interfaceDragStart, *component);
         const bool moved = std::abs(total.x) > 2.0f || std::abs(total.y) > 2.0f;
         if (!moved && handle == Handle::Body)
         {

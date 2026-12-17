@@ -9,6 +9,7 @@
 
 #include "FileSearch.hpp"
 
+#include <devex/core/Log.hpp>
 #include <devex/asset/Project.hpp>
 #include <devex/core/Path.hpp>
 #include <devex/particles/ParticleWorld.hpp>
@@ -114,7 +115,7 @@ constexpr std::array<std::string_view, 4> axisLetters{"x", "y", "z", "w"};
         return {value.x, value.y, value.z, value.w};
     }
     case ValueKind::Quat: {
-        const math::Vec3 degrees = math::degrees(math::eulerAngles(*static_cast<const math::Quat*>(address)));
+        const math::Vec3 degrees = shownAngles(*static_cast<const math::Quat*>(address));
         return {degrees.x, degrees.y, degrees.z, 0.0f};
     }
     default:
@@ -150,7 +151,7 @@ void writeNumber(const reflection::FieldInfo& field, void* address, std::size_t 
         break;
     case ValueKind::Quat: {
         auto& rotation = *static_cast<math::Quat*>(address);
-        math::Vec3 degrees = math::degrees(math::eulerAngles(rotation));
+        math::Vec3 degrees = shownAngles(rotation);
         degrees[axis] = value;
         rotation = math::quatFromEulerAngles(math::radians(degrees));
         break;
@@ -464,7 +465,7 @@ std::string InspectorUi::signatureOf(const scene::Scene& edited, std::span<const
     return text;
 }
 
-void InspectorUi::clear(ToolsState& state, const scene::Scene& edited)
+void InspectorUi::clear(ToolsState& state, scene::Scene& edited)
 {
     filterDirty = true;
     // What is under way ends as it stands, before its rows go, unless the types it edits went with
@@ -720,6 +721,11 @@ void InspectorUi::addProperty(EditorUiKit& kit, Section& section, const scene::C
                                 UiRect{.anchorMin = {1.0f, 0.5f}, .anchorMax = {1.0f, 0.5f}, .offsetMin = {-button, -button * 0.5f},
                                        .offsetMax = {0.0f, button * 0.5f}});
         tooltip(row.button.entity, "Remove this element");
+    }
+
+    if (field.list == nullptr && field.kind != ValueKind::Uuid && field.kind != ValueKind::Entity && type.name() != "AnimationPlayer")
+    {
+        row.key = addKeyButton(kit, row.row);
     }
 
     if (listHeader && shared)
@@ -1038,11 +1044,11 @@ void InspectorUi::sync(ToolsState& state, EditorUiKit& kit, scene::Scene& edited
     }
     for (PropertyRow& row : rows)
     {
-        syncRow(state, edited, inspected, row, style, base.get(), prefabEntity, editing);
+        syncRow(state, kit, edited, inspected, row, style, base.get(), prefabEntity, editing);
     }
     if (single)
     {
-        syncInstanceRows(edited, active);
+        syncInstanceRows(state, kit, edited, active);
         syncNetworkFields(edited, active);
     }
     syncEntityColor(edited, inspected);
@@ -1051,7 +1057,44 @@ void InspectorUi::sync(ToolsState& state, EditorUiKit& kit, scene::Scene& edited
     layoutCards(kit);
 }
 
-void InspectorUi::syncRow(const ToolsState& state, const scene::Scene& edited, std::span<const Entity> inspected, PropertyRow& row,
+PanelButton InspectorUi::addKeyButton(EditorUiKit& kit, Entity row)
+{
+    const float size = std::round(line * 0.7f);
+    const PanelButton made = toolButton(kit, row, Icon::Diamond,
+                                        UiRect{.anchorMin = {0.0f, 0.5f}, .anchorMax = {0.0f, 0.5f}, .offsetMin = {0.0f, -size * 0.5f}, .offsetMax = {size, size * 0.5f},
+                                               .visible = false});
+    tooltip(made.entity, "Puts the value in a key at the playhead of the Animation panel, or takes the key away when it has it already");
+    // Its colour says whether there is a key.
+    scene().get<UiRect>(made.icon).style.clear();
+    return made;
+}
+
+void InspectorUi::syncKeyButton(const ToolsState& state, EditorUiKit& kit, const PanelButton& key, Entity labelBox, core::Uuid entity, std::string_view path,
+                                bool shown)
+{
+    UiRect& rect = scene().get<UiRect>(key.entity);
+    rect.visible = shown && canKey(state);
+    if (!rect.visible)
+    {
+        return;
+    }
+    const float size = rect.offsetMax.x - rect.offsetMin.x;
+    rect.offsetMin.x = labelWidth - size - font * 0.2f;
+    rect.offsetMax.x = rect.offsetMin.x + size;
+    if (labelBox.isValid())
+    {
+        scene().get<UiRect>(labelBox).offsetMax.x = rect.offsetMin.x;
+    }
+    const KeyMark mark = keyMarkOf(state, entity, path);
+    const ThemeColors& colors = themeColors();
+    math::Vec4 tint = linearColor(mark == KeyMark::None ? colors.textDim : colors.animation);
+    tint.w *= mark == KeyMark::None ? 0.55f : 1.0f;
+    scene::UiImage& picture = scene().get<scene::UiImage>(key.icon);
+    picture.color = tint;
+    picture.texture = kit.icon(mark == KeyMark::Keyed ? Icon::Keyframe : Icon::Diamond);
+}
+
+void InspectorUi::syncRow(const ToolsState& state, EditorUiKit& kit, const scene::Scene& edited, std::span<const Entity> inspected, PropertyRow& row,
                           const ui::ElementStyle& style, const scene::Scene* base, Entity prefabEntity, bool editing)
 {
     const ui::UiWorld& world = panel.world();
@@ -1091,6 +1134,10 @@ void InspectorUi::syncRow(const ToolsState& state, const scene::Scene& edited, s
     // of the theme and cannot be changed here, which would not hold.
     row.themed = !shared && !row.element && style.sets(row.type->name(), field.name);
     const bool open = !row.themed;
+    if (row.key.entity.isValid())
+    {
+        syncKeyButton(state, kit, row.key, row.labelBox, edited.uuid(active), std::format("{}.{}", row.type->name(), field.name), open && !shared && editing);
+    }
     scene().get<UiRect>(row.editor).opacity = open ? 1.0f : 0.5f;
     tooltip(row.editor, row.themed ? editorFormat("Set by the style '{}' of the theme of the "
                                                   "canvas.\nChange it in the theme, or leave "
@@ -1592,7 +1639,7 @@ void InspectorUi::beginEdit(const scene::Scene& edited, std::span<const Entity> 
     }
 }
 
-void InspectorUi::commit(ToolsState& state, const scene::Scene& edited, PropertyRow& row)
+void InspectorUi::commit(ToolsState& state, scene::Scene& edited, PropertyRow& row)
 {
     if (!row.editing)
     {
@@ -1617,12 +1664,11 @@ void InspectorUi::commit(ToolsState& state, const scene::Scene& edited, Property
     const std::size_t count = commands.size();
     if (count == 1)
     {
-        state.history.recordApplied(std::move(commands.front()));
+        recordEdit(state, edited, std::move(commands.front()));
     }
     else if (count > 1)
     {
-        state.history.recordApplied(
-            makeCompositeCommand(std::move(commands), editorFormat("Edit {} of {} entities", displayName(row.field->name), count)));
+        recordEdit(state, edited, makeCompositeCommand(std::move(commands), editorFormat("Edit {} of {} entities", displayName(row.field->name), count)));
     }
 }
 
@@ -1651,6 +1697,15 @@ void InspectorUi::answerRow(ToolsState& state, scene::Scene& edited, std::span<c
         each(edited, inspected, row, write);
         commit(state, edited, row);
     };
+    if (row.key.entity.isValid() && world.wasClicked(row.key.entity) && !inspected.empty())
+    {
+        commit(state, edited, row);
+        if (core::Result<void> keyed = toggleFieldKey(state, edited, inspected.back(), std::format("{}.{}", row.type->name(), field.name)); !keyed)
+        {
+            DEVEX_LOG_WARNING("{}", keyed.error());
+        }
+        return;
+    }
     switch (row.kind)
     {
     case ControlKind::Toggle:
@@ -2279,7 +2334,7 @@ void InspectorUi::update(ToolsState& state, EditorUiKit& kit, scene::Scene& edit
     }
 }
 
-void InspectorUi::updatePage(ToolsState& state, EditorUiKit& kit, const scene::Scene& edited, std::string_view kind, core::Duration delta)
+void InspectorUi::updatePage(ToolsState& state, EditorUiKit& kit, scene::Scene& edited, std::string_view kind, core::Duration delta)
 {
     if (!page || pageKind != kind)
     {

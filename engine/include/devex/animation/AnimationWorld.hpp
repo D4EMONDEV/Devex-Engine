@@ -3,6 +3,7 @@
 #include <devex/core/Export.hpp>
 
 #include <devex/animation/Clip.hpp>
+#include <devex/asset/AnimationLibraryData.hpp>
 #include <devex/asset/AnimatorData.hpp>
 #include <devex/asset/AssetId.hpp>
 #include <devex/asset/SpriteData.hpp>
@@ -32,6 +33,14 @@ struct DEVEX_API FiredAnimationEvent
 {
     scene::Entity entity;
     std::string name;
+};
+
+// A sound the track of an animation asked for during the last update, where the entity it names stands.
+struct DEVEX_API AnimationSound
+{
+    scene::Entity entity;
+    asset::AssetId sound;
+    float volume = 1.0f;
 };
 
 // What an animator with a controller is doing, for the tools.
@@ -72,8 +81,9 @@ struct DEVEX_API AnimatorStatus
 // The other layers of the controller play their own state machines over the base layer, on the bones
 // of their masks: in place of its pose, or added to it. A bone that a clip of the controller drives
 // goes back to the pose it had before any played, by as much as the states playing leave it free.
-// With sprite frames, the SpriteAnimator components move from frame to frame too. The events the
-// clips and the frames pass are gathered for game code.
+// With sprite frames, the SpriteAnimator components move from frame to frame too, and with animation
+// libraries, the AnimationPlayer components give the fields of any component their values, after the
+// clips. The events the clips, the frames and the tracks pass are gathered for game code.
 class DEVEX_API AnimationWorld
 {
 public:
@@ -85,7 +95,10 @@ public:
     // The sprite frames of a SpriteAnimator, for the length of the sprite animations of states.
     using SpriteFramesSource = std::function<std::shared_ptr<const asset::SpriteFramesData>(asset::AssetId frames)>;
 
-    explicit AnimationWorld(ClipSource clips, AnimatorSource animators = {}, SpriteFramesSource spriteFrames = {});
+    // The animations of an AnimationPlayer. Asked every frame, as the controllers are.
+    using LibrarySource = std::function<std::shared_ptr<const asset::AnimationLibraryData>(asset::AssetId library)>;
+
+    explicit AnimationWorld(ClipSource clips, AnimatorSource animators = {}, SpriteFramesSource spriteFrames = {}, LibrarySource libraries = {});
     ~AnimationWorld();
 
     AnimationWorld(const AnimationWorld&) = delete;
@@ -111,6 +124,11 @@ public:
     // in each layer whose weight is not 0, and a crossfade only those of the clip it fades to; a sprite animator passes those of the
     // frames it comes to, and of the first frame of an animation that starts.
     [[nodiscard]] std::span<const FiredAnimationEvent> events() const noexcept;
+    // The animations of AnimationPlayer components that came to their end during the last update, with the entity of their
+    // player. One that loops never does.
+    [[nodiscard]] std::span<const FiredAnimationEvent> finished() const noexcept;
+    // The sounds their tracks asked for, which the AudioWorld plays.
+    [[nodiscard]] std::span<const AnimationSound> sounds() const noexcept;
 
     // Plays a clip on the animator of the entity, crossfading over fade seconds (its blendTime
     // when fade is negative). The clip becomes the one the Animator holds. An animator with a

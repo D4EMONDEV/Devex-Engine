@@ -215,6 +215,7 @@ internal unsafe struct NativeApi
     public delegate* unmanaged<Entity, byte*, float, void> SetAnimatorLayerWeight;
     public delegate* unmanaged<Entity, byte*, float*, int> AnimatorLayerWeight;
     public delegate* unmanaged<Entity, byte*, float*, byte*> AnimatorLayerState;
+    public delegate* unmanaged<NativeAnimationEvent**, int> FinishedAnimations;
 
     public delegate* unmanaged<int, int, void> SetWindowSize;
     public delegate* unmanaged<byte*, void> SetWindowTitle;
@@ -322,7 +323,7 @@ internal unsafe struct BootstrapArguments
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe class Bootstrap
 {
-    internal const int Version = 42;
+    internal const int Version = 43;
 
     internal static NativeApi Native;
     private static byte[]? _description;

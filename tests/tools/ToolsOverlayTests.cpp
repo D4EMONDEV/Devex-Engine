@@ -18,6 +18,7 @@
 #include <devex/platform/Input.hpp>
 #include <devex/render/Renderer.hpp>
 #include <devex/scene/ComponentRegistry.hpp>
+#include <devex/scene/AnimationComponents.hpp>
 #include <devex/scene/Components.hpp>
 #include <devex/scene/SceneSerializer.hpp>
 #include <devex/tools/ToolsOverlay.hpp>
@@ -969,6 +970,17 @@ TEST_CASE("The editor opens the project's scenes in tabs and renders its viewpor
             (*editor)->openWindow(opened);
             CHECK(inspectorFrames(3, surface));
         }
+        // Over an AnimationPlayer, the Animation panel is another panel: its animations rather than clips.
+        const devex::scene::Entity player = scene.createEntity("Player");
+        scene.add<devex::scene::AnimationPlayer>(player);
+        (*editor)->openWindow(EditorWindow::Animation);
+        const std::array<devex::core::Uuid, 1> animated{scene.uuid(player)};
+        (*editor)->select(animated);
+        CHECK(inspectorFrames(3, 27));
+        (*editor)->select({});
+        scene.destroyEntity(player);
+        CHECK(inspectorFrames(3, 18));
+        (*editor)->openWindow(EditorWindow::Animator);
         // The windows of settings and the dialogs are modals: the last one opened stands over the veil
         // of the modal layer, the others wait under it.
         CHECK(inspectorFrames(2, 23));

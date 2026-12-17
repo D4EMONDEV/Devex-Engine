@@ -398,6 +398,7 @@ private:
     case asset::AssetType::Sprite:
         return {icons::Image, colors.texture};
     case asset::AssetType::AnimationClip:
+    case asset::AssetType::AnimationLibrary:
         return {icons::Film, colors.animation};
     case asset::AssetType::NavMesh:
         return {icons::Footprints, colors.physics};

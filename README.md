@@ -139,7 +139,8 @@ leurs valeurs par défaut.
   champ numérique, vectoriel, de couleur ou de rotation
   d'un composant (délai, boucles, aller-retour, séquences), par code ou par le composant
   `Tweener`, avec 22 courbes classiques ou une courbe dessinée (`.dvxcurve`) ; sprites animés
-  image par image (`SpriteAnimator` et animations nommées `.dvxframes`) ;
+  image par image (`SpriteAnimator` et animations nommées `.dvxframes`) ; `AnimationPlayer`, qui joue les
+  animations d'un `.dvxanims` sur n'importe quel champ : portes, menus, cinématiques, avec sons, événements et clips ;
   Niveaux de détail d'animation optionnels dans `Animator` : poses calculées à 15 ou 5 Hz selon
   la distance du spectateur le plus proche, temps, transitions et événements gardés à chaque
   frame ; root motion toujours calculé à chaque frame. Démo `assets/scenes/lods.dvxscene` du sandbox ;
@@ -188,7 +189,8 @@ leurs valeurs par défaut.
   CPU, passes GPU, mémoire des assets), cadre de l'éditeur (barre de menus et ses menus, barre
   d'état, onglets des scènes que l'on glisse pour les ranger et dont le clic droit ferme les autres
   ou montre le fichier dans FileSystem, barre d'outils de la vue), panneaux
-  Animation (timeline qui zoome et défile, événements du clip ajoutés, déplacés et nommés),
+  Animation (timeline qui zoome et défile, événements du clip ajoutés, déplacés et nommés ; pistes et clés
+  des `AnimationPlayer`, enregistrées en déplaçant les choses ou par les losanges de l'inspecteur),
   Animator (graphe des états, couches et leurs masques choisis sur le squelette, paramètres
   suivis en direct) et Shader Graph (nœuds des shaders visuels à la Godot, liens, annuler et refaire),
   écran Script (fichiers ouverts, menus File, Edit et Search, recherche, services LSP C#/C++,
@@ -245,7 +247,7 @@ leurs valeurs par défaut.
   frames, d'une condition ou d'un tween, arrêtées avec leur entité), rendu automatique de la
   scène, export d'un jeu ;
 - `Devex.Managed` : l'API C# du moteur (`Component`, `Entity`, `Scene`, `Input`, `Physics`, `Audio`,
-  `Animation` (avec ses événements et `OnAnimationEvent`), `Navigation`, `Tween`, `Particles`,
+  `Animation` (avec ses événements, `OnAnimationEvent` et `OnAnimationFinished`), `Navigation`, `Tween`, `Particles`,
   `Tilemaps`, `Ui`, `Prefabs`, `Assets`, `Materials`,
   `InstanceShaderParameters`, `Saves`, `PlayerSettings`, `Time`, `Log`,
   `Profiler`, maths), les coroutines `async Coroutine` (`Wait.Seconds`, `Wait.Until`, tweens et

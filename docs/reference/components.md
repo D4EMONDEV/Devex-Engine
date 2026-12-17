@@ -13,7 +13,7 @@ The components of the engine, sorted as the **Add Component** window sorts them,
 - [Physics](#physics): [Rigid body](#rigid-body-rigidbody), [Box collider](#box-collider-boxcollider), [Sphere collider](#sphere-collider-spherecollider), [Capsule collider](#capsule-collider-capsulecollider), [Cylinder collider](#cylinder-collider-cylindercollider), [Mesh collider](#mesh-collider-meshcollider), [Character](#character-charactercontroller), [Hinge joint](#hinge-joint-hingejoint), [Slider joint](#slider-joint-sliderjoint), [Distance joint](#distance-joint-distancejoint), [Fixed joint](#fixed-joint-fixedjoint)
 - [Physics 2D](#physics-2d): [Rigid body 2D](#rigid-body-2d-rigidbody2d), [Box collider 2D](#box-collider-2d-boxcollider2d), [Circle collider 2D](#circle-collider-2d-circlecollider2d), [Capsule collider 2D](#capsule-collider-2d-capsulecollider2d), [Polygon collider 2D](#polygon-collider-2d-polygoncollider2d), [Hinge joint 2D](#hinge-joint-2d-hingejoint2d), [Slider joint 2D](#slider-joint-2d-sliderjoint2d), [Distance joint 2D](#distance-joint-2d-distancejoint2d), [Fixed joint 2D](#fixed-joint-2d-fixedjoint2d), [Tilemap collider](#tilemap-collider-tilemapcollider2d), [Character 2D](#character-2d-charactercontroller2d)
 - [Audio](#audio): [Audio source](#audio-source-audiosource), [Audio listener](#audio-listener-audiolistener)
-- [Animation](#animation): [Animator](#animator-animator), [Tweener](#tweener-tweener)
+- [Animation](#animation): [Animator](#animator-animator), [Animation player](#animation-player-animationplayer), [Tweener](#tweener-tweener)
 - [Effects](#effects): [Particles](#particles-particleemitter), [Trail](#trail-trailrenderer)
 - [Navigation](#navigation): [Navigation surface](#navigation-surface-navmeshsurface), [Navigation agent](#navigation-agent-navmeshagent), [Navigation obstacle](#navigation-obstacle-navmeshobstacle)
 - [Network](#network): [Network spawner](#network-spawner-networkspawner), [Network sync](#network-sync-networksync)
@@ -1703,6 +1703,29 @@ Plays a state machine of animations, on a skeleton or on a sprite.
 | Lod frame rate | float | `15` |
 | Lod far distance | float | `60` |
 | Lod far frame rate | float | `5` |
+
+### Animation player (`AnimationPlayer`)
+
+Plays animations drawn in the Animation panel on any property of the entities under it: doors, menus, cutscenes.
+
+| Field | Kind | Default |
+| --- | --- | --- |
+| **Animation** | | |
+| Library | asset (animations) | `asset("00000000-0000-0000-0000-000000000000")` |
+| Autoplay | string | `""` |
+| **Playback** | | |
+| Speed | float | `1` |
+| Blend time | float | `0` |
+| Root | entity | `entity()` |
+| Current (while playing) | string | `""` |
+| Playing (while playing) | bool | `false` |
+| Time (while playing) | float | `0` |
+| Play speed (while playing) | float | `1` |
+| Fade (while playing) | float | `-1` |
+| Queue (while playing) | list of string | empty |
+| Ended (while playing) | bool | `true` |
+| Moved (while playing) | bool | `false` |
+| Plays (while playing) | uint32 | `0` |
 
 ### Tweener (`Tweener`)
 

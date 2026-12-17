@@ -110,8 +110,9 @@ std::string uniqueChildName(const scene::Scene& scene, scene::Entity parent, std
     }
 }
 
-void copySelection(ToolsState& state, const scene::Scene& scene)
+void copySelection(ToolsState& state, scene::Scene& scene)
 {
+    const PosePause pause(state, scene);
     const std::vector<scene::Entity> roots = selectedRoots(scene, state.selection);
     if (!roots.empty())
     {
@@ -184,6 +185,7 @@ void pasteEntities(ToolsState& state, scene::Scene& scene)
 
 void duplicateSelection(ToolsState& state, scene::Scene& scene)
 {
+    const PosePause pause(state, scene);
     std::vector<std::unique_ptr<Command>> commands;
     std::vector<std::pair<scene::Entity, std::vector<std::string>>> takenByParent;
     std::vector<core::Uuid> duplicates;

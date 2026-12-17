@@ -1,4 +1,7 @@
 #include <devex/animation/AnimationWorld.hpp>
+
+#include "PlayerSystem.hpp"
+
 #include <devex/animation/SpriteAnimation.hpp>
 #include <devex/core/Log.hpp>
 #include <devex/scene/AnimationComponents.hpp>
@@ -333,6 +336,10 @@ struct AnimationWorld::Implementation
     std::unordered_map<std::uint64_t, Playback> playbacks;
     // The events of the last update.
     std::vector<FiredAnimationEvent> events;
+    detail::PlayerSystem players;
+    std::vector<FiredAnimationEvent> finished;
+    std::vector<AnimationSound> sounds;
+    std::vector<detail::AnimationClipStart> clipStarts;
     // Scratch space of one sampling, kept to avoid an allocation per animator per frame.
     std::vector<JointPose> sampled;
     const Scene* scene = nullptr;
@@ -1271,12 +1278,13 @@ struct AnimationWorld::Implementation
     }
 };
 
-AnimationWorld::AnimationWorld(ClipSource clips, AnimatorSource animators, SpriteFramesSource spriteFrames)
+AnimationWorld::AnimationWorld(ClipSource clips, AnimatorSource animators, SpriteFramesSource spriteFrames, LibrarySource libraries)
     : m_implementation(std::make_unique<Implementation>())
 {
     m_implementation->clips = std::move(clips);
     m_implementation->animators = std::move(animators);
     m_implementation->spriteFrames = std::move(spriteFrames);
+    m_implementation->players.libraries = std::move(libraries);
 }
 
 AnimationWorld::~AnimationWorld() = default;
@@ -1290,11 +1298,14 @@ void AnimationWorld::update(scene::Scene& scene, core::Duration delta)
         if (world.scene != nullptr)
         {
             world.playbacks.clear();
+            world.players.clear();
         }
         world.scene = &scene;
     }
 
     world.events.clear();
+    world.finished.clear();
+    world.sounds.clear();
     world.stats = {};
     std::unordered_set<std::uint64_t> seen;
     seen.reserve(world.playbacks.size());
@@ -1356,11 +1367,32 @@ void AnimationWorld::update(scene::Scene& scene, core::Duration delta)
     {
         updateSpriteAnimators(scene, world.spriteFrames, static_cast<float>(delta.count()), &world.events);
     }
+    // Over the poses of the clips and the frames of the sprites, which a track may take the place of.
+    if (!world.paused)
+    {
+        world.clipStarts.clear();
+        world.players.update(scene, static_cast<float>(delta.count()),
+                             {.events = world.events, .finished = world.finished, .sounds = world.sounds, .clips = world.clipStarts});
+        for (const detail::AnimationClipStart& start : world.clipStarts)
+        {
+            play(scene, start.entity, start.clip, start.fade);
+        }
+    }
 }
 
 std::span<const FiredAnimationEvent> AnimationWorld::events() const noexcept
 {
     return m_implementation->events;
+}
+
+std::span<const FiredAnimationEvent> AnimationWorld::finished() const noexcept
+{
+    return m_implementation->finished;
+}
+
+std::span<const AnimationSound> AnimationWorld::sounds() const noexcept
+{
+    return m_implementation->sounds;
 }
 
 void AnimationWorld::setViewPositions(std::span<const math::Vec3> positions)

@@ -929,6 +929,25 @@ core::Result<std::vector<asset::AssetId>> assetReferences(asset::AssetType type,
         }
         break;
     }
+    case asset::AssetType::AnimationLibrary: {
+        const core::Result<asset::AnimationLibraryData> library = asset::decodeAnimationLibrary(artifact);
+        if (!library)
+        {
+            return std::unexpected(library.error());
+        }
+        // The sounds, the clips, and what its keys put in fields: a sprite, a material.
+        for (const asset::LibraryAnimation& animation : library->animations)
+        {
+            for (const asset::AnimationTrack& track : animation.tracks)
+            {
+                for (const asset::AnimationKey& key : track.keys)
+                {
+                    ids.push_back(key.asset);
+                }
+            }
+        }
+        break;
+    }
     case asset::AssetType::Tileset: {
         const core::Result<asset::TilesetData> tileset = asset::decodeTileset(artifact);
         if (!tileset)
