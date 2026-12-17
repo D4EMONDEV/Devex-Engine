@@ -1,0 +1,250 @@
+[scene format=1]
+
+[entity uuid="de4313d4-7120-5c8a-b934-8519cd21a178" name="Camera"]
+
+[component type="Transform"]
+position = vec3(4.2, 1.9, 3.3)
+rotation = quat(-0.0313675, 0.438104, 0.0152989, 0.898247)
+
+[component type="Camera"]
+primary = true
+vertical_fov = 1.15
+auto_exposure = false
+ev100 = 11.5
+
+[entity uuid="34fe1cb0-d38d-50cc-a168-95eacbc51625" name="Sun"]
+
+[component type="Transform"]
+rotation = quat(0.0340311, 0.940339, 0.323785, -0.0988336)
+
+[component type="DirectionalLight"]
+illuminance = 90000
+temperature = 5600
+angular_size = 0.012
+
+[entity uuid="241043e1-fcdd-5a53-ad1b-8f2b7b809d7c" name="Sky"]
+
+[component type="Environment"]
+sky = asset("00000000-0000-0000-0000-000000000000")
+color = vec3(0.45, 0.65, 1)
+intensity = 6000
+
+[entity uuid="6552e5a6-899c-5ba2-8739-41a1b96d5b88" name="Light of the hall"]
+
+[component type="GlobalIllumination"]
+cell_size = 0.15
+
+[entity uuid="5f309d20-4728-5e47-a9de-649bb5b47d5b" name="Meadow"]
+
+[component type="Transform"]
+position = vec3(0, -0.35, 0)
+scale = vec3(80, 0.1, 80)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("b6599f62-e599-57a7-bdd4-69df4b586d64")
+
+[entity uuid="b15d05ff-42aa-5865-a021-2a6d1c06d604" name="Hall"]
+
+[component type="AnimationPlayer"]
+library = asset("eeda9c4e-132f-5a21-a2dd-086781da74d6")
+autoplay = "day"
+
+[entity uuid="000174cb-505e-5ebb-91aa-204e2134546a" name="Walls"]
+parent = "b15d05ff-42aa-5865-a021-2a6d1c06d604"
+
+[component type="Transform"]
+position = vec3(0, 2.35, 0)
+
+[component type="CsgBox"]
+size = vec3(10.6, 5.3, 8.6)
+material = asset("07a66c5a-d305-5a7a-af41-2a56060d3952")
+
+[entity uuid="9d6ac0fa-22ad-5689-8ec5-fbd6d9dfad7c" name="Inside"]
+parent = "000174cb-505e-5ebb-91aa-204e2134546a"
+
+[component type="Transform"]
+position = vec3(0, 0.15, 0)
+
+[component type="CsgBox"]
+size = vec3(10, 4.4, 8)
+operation = "subtract"
+material = asset("07a66c5a-d305-5a7a-af41-2a56060d3952")
+
+[entity uuid="7fa2d27f-77af-5ff7-9388-7c7bcb663bf0" name="Window 1"]
+parent = "000174cb-505e-5ebb-91aa-204e2134546a"
+
+[component type="Transform"]
+position = vec3(-3, 0.45, -4.15)
+
+[component type="CsgBox"]
+size = vec3(1.1, 2.6, 0.6)
+operation = "subtract"
+material = asset("07a66c5a-d305-5a7a-af41-2a56060d3952")
+
+[entity uuid="16940464-2d30-5d56-a907-6ef9ab17f05a" name="Window 2"]
+parent = "000174cb-505e-5ebb-91aa-204e2134546a"
+
+[component type="Transform"]
+position = vec3(-1, 0.45, -4.15)
+
+[component type="CsgBox"]
+size = vec3(1.1, 2.6, 0.6)
+operation = "subtract"
+material = asset("07a66c5a-d305-5a7a-af41-2a56060d3952")
+
+[entity uuid="b432f8bc-50fc-59ae-944a-8949ee01409e" name="Window 3"]
+parent = "000174cb-505e-5ebb-91aa-204e2134546a"
+
+[component type="Transform"]
+position = vec3(1, 0.45, -4.15)
+
+[component type="CsgBox"]
+size = vec3(1.1, 2.6, 0.6)
+operation = "subtract"
+material = asset("07a66c5a-d305-5a7a-af41-2a56060d3952")
+
+[entity uuid="69c360e3-b517-5b71-b1b4-7cd504ef540a" name="Window 4"]
+parent = "000174cb-505e-5ebb-91aa-204e2134546a"
+
+[component type="Transform"]
+position = vec3(3, 0.45, -4.15)
+
+[component type="CsgBox"]
+size = vec3(1.1, 2.6, 0.6)
+operation = "subtract"
+material = asset("07a66c5a-d305-5a7a-af41-2a56060d3952")
+
+[entity uuid="59171160-c986-5db0-91eb-6a592ddbc1e2" name="Doorway"]
+parent = "000174cb-505e-5ebb-91aa-204e2134546a"
+
+[component type="Transform"]
+position = vec3(-5.15, -0.85, 1.6)
+
+[component type="CsgBox"]
+size = vec3(0.6, 2.4, 1.4)
+operation = "subtract"
+material = asset("07a66c5a-d305-5a7a-af41-2a56060d3952")
+
+[entity uuid="98c22f90-8f0c-523e-806f-0c7e1bc40f24" name="Floor"]
+parent = "b15d05ff-42aa-5865-a021-2a6d1c06d604"
+
+[component type="Transform"]
+position = vec3(0, 0.3, 0)
+scale = vec3(10, 0.06, 8)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("56c66de2-2f6f-59e4-81ce-4b61010b7a28")
+
+[entity uuid="0b60412d-5b86-5c93-902f-4bda93371902" name="Pane 1"]
+parent = "b15d05ff-42aa-5865-a021-2a6d1c06d604"
+
+[component type="Transform"]
+position = vec3(-3, 2.8, -4.15)
+scale = vec3(1.1, 2.6, 0.04)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("fdd42927-9539-5270-a114-da7a29b27815")
+
+[entity uuid="60b78472-ab6a-5e40-a8d8-781b684b8e98" name="Pane 2"]
+parent = "b15d05ff-42aa-5865-a021-2a6d1c06d604"
+
+[component type="Transform"]
+position = vec3(-1, 2.8, -4.15)
+scale = vec3(1.1, 2.6, 0.04)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("38affad3-2e4b-5f61-8589-a30f8488f881")
+
+[entity uuid="6a658766-25aa-5e22-b3e4-b9feeb9df947" name="Pane 3"]
+parent = "b15d05ff-42aa-5865-a021-2a6d1c06d604"
+
+[component type="Transform"]
+position = vec3(1, 2.8, -4.15)
+scale = vec3(1.1, 2.6, 0.04)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("af62fba1-d173-5362-bed5-8d58e9e2ae18")
+
+[entity uuid="3f0d1a21-f2ac-56f7-8108-1e501478fd34" name="Pane 4"]
+parent = "b15d05ff-42aa-5865-a021-2a6d1c06d604"
+
+[component type="Transform"]
+position = vec3(3, 2.8, -4.15)
+scale = vec3(1.1, 2.6, 0.04)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("ac30ed58-55d0-56e6-ad43-68b7adbe4981")
+
+[entity uuid="4a30c84b-c2dc-5ad7-b0f1-1a0a9b5124bb" name="Hanging"]
+parent = "b15d05ff-42aa-5865-a021-2a6d1c06d604"
+
+[component type="Transform"]
+position = vec3(-4.94, 2.2, -1.9)
+scale = vec3(0.08, 3.2, 2.6)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("98d562d3-dc86-52da-a463-7e847aa0acbe")
+
+[entity uuid="70a1d407-ec49-55ec-9414-359ebcf6be46" name="Column 1"]
+parent = "b15d05ff-42aa-5865-a021-2a6d1c06d604"
+
+[component type="Transform"]
+position = vec3(-2.6, 2.45, -1.2)
+
+[component type="CsgCylinder"]
+radius = 0.28
+height = 4.4
+sides = 32
+material = asset("07a66c5a-d305-5a7a-af41-2a56060d3952")
+
+[entity uuid="6f825a2c-ef87-5477-9532-41bd46bcedeb" name="Column 2"]
+parent = "b15d05ff-42aa-5865-a021-2a6d1c06d604"
+
+[component type="Transform"]
+position = vec3(2, 2.45, -1.2)
+
+[component type="CsgCylinder"]
+radius = 0.28
+height = 4.4
+sides = 32
+material = asset("07a66c5a-d305-5a7a-af41-2a56060d3952")
+
+[entity uuid="e81d36d8-a4ff-53d1-bf05-c5e3224b9405" name="Crate"]
+parent = "b15d05ff-42aa-5865-a021-2a6d1c06d604"
+
+[component type="Transform"]
+position = vec3(-0.6, 0.65, 1.3)
+scale = vec3(0.7, 0.7, 0.7)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("1e92a774-53a5-5523-a862-c6964c55d43f")
+
+[entity uuid="7679889e-97e0-5a12-b83e-e69c4a38cb08" name="Small crate"]
+parent = "b15d05ff-42aa-5865-a021-2a6d1c06d604"
+
+[component type="Transform"]
+position = vec3(0.25, 0.49, 1.75)
+scale = vec3(0.4, 0.4, 0.4)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("1e92a774-53a5-5523-a862-c6964c55d43f")
+
+[entity uuid="ecd17ec1-e47d-5645-906a-ad6283589f51" name="Door"]
+parent = "b15d05ff-42aa-5865-a021-2a6d1c06d604"
+
+[component type="Transform"]
+position = vec3(-5.15, 1.5, 1.6)
+scale = vec3(0.12, 2.4, 1.4)
+
+[component type="MeshRenderer"]
+mesh = asset("00000000-0000-0000-0000-000000000001")
+material = asset("1e92a774-53a5-5523-a862-c6964c55d43f")

@@ -754,7 +754,8 @@ std::span<const Importer> importers()
             // reflection probes. 3: the atmosphere and the fog. 4: raster-depth reconstruction. 5: WGSL.
             // 6: WGSL for every kind. 7: GLSL. 8: the details of surfaces, the screen, the colours of vertices.
             // 9: the lines, the polygons and the blends of canvas items. 10: the soft shadows.
-            .version = 10,
+            // 11: the global illumination.
+            .version = 11,
             .mainType = AssetType::Shader,
             .extensions = {shaderExtension},
             .run = &importShaderFile,
@@ -766,7 +767,8 @@ std::span<const Importer> importers()
             // reflection probes. 3: the atmosphere and the fog. 4: raster-depth reconstruction. 5: WGSL.
             // 6: WGSL for every kind. 7: GLSL. 8: the details of surfaces, the screen, the colours of vertices.
             // 9: the lines, the polygons and the blends of canvas items. 10: the soft shadows.
-            .version = 10,
+            // 11: the global illumination.
+            .version = 11,
             .mainType = AssetType::Shader,
             .extensions = {shaderGraphExtension},
             .run = &importShaderGraphFile,

@@ -126,6 +126,8 @@ constexpr std::array androidRenderingFields{
     AndroidRenderingField{"Bloom", &asset::PlatformRendering::bloom, "Unticked, bright things do not glow"},
     AndroidRenderingField{"Lens Effects", &asset::PlatformRendering::lensEffects, "Depth of field, motion blur, grain and chromatic aberration"},
     AndroidRenderingField{"Volumetric Fog", &asset::PlatformRendering::volumetricFog, "Unticked, the light does not show in the air"},
+    AndroidRenderingField{"Global Illumination", &asset::PlatformRendering::globalIllumination,
+                          "Unticked, the surfaces do not send each other light as the game runs"},
     AndroidRenderingField{"Light Shadows", &asset::PlatformRendering::lightShadows, "The shadows of the spot and point lights; the sun keeps its own"},
 };
 

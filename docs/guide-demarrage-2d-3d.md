@@ -26,6 +26,7 @@ Les scripts complets sont inclus dans ce document et disponibles séparément da
 13. [Soigner les réglages et utiliser Globals](#13-soigner-les-réglages-et-utiliser-globals)
 14. [Réutiliser du contenu avec des addons](#14-réutiliser-du-contenu-avec-des-addons)
 15. [Animer une porte, un menu, une cinématique](#15-animer-une-porte-un-menu-une-cinématique)
+16. [Éclairer une scène 3D en temps réel](#16-éclairer-une-scène-3d-en-temps-réel)
 
 ## 1. Préparer Devex et créer un projet
 
@@ -1296,3 +1297,41 @@ Pour qu'une main suive une poignée, qu'un pied se pose sur une marche ou qu'une
 
 Dans la scène `animations.dvxscene` du bac à sable, le robot tient la main sous la pièce et regarde tomber la caisse, alors que son clip ne fait
 que respirer.
+
+## 16. Éclairer une scène 3D en temps réel
+
+La scène `assets/scenes/lighting.dvxscene` du bac à sable montre les trois réglages de ce chapitre dans une salle aux vitraux.
+
+### Que les murs renvoient la lumière
+
+Sans rien de plus, une pièce fermée est éclairée par la couleur du ciel, partout la même. Pour que la lumière rebondisse vraiment :
+
+1. Créer une entité avec **+ > 3D > Illumination globale**. Une seule suffit par scène.
+2. C'est tout : la lumière se pose en une à deux secondes, et suit les portes, les lampes et les objets qui bougent.
+
+| Réglage | À quoi il sert |
+| --- | --- |
+| **Taille des cellules** | La taille des cubes qui résument la scène près de la caméra. Garder les murs au moins aussi épais : plus minces, ils peuvent laisser passer un peu de lumière |
+| **Cascades** | Combien de grilles, chacune deux fois plus loin que la précédente : 13, 26, 51 puis 102 mètres avec des cubes de 20 cm |
+| **Qualité** | Plus de rayons, donc une lumière plus stable, pour plus de temps de calcul |
+| **Énergie** | Multiplie la lumière renvoyée, quand on la veut plus forte que nature |
+| **Part qui rebondit** | La part qui rebondit encore : 0 pour un seul rebond |
+| **Lumière du ciel** | Éteint, seules les lampes et ce qui brille éclairent |
+
+À savoir :
+
+- Les personnages animés reçoivent la lumière sans en renvoyer. Pour écarter un autre objet, décocher **Illumination globale** dans son
+  **MeshRenderer**.
+- Une lampe dont **Projeter des ombres** est décoché éclaire à travers les murs, et ses rebonds aussi.
+- Elle demande **Forward+**. Le rendu **Compatibility**, le web et, par défaut, les téléphones s'en passent : y préférer un
+  **LightProbeVolume**, dont la lumière est calculée d'avance.
+
+### Des ombres qui s'adoucissent
+
+Le soleil a une **Taille angulaire**, les lampes une **Taille**. À zéro, leurs ombres sont nettes. Avec 0,5° pour le soleil, ou 0,1 m pour une
+ampoule, l'ombre reste nette au pied de l'objet et s'élargit en s'en éloignant. OpenGL les garde nettes.
+
+### De la lumière à travers un vitrail
+
+Un matériau dont **Alpha mode** est `blend` laisse passer la lumière selon son opacité, dans sa couleur : une vitre presque claire assombrit
+à peine, un vitrail opaque à 60 % projette une tache colorée. Décocher **Projeter des ombres** du **MeshRenderer** s'il ne doit rien projeter.

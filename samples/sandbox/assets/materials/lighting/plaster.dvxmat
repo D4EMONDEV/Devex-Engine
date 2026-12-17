@@ -1,0 +1,4 @@
+# White walls, which send on most of the light.
+[material format=1]
+base_color = vec4(0.78, 0.76, 0.72, 1)
+roughness = 0.95

@@ -1534,6 +1534,13 @@ core::Result<bool> VulkanRenderer::prepareScene(FrameContext& frame, bool main)
         }
     }
     {
+        DEVEX_PROFILE_SCOPE("Global illumination");
+        if (core::Result<void> lit = uploadGlobalIllumination(frame, main); !lit)
+        {
+            return std::unexpected(lit.error());
+        }
+    }
+    {
         // Only the main view reflects the screen: the image follows its camera, and the views of the
         // tools go without. It waits for a frame to fill it.
         m_screenReflectionsThisFrame = main && m_world.camera.screenReflections > 0.0f;
@@ -2157,6 +2164,17 @@ core::Result<void> VulkanRenderer::createDefaultResources()
     }
     m_volumetricFog = std::move(*volumetricFog);
     m_descriptors->setVolumetricFog(m_volumetricFog->integratedView());
+
+    if (GlobalIlluminationRenderer::isSupported(m_device))
+    {
+        core::Result<std::unique_ptr<GlobalIlluminationRenderer>> globalIllumination =
+            GlobalIlluminationRenderer::create(m_device, m_allocator, m_upload, *m_descriptors, m_shaderDirectory);
+        if (!globalIllumination)
+        {
+            return std::unexpected(globalIllumination.error());
+        }
+        m_globalIllumination = std::move(*globalIllumination);
+    }
 
     core::Result<std::unique_ptr<ScreenReflectionRenderer>> screenReflections =
         ScreenReflectionRenderer::create(m_device, m_allocator, m_upload, *m_descriptors, m_shaderDirectory);
@@ -3980,6 +3998,8 @@ std::uint32_t VulkanRenderer::drawTerrains(VkCommandBuffer commandBuffer, VkDevi
         pipeline = &*m_terrainPickPipeline;
         break;
     case MeshPass::Transparent:
+    case MeshPass::ShadowTint:
+    case MeshPass::LocalShadowTint:
     case MeshPass::SelectionMask:
         return 0;
     }
@@ -4153,6 +4173,11 @@ void VulkanRenderer::writeSceneData(FrameContext& frame,
     {
         scene.atmosphereFlags |= atmosphereVolumetricFog;
         scene.volumetricFog = frame.volumetricFog->deviceAddress();
+    }
+    if (m_globallyLit)
+    {
+        scene.sunFlags |= globallyLitFlag;
+        scene.globalIllumination = frame.globalIllumination->deviceAddress();
     }
     if (m_screenReflectionsThisFrame && m_screenReflections->filled())
     {
@@ -5557,6 +5582,7 @@ RendererStats VulkanRenderer::stats() const noexcept
         .pendingUploadBytes = m_pendingUploadBytes,
         .uploadedBytes = m_lastUploadedBytes,
         .keptShadowPasses = m_keptShadowPasses,
+        .globalIlluminationSettles = m_globalIllumination != nullptr && m_globalIllumination->isSettling(),
     };
 
     const VkPhysicalDeviceMemoryProperties* memory = nullptr;

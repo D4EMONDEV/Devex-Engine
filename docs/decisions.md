@@ -6514,8 +6514,8 @@ avec lui, faits l'un après l'autre en alternant la 3D et la 2D, chacun testé e
 3. **L'animation complète** (fait, ci-dessous) : un AnimationPlayer dont les clés touchent n'importe quel champ, les morph
    targets de glTF et FBX, la cinématique inverse.
 4. **Aseprite et les sprites** (fait, ci-dessous) : import des `.aseprite`, éditeur de découpage libre.
-5. **La lumière en temps réel** : lumière indirecte dans l'esprit du SDFGI, ombres plus douces au loin de ce qui les porte,
-   ombres des surfaces transparentes.
+5. **La lumière en temps réel** (fait, ci-dessous) : lumière indirecte dans l'esprit du SDFGI, ombres plus douces au loin de ce
+   qui les porte, ombres des surfaces transparentes.
 6. **Les tuiles avancées** : isométriques, hexagonales, tournées, tampons, calques, morceaux.
 7. **Les performances et les grands mondes** : mise à l'échelle temporelle, particules sur le GPU, niveaux chargés par zones.
 8. **Les lumières et la navigation 2D**.
@@ -6764,6 +6764,36 @@ Choix de l'utilisateur : **tout renvoie la lumière sauf les personnages animés
   filtre lisse. L'ombre est grise, aussi foncée que la vitre arrête de lumière.
 - **Les shaders transparents du projet** ne disent pas ce qu'ils laissent passer : ils n'ombrent toujours rien.
 - **`cast_shadows`** sur les rendus de maillages, vrai par défaut, comme le *Cast Shadow* de Godot.
+
+**La lumière indirecte** : le composant `GlobalIllumination` fait que les surfaces se renvoient la lumière pendant le jeu. Une lampe
+éclaire une pièce par ses murs, une tenture rouge rougit le sol, une porte qui s'ouvre laisse entrer le jour en une à deux secondes.
+
+- **Un composant de la scène**, comme `VolumetricFog`, absent par défaut. Ses champs portent les noms du SDFGI de Godot : `cell_size`,
+  `cascades`, `energy`, `bounce_feedback`, `read_sky_light`, `normal_bias`, plus une qualité. Forward+ seulement, comme Godot ;
+  les réglages de rendu des téléphones l'éteignent.
+- **Des cubes, sans lancer de rayons matériel** : quatre grilles de 128³ cubes autour de la caméra, chacune deux fois plus grossière
+  que la précédente. Les maillages y sont dessinés selon les trois axes, leurs fragments écrivant la couleur, la normale et
+  l'émission dans un tampon. Le plus grand des entiers gagne, donc le résultat ne dépend pas de l'ordre des triangles. Les
+  rayons sautent les blocs vides par masques de 64 bits.
+- **Des champs de distance, comme le SDFGI, demandaient une passe de calcul par grille à chaque changement** ; les masques n'en
+  demandent aucune, ce qui permet de redessiner une grille à chaque image où un objet bouge.
+- **Des sondes, seize par côté**, lancent 64, 128 ou 256 rayons et gardent la lumière et la distance de ce qui les entoure
+  (« Dynamic Diffuse Global Illumination », Majercik et al., 2019). Elles sortent des murs, et celles enfermées dans un objet
+  s'éteignent. Chaque cube garde la lumière qu'il renvoie des deux côtés : un mur d'un cube d'épaisseur reste noir dedans et
+  éclairé dehors.
+- **Les fuites** : les distances d'une sonde trompent près des angles et le long des murs. Les cubes tranchent alors : une surface
+  demande s'il y en a entre elle et la sonde. Une pièce fermée sous le soleil reste noire, murs de vingt centimètres compris.
+- **Une grille par image** : la plus fine une image sur deux, la suivante une sur quatre, et ainsi de suite. Une sonde suit un
+  changement sur une demi-seconde de mises à jour, puis fait la moyenne de plus en plus longue : l'image ne grouille pas.
+- **Ce qui participe** : maillages, solides, grilles, terrains. Ce qui suit des os reçoit seulement, choix de l'utilisateur, et une
+  case par rendu de maillage (`global_illumination`) en écarte les autres. Les surfaces transparentes laissent passer.
+- **La lumière précalculée d'un `LightProbeVolume` passe avant**, puis celle-ci, puis le ciel. Un précalcul se fait sans elle.
+- **Coût mesuré** : 0,5 ms par image au repos et 0,9 ms quand un objet bouge, sur une RTX 5070 Ti, et 135 Mo de mémoire vidéo,
+  rendus deux secondes après la disparition du composant.
+- **L'éditeur** continue de dessiner jusqu'à ce que la lumière se pose, puis se repose.
+- **Exemple** : `assets/scenes/lighting.dvxscene` du bac à sable, une salle aux vitraux dont la porte s'ouvre et se ferme.
+- **Laissé pour plus tard** : les reflets par les cubes (les surfaces lisses gardent les sondes de réflexion et l'écran), la
+  lumière indirecte dans le brouillard volumétrique, les sommets déplacés par les shaders du projet, et les herbes des terrains.
 
 ## Le web et Android comme Godot les exporte — décidé le 2026-11-29
 

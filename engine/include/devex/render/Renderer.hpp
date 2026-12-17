@@ -186,6 +186,8 @@ struct DEVEX_API RendererStats
     // Passes of shadows (the cascades of the sun, the atlas of the local lights) the last frame
     // kept from the frame before rather than drawing them again: nothing they depend on changed.
     std::uint32_t keptShadowPasses = 0;
+    // The light the surfaces send each other still follows a change: the frames that come differ from this one.
+    bool globalIlluminationSettles = false;
 };
 
 // The renderer of an API, behind the facade.

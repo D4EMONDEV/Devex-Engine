@@ -108,10 +108,12 @@ core::Result<DescriptorSets> DescriptorSets::create(const Device& device,
         image(skyViewBinding),
         image(aerialPerspectiveBinding),
         image(volumetricFogBinding),
+        image(probeLightsBinding),
+        image(probeDistancesBinding),
     };
-    const std::array<VkDescriptorBindingFlags, 14> globalFlags{
+    const std::array<VkDescriptorBindingFlags, 16> globalFlags{
         updatedInFlight, 0, updatedInFlight, updatedInFlight, updatedInFlight, 0, updatedInFlight, 0, updatedInFlight, updatedInFlight,
-        updatedInFlight, updatedInFlight, updatedInFlight, updatedInFlight,
+        updatedInFlight, updatedInFlight, updatedInFlight, updatedInFlight, updatedInFlight, updatedInFlight,
     };
     const VkDescriptorSetLayoutBindingFlagsCreateInfo globalFlagsInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO,
@@ -163,7 +165,7 @@ core::Result<DescriptorSets> DescriptorSets::create(const Device& device,
                  &sets.m_frameLayout);
 
     const std::array globalPoolSizes{
-        VkDescriptorPoolSize{.type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, .descriptorCount = textureCapacity + 8 + probeCapacity},
+        VkDescriptorPoolSize{.type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, .descriptorCount = textureCapacity + 10 + probeCapacity},
         VkDescriptorPoolSize{.type = VK_DESCRIPTOR_TYPE_SAMPLER, .descriptorCount = 3 + textureCapacity},
     };
     const VkDescriptorPoolCreateInfo globalPoolInfo{
@@ -349,6 +351,12 @@ void DescriptorSets::setAtmosphere(VkImageView transmittance, VkImageView skyVie
 void DescriptorSets::setVolumetricFog(VkImageView integrated) noexcept
 {
     writeImage(m_global, volumetricFogBinding, 0, integrated, VK_IMAGE_LAYOUT_GENERAL);
+}
+
+void DescriptorSets::setProbes(VkImageView lights, VkImageView distances) noexcept
+{
+    writeImage(m_global, probeLightsBinding, 0, lights, VK_IMAGE_LAYOUT_GENERAL);
+    writeImage(m_global, probeDistancesBinding, 0, distances, VK_IMAGE_LAYOUT_GENERAL);
 }
 
 void DescriptorSets::setBrdfLut(VkImageView view) noexcept

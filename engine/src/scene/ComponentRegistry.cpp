@@ -150,6 +150,7 @@ ComponentRegistry& componentRegistry()
         builtins.add<Fog>();
         builtins.add<Decal>();
         builtins.add<VolumetricFog>();
+        builtins.add<GlobalIllumination>();
         builtins.add<FogVolume>();
         builtins.add<PostProcessVolume>();
         builtins.add<Terrain>();

@@ -1,0 +1,6 @@
+[animations format=1]
+
+[animation name="day" length=12 loop="loop" step=0.1]
+
+[track target="Door" field="Transform.position"]
+keys = list(key(3, vec3(-5.15, 1.5, 1.6), "in_out_sine"), key(4.5, vec3(-5.15, 1.5, 3.05)), key(9, vec3(-5.15, 1.5, 3.05), "in_out_sine"), key(10.5, vec3(-5.15, 1.5, 1.6)))

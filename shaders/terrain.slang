@@ -5,6 +5,8 @@
 import common;
 import pbr;
 import terrain_shading;
+import voxels;
+import global_illumination;
 
 struct Terrain
 {
@@ -238,6 +240,55 @@ void shadowFragment(ShadowOutput input)
     {
         discard;
     }
+}
+
+// The voxels of the global illumination: the ground under a cascade, a square a voxel, seen along the three axes as the meshes are
+// (voxelize.slang).
+
+struct VoxelOutput
+{
+    float4 position : SV_Position;
+    float3 grid : TEXCOORD0;
+    float2 local : TEXCOORD1;
+    nointerpolation uint axis : AXIS;
+};
+
+[shader("vertex")]
+VoxelOutput voxelVertex(uint vertexIndex : SV_VertexID, uint axis : SV_InstanceID)
+{
+    static const uint2 corners[6] = { uint2(0, 0), uint2(0, 1), uint2(1, 0), uint2(1, 0), uint2(0, 1), uint2(1, 1) };
+    const VoxelCascade cascade = data.scene->globalIllumination->cascades[data.cascade];
+    const uint square = vertexIndex / 6;
+    const float2 at = float2(uint2(square % uint(voxelSide), square / uint(voxelSide)) + corners[vertexIndex % 6]);
+    const TerrainShape shape = shapeOf(data.terrain);
+    VoxelOutput output;
+    // The squares past the sides of the terrain shrink to nothing on them.
+    output.local = clamp(cascade.origin.xz + at * cascade.cellSize - shape.origin.xz, 0.0, shape.size);
+    const float3 world = shape.origin + float3(output.local.x, terrainHeight(mapsOf(data.terrain), shape, output.local), output.local.y);
+    output.grid = (world - cascade.origin) / cascade.cellSize;
+    output.position = alongAxis(output.grid, axis);
+    output.axis = axis;
+    return output;
+}
+
+[shader("fragment")]
+void voxelFragment(VoxelOutput input)
+{
+    const VoxelCascade cascade = data.scene->globalIllumination->cascades[data.cascade];
+    const float3 across = cross(ddx(input.grid), ddy(input.grid));
+    const float3 world = cascade.origin + input.grid * cascade.cellSize;
+    const float3 worldDx = ddx(world);
+    const float3 worldDy = ddy(world);
+    if (holeAt(input.local))
+    {
+        discard;
+    }
+    BindlessLayers layers;
+    layers.scene = data.scene;
+    layers.materials = data.terrain->layers;
+    const LayerSample ground = terrainGround(mapsOf(data.terrain), layers, shapeOf(data.terrain), world, worldDx, worldDy, input.local);
+    writeVoxel(cascade, input.grid, across, terrainNormal(mapsOf(data.terrain), shapeOf(data.terrain), input.local), input.axis,
+               ground.albedo, float3(0.0), false);
 }
 
 // Picking, for the editor.

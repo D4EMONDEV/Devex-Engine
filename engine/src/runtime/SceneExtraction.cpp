@@ -922,6 +922,24 @@ void extractScene(scene::Scene& scene, AssetManager& assets, render::RenderWorld
         };
     }
 
+    const auto globalIlluminations = scene.view<scene::GlobalIllumination>();
+    if (const auto first = globalIlluminations.begin(); first != globalIlluminations.end())
+    {
+        [[maybe_unused]] const auto [entity, lit] = *first;
+        world.globalIllumination = {
+            .enabled = true,
+            .cellSize = std::clamp(lit.cellSize, 0.02f, 10.0f),
+            .cascades = static_cast<std::uint32_t>(std::clamp(lit.cascades, 1, 6)),
+            .energy = std::max(lit.energy, 0.0f),
+            .bounceFeedback = std::clamp(lit.bounceFeedback, 0.0f, 1.0f),
+            .readSkyLight = lit.readSkyLight,
+            .normalBias = std::clamp(lit.normalBias, 0.0f, 4.0f),
+            .rayGroups = lit.quality == scene::GlobalIlluminationQuality::Low      ? 1u
+                         : lit.quality == scene::GlobalIlluminationQuality::Medium ? 2u
+                                                                                  : 4u,
+        };
+    }
+
     const auto volumetricFogs = scene.view<scene::VolumetricFog>();
     if (const auto first = volumetricFogs.begin(); first != volumetricFogs.end())
     {
@@ -1016,6 +1034,7 @@ void extractScene(scene::Scene& scene, AssetManager& assets, render::RenderWorld
                     renderer.instanceShaderParameters, renderer.instanceShaderValues, world),
                 .lodBias = renderer.lodBias,
                 .castShadows = renderer.castShadows,
+                .globalIllumination = renderer.globalIllumination,
             });
         }
     }

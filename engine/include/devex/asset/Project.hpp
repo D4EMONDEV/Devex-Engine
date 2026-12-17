@@ -112,6 +112,8 @@ struct DEVEX_API PlatformRendering
     // Depth of field, motion blur, grain and the aberration of the lens.
     bool lensEffects = true;
     bool volumetricFog = true;
+    // The light the surfaces send each other as the game runs.
+    bool globalIllumination = true;
     // The shadows of the spot and point lights; the sun keeps its own.
     bool lightShadows = true;
     // The share of the pixels of the screen, across and down, Android draws the scene with before it stretches it over
@@ -128,6 +130,7 @@ struct DEVEX_API PlatformRendering
                                  .bloom = false,
                                  .lensEffects = false,
                                  .volumetricFog = false,
+                                 .globalIllumination = false,
                                  .lightShadows = false,
                                  .renderScale = 0.5f};
     }

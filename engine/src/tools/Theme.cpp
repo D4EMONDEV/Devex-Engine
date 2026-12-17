@@ -118,7 +118,7 @@ ThemeMetrics g_metrics = deriveThemeMetrics(ThemeSettings{}, 1.0f);
 
 [[nodiscard]] bool isEngineComponent(std::string_view name) noexcept
 {
-    constexpr std::array<std::string_view, 104> engineComponents{
+    constexpr std::array<std::string_view, 105> engineComponents{
         "Transform",       "MeshRenderer",        "Camera",       "DirectionalLight",
         "PointLight",      "SpotLight",           "Environment",  "Atmosphere", "Fog", "PostProcessVolume", "Terrain", "ReflectionProbe", "LightProbeVolume", "RigidBody",
         "BoxCollider",     "SphereCollider",      "CapsuleCollider", "CylinderCollider",
@@ -141,7 +141,7 @@ ThemeMetrics g_metrics = deriveThemeMetrics(ThemeSettings{}, 1.0f);
         "Camera2D",        "Parallax2D",          "YSort",        "Line2D",       "Polygon2D",
         "HingeJoint",      "SliderJoint",         "DistanceJoint", "FixedJoint",
         "HingeJoint2D",    "SliderJoint2D",       "DistanceJoint2D", "FixedJoint2D",
-        "Decal",           "VolumetricFog",       "FogVolume",    "UiTouchButton", "UiTouchStick", "GlobalRoot", "AnimationPlayer",
+        "Decal",           "VolumetricFog",       "GlobalIllumination", "FogVolume", "UiTouchButton", "UiTouchStick", "GlobalRoot", "AnimationPlayer",
         "TwoBoneIk",       "ChainIk",             "LookAtIk"};
     return std::ranges::find(engineComponents, name) != engineComponents.end();
 }
@@ -480,6 +480,10 @@ EntityIcon entityIcon(const scene::Scene& scene, scene::Entity entity)
     if (scene.has<scene::Decal>(entity))
     {
         return {icons::Image, colors.texture};
+    }
+    if (scene.has<scene::GlobalIllumination>(entity))
+    {
+        return {icons::Lightbulb, colors.light};
     }
     if (scene.has<scene::VolumetricFog>(entity))
     {
@@ -832,6 +836,10 @@ EntityIcon componentIcon(std::string_view componentName)
     if (componentName == "Decal")
     {
         return {icons::Image, colors.texture};
+    }
+    if (componentName == "GlobalIllumination")
+    {
+        return {icons::Lightbulb, colors.light};
     }
     if (componentName == "VolumetricFog")
     {

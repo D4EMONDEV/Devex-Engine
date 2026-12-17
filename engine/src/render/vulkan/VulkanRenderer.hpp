@@ -8,6 +8,7 @@
 #include "DescriptorSets.hpp"
 #include "Device.hpp"
 #include "EnvironmentBaker.hpp"
+#include "GlobalIllumination.hpp"
 #include "GpuData.hpp"
 #include "../RenderBackend.hpp"
 #include "../FramePreparation.hpp"
@@ -263,6 +264,8 @@ private:
         std::optional<Buffer> clusterDecals;
         // The volumetric fog of the main view, and its volumes.
         std::optional<Buffer> volumetricFog;
+        // The voxels and the probes the surfaces read.
+        std::optional<Buffer> globalIllumination;
         std::optional<Buffer> fogVolumes;
         // The reflection probes the frame reflects, the smallest first, and its irradiance volumes.
         std::optional<Buffer> reflectionProbes;
@@ -586,6 +589,12 @@ private:
     [[nodiscard]] core::Result<void> uploadDecals(FrameContext& frame, const ClusterGrid& grid, float aspectRatio);
     // The settings and the volumes of the volumetric fog of the main view.
     [[nodiscard]] core::Result<void> uploadVolumetricFog(FrameContext& frame, bool main);
+    // Chooses what the main view updates of the global illumination, and writes what the surfaces read of it.
+    [[nodiscard]] core::Result<void> uploadGlobalIllumination(FrameContext& frame, bool main);
+    // The meshes a box of the world holds that take part in it, worth drawing in voxels of a size in meters, and a number that
+    // changes when they or the terrains there do.
+    [[nodiscard]] std::uint64_t gatherVoxels(const math::Aabb& box, float cellSize, std::vector<VoxelDraw>& draws) const;
+    void drawVoxels(VkCommandBuffer commands, VkDeviceAddress sceneData, std::uint32_t cascade, std::span<const VoxelDraw> draws) const;
     void writeSceneData(FrameContext& frame, const std::optional<ShadowCascades>& cascades) const noexcept;
     // The air and the fog of the frame into its buffer and the scene data, with what they were made of.
     void writeAtmosphere(FrameContext& frame, GpuSceneData& scene) const noexcept;
@@ -762,6 +771,9 @@ private:
     // and whether the frame being prepared draws some.
     bool m_volumetricFogHistory = false;
     bool m_volumetricFogThisFrame = false;
+    // Null where the GPU cannot draw into buffers; and whether the surfaces of the frame being prepared read it.
+    std::unique_ptr<GlobalIlluminationRenderer> m_globalIllumination;
+    bool m_globallyLit = false;
     std::unique_ptr<ScreenReflectionRenderer> m_screenReflections;
     // The main view reflects the screen this frame, and the image it reads is filled.
     bool m_screenReflectionsThisFrame = false;

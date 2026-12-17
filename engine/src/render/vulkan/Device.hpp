@@ -50,6 +50,8 @@ public:
     [[nodiscard]] bool supportsTextureCompressionAstc() const noexcept;
     // Indirect draws may start past the first instance, which the draws the GPU culls need.
     [[nodiscard]] bool supportsDrawIndirectFirstInstance() const noexcept;
+    // Fragments may write into buffers, and compute into images of every common format, which the global illumination needs.
+    [[nodiscard]] bool drawsIntoBuffers() const noexcept;
     // Swapchain images can be viewed in another format than their own (VK_KHR_swapchain_mutable_format).
     [[nodiscard]] bool supportsMutableSwapchainFormat() const noexcept;
     // A swapchain can say whether it may have the display to itself (VK_EXT_full_screen_exclusive).
@@ -71,6 +73,7 @@ private:
     bool m_textureCompressionBC = false;
     bool m_textureCompressionAstc = false;
     bool m_drawIndirectFirstInstance = false;
+    bool m_drawsIntoBuffers = false;
     bool m_mutableSwapchainFormat = false;
     bool m_exclusiveDisplayChoice = false;
 };

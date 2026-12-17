@@ -470,6 +470,8 @@ if(NOT EMSCRIPTEN)
             src/render/vulkan/Device.hpp
             src/render/vulkan/EnvironmentBaker.cpp
             src/render/vulkan/EnvironmentBaker.hpp
+            src/render/vulkan/GlobalIllumination.cpp
+            src/render/vulkan/GlobalIllumination.hpp
             src/render/vulkan/GpuData.hpp
             src/render/vulkan/Instance.cpp
             src/render/vulkan/Instance.hpp

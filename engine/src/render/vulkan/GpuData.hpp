@@ -38,6 +38,8 @@ inline constexpr std::uint32_t sunEnabledFlag = 1;
 inline constexpr std::uint32_t sunCastsShadowsFlag = 2;
 // Blended surfaces tint the shadows of the frame, of the sun and of the local lights.
 inline constexpr std::uint32_t shadowsTintedFlag = 4;
+// The surfaces send each other light.
+inline constexpr std::uint32_t globallyLitFlag = 8;
 
 struct GpuSceneData
 {
@@ -120,8 +122,47 @@ struct GpuSceneData
     float screenReflectionTolerance = 0.0f;
     float screenReflectionExposure = 1.0f;
     std::uint32_t screenReflectionFrame = 0;
-    std::uint32_t screenReflectionPadding[2] = {};
+    // The light the surfaces send each other, when sunFlags has globallyLitFlag.
+    VkDeviceAddress globalIllumination = 0;
 };
+
+// A cascade of voxels and its probes, as shaders/global_illumination.slang reads it.
+struct GpuVoxelCascade
+{
+    math::Vec3 origin{0.0f};
+    float cellSize = 0.2f;
+    // The first of its probes, numbered across the world.
+    math::IVec3 firstProbe{0};
+    std::uint32_t padding0 = 0;
+    VkDeviceAddress bricks = 0;
+    VkDeviceAddress blocks = 0;
+    VkDeviceAddress faces = 0;
+    VkDeviceAddress surfaces = 0;
+    VkDeviceAddress emissions = 0;
+    VkDeviceAddress lights = 0;
+    VkDeviceAddress probes = 0;
+    std::uint32_t padding1[2] = {};
+};
+static_assert(sizeof(GpuVoxelCascade) == 96);
+
+inline constexpr std::uint32_t maxVoxelCascades = 6;
+
+struct GpuGlobalIllumination
+{
+    std::array<GpuVoxelCascade, maxVoxelCascades> cascades{};
+    std::uint32_t cascadeCount = 0;
+    float energy = 1.0f;
+    float normalBias = 0.25f;
+    float bounce = 1.0f;
+    // The rows of the matrix that turns the rays of the probes.
+    std::array<math::Vec4, 3> turn{};
+    std::uint32_t raysPerThread = 2;
+    std::uint32_t readsSky = 1;
+    std::uint32_t padding[2] = {};
+};
+static_assert(offsetof(GpuGlobalIllumination, cascadeCount) == 576);
+static_assert(offsetof(GpuGlobalIllumination, turn) == 592);
+static_assert(sizeof(GpuGlobalIllumination) == 656);
 
 // The volumetric fog of the frame, as shaders/fog.slang and common.slang read it.
 struct GpuVolumetricFog
@@ -504,6 +545,7 @@ static_assert(offsetof(GpuSceneData, decals) == 960);
 static_assert(offsetof(GpuSceneData, decalCount) == 984);
 static_assert(offsetof(GpuSceneData, volumetricFog) == 992);
 static_assert(offsetof(GpuSceneData, screenReflectionSteps) == 1000);
+static_assert(offsetof(GpuSceneData, globalIllumination) == 1032);
 static_assert(sizeof(GpuSceneData) == 1040);
 static_assert(offsetof(GpuVolumetricFog, width) == 48);
 static_assert(offsetof(GpuVolumetricFog, volumes) == 64);

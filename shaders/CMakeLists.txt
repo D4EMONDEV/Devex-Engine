@@ -19,6 +19,7 @@ devex_add_shaders(devex_shaders
         particle.slang
         pick.slang
         prepass.slang
+        probes.slang
         shadow.slang
         sprite.slang
         sky.slang
@@ -26,6 +27,7 @@ devex_add_shaders(devex_shaders
         terrain.slang
         tonemap.slang
         ui.slang
+        voxelize.slang
     MODULES
         canvas.slang
         common.slang
@@ -33,6 +35,7 @@ devex_add_shaders(devex_shaders
         bloom_filter.slang
         decal_layer.slang
         geometry.slang
+        global_illumination.slang
         lens_filter.slang
         particles.slang
         particle_shape.slang
@@ -45,6 +48,7 @@ devex_add_shaders(devex_shaders
         terrain_shading.slang
         tonemapping.slang
         ui_shape.slang
+        voxels.slang
         webgpu_blit.slang
         webgpu_bloom.slang
         webgpu_canvas.slang
@@ -75,6 +79,7 @@ devex_ship_shader_modules(devex_shader_modules
         gl_custom.slang
         gl_particles.slang
         gl_scene.slang
+        global_illumination.slang
         particles.slang
         particle_shape.slang
         pbr.slang

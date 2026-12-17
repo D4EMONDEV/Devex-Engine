@@ -299,6 +299,23 @@ struct DEVEX_API RenderVolumetricFog
     float temporalAmount = 0.9f;
 };
 
+// The light the surfaces send each other, updated as the scene changes; see scene::GlobalIllumination.
+struct DEVEX_API RenderGlobalIllumination
+{
+    bool enabled = false;
+    // The meters of a voxel near the camera; each of the cascades that follow is twice as coarse and reaches twice as far.
+    float cellSize = 0.2f;
+    std::uint32_t cascades = 4;
+    float energy = 1.0f;
+    // How much of the light that bounced once bounces again.
+    float bounceFeedback = 1.0f;
+    bool readSkyLight = true;
+    // How far off itself a surface reads the probes.
+    float normalBias = 1.0f;
+    // The rays of each probe, in sixty-fours.
+    std::uint32_t rayGroups = 2;
+};
+
 enum class FogVolumeShape : std::uint8_t
 {
     Box,
@@ -434,6 +451,8 @@ struct DEVEX_API MeshInstance
     float lodBias = 1.0f;
     // Darkens what stands behind it in the light; a blended surface tints the light with its colour.
     bool castShadows = true;
+    // Stops, colours and gives light in the global illumination, which it receives all the same without.
+    bool globalIllumination = true;
 };
 
 // A particle as the renderer draws it: a quad facing the camera, or lying as its batch says.
@@ -882,6 +901,7 @@ struct DEVEX_API RenderWorld
     RenderFog fog;
     RenderVolumetricFog volumetricFog;
     std::vector<RenderFogVolume> fogVolumes;
+    RenderGlobalIllumination globalIllumination;
     // The post-process volumes of the scene, the lowest priority first.
     std::vector<RenderPostVolume> postVolumes;
     std::vector<RenderReflectionProbe> reflectionProbes;
@@ -958,7 +978,7 @@ struct DEVEX_API RenderWorld
     std::vector<UiDraw> toolsDraws;
 
     // What the Compatibility renderer of a project leaves out, which not every system can do: ambient occlusion,
-    // reflections of the screen and volumetric fog.
+    // reflections of the screen, volumetric fog and global illumination.
     // What a platform turns off of what the cameras, the volumes and the lights ask for.
     struct DEVEX_API Limits
     {
@@ -969,6 +989,7 @@ struct DEVEX_API RenderWorld
         // Depth of field, motion blur, grain and chromatic aberration.
         bool lensEffects = true;
         bool volumetricFog = true;
+        bool globalIllumination = true;
         // The shadows of the spot and point lights.
         bool lightShadows = true;
     };
@@ -1012,6 +1033,10 @@ struct DEVEX_API RenderWorld
         {
             volumetricFog.enabled = false;
         }
+        if (!limits.globalIllumination)
+        {
+            globalIllumination.enabled = false;
+        }
         if (!limits.lightShadows)
         {
             for (RenderLight& light : lights)
@@ -1037,6 +1062,7 @@ struct DEVEX_API RenderWorld
             limit(volume.settings);
         }
         volumetricFog.enabled = false;
+        globalIllumination.enabled = false;
     }
 
     // Restores the defaults while keeping allocated storage.

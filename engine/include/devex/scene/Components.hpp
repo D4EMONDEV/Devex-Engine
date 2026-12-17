@@ -53,6 +53,8 @@ struct DEVEX_API MeshRenderer
     float lodBias = 1.0f;
     // Whether it hides the light from what is behind it. Through a blended material, the light takes its colour.
     bool castShadows = true;
+    // Whether it stops, colours and gives light in the GlobalIllumination of the scene. It receives its light all the same without.
+    bool globalIllumination = true;
 };
 DEVEX_DECLARE_ENGINE_REFLECTION(MeshRenderer);
 
@@ -359,6 +361,38 @@ struct DEVEX_API VolumetricFog
 };
 DEVEX_DECLARE_ENGINE_REFLECTION(VolumetricFog);
 
+// How many rays the probes of a GlobalIllumination throw: more make a steadier light, for more of the time of the GPU.
+enum class GlobalIlluminationQuality : std::uint8_t
+{
+    Low,
+    Medium,
+    High,
+};
+
+// The light the surfaces send each other, worked out as the game runs, as the SDFGI of Godot's Environment: a lamp lights a room by
+// its walls, a red curtain reddens the floor, and a door that opens lets the day in, all within about a second. Around the camera,
+// the scene is kept as small cubes the light bounces between; meshes, solids and terrains take part in it, while what follows bones
+// only receives it. The baked light of a LightProbeVolume comes before it. The renderer uses the first one; Forward+ only.
+struct DEVEX_API GlobalIllumination
+{
+    // The meters of a cube near the camera: walls thinner than it may let some light through. Smaller ones reach less far.
+    float cellSize = 0.2f;
+    // How many grids of cubes there are around the camera, from 1 to 6, each twice as coarse and reaching twice as far as the one
+    // before it: the first ones 13 meters away, the fourth 102.
+    std::int32_t cascades = 4;
+    GlobalIlluminationQuality quality = GlobalIlluminationQuality::Medium;
+    // Multiplies the light it gives.
+    float energy = 1.0f;
+    // How much of the light that bounced once bounces again, from 0 for a single bounce to 1 for all of them.
+    float bounceFeedback = 1.0f;
+    // Whether the sky gives its light through what is open to it; without, only the lights and what glows do.
+    bool readSkyLight = true;
+    // How far off itself a surface reads the light around it: more where the light leaks through walls, less where it misses
+    // small things.
+    float normalBias = 1.0f;
+};
+DEVEX_DECLARE_ENGINE_REFLECTION(GlobalIllumination);
+
 enum class FogVolumeShape : std::uint8_t
 {
     Box,
@@ -552,6 +586,12 @@ template <>
 struct devex::reflection::EnumNames<devex::scene::Antialiasing>
 {
     static constexpr std::array<std::string_view, 3> names{"none", "temporal", "project"};
+};
+
+template <>
+struct devex::reflection::EnumNames<devex::scene::GlobalIlluminationQuality>
+{
+    static constexpr std::array<std::string_view, 3> names{"low", "medium", "high"};
 };
 
 template <>

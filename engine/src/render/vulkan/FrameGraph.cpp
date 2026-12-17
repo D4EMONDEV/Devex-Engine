@@ -632,6 +632,17 @@ void VulkanRenderer::addShadowPasses(FrameGraph& view)
                            [&](VkCommandBuffer commands) { recordCulling(commands, view.frame); });
     }
 
+    // Before anything reads its probes; the views drawn earlier read those of the frame before.
+    if (m_globallyLit && view.extraView == nullptr)
+    {
+        view.graph.addPass("Global illumination", {}, [&](VkCommandBuffer commands) {
+            m_globalIllumination->record(commands, view.sets[0], view.sets[1], view.sceneData,
+                                         [&](VkCommandBuffer recorded, std::uint32_t cascade, std::span<const VoxelDraw> draws) {
+                                             drawVoxels(recorded, view.sceneData, cascade, draws);
+                                         });
+        });
+    }
+
     if (view.drawCascades)
     {
         view.graph.addPass("Shadow cascades", {{view.shadowMap, ImageAccess::DepthAttachment}},

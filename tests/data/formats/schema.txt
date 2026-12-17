@@ -8,6 +8,7 @@ MeshRenderer.instance_shader_values vec4[]
 MeshRenderer.blend_shape_names string[]
 MeshRenderer.blend_shape_weights float[]
 MeshRenderer.cast_shadows bool
+MeshRenderer.global_illumination bool
 MeshRenderer.lod_bias float
 SkinnedMeshRenderer.mesh asset
 SkinnedMeshRenderer.material asset
@@ -379,6 +380,13 @@ VolumetricFog.ambient_inject float
 VolumetricFog.sky_affect float
 VolumetricFog.temporal_reprojection bool
 VolumetricFog.temporal_amount float
+GlobalIllumination.cell_size float
+GlobalIllumination.cascades int32
+GlobalIllumination.quality enum(low,medium,high)
+GlobalIllumination.energy float
+GlobalIllumination.bounce_feedback float
+GlobalIllumination.read_sky_light bool
+GlobalIllumination.normal_bias float
 FogVolume.shape enum(box,ellipsoid,world)
 FogVolume.size vec3
 FogVolume.density float

@@ -3,6 +3,7 @@
 module pbr;
 
 import common;
+import global_illumination;
 import soft_shadow;
 import surface_details;
 
@@ -602,10 +603,20 @@ AmbientLight ambientAt(SceneData* scene, float3 position, float3 normal)
     const float3 sky = scene.environmentColor * scene.environmentIntensity;
     const float3 skyIrradiance =
         irradianceEnvironment.SampleLevel(clampSampler, rotateAroundY(normal, -scene.environmentRotation), 0.0).rgb * sky;
-    const float4 volumes = volumeIrradiance(scene, position, normal);
+    // What was baked first, then what the surfaces around send, then the sky.
+    float4 around = volumeIrradiance(scene, position, normal);
+    if ((scene.sunFlags & globallyLit) != 0 && around.a < 0.999)
+    {
+        GlobalIllumination* gi = scene.globalIllumination;
+        // Where the antialiasing mixes the frames, each reads the voxels a little aside.
+        const float3 grain = frac(position * float3(91.17, 47.83, 73.31) + scene.mixedFrame * float3(0.7549, 0.5698, 0.3247));
+        const float turn = scene.mixedFrame > 0.0 ? frac(dot(grain, float3(12.9898, 78.233, 37.719))) : 0.0;
+        const float4 sent = globalLight(gi, 0, position, normal, normalize(scene.cameraPosition - position), turn);
+        around += float4(sent.rgb * gi->energy, sent.a) * (1.0 - around.a);
+    }
     AmbientLight ambient;
-    ambient.irradiance = volumes.rgb + skyIrradiance * (1.0 - volumes.a);
-    ambient.darkened = volumes.a > 0.0 ? saturate(luminanceOf(ambient.irradiance) / max(luminanceOf(skyIrradiance), 1e-4)) : 1.0;
+    ambient.irradiance = around.rgb + skyIrradiance * (1.0 - around.a);
+    ambient.darkened = around.a > 0.0 ? saturate(luminanceOf(ambient.irradiance) / max(luminanceOf(skyIrradiance), 1e-4)) : 1.0;
     return ambient;
 }
 

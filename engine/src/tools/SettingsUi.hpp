@@ -262,7 +262,7 @@ struct ProjectSettingsUi : SettingsUi
     void answerSettingRows(ToolsState& state);
 
     // What Android turns off, one toggle each, and the preset that turns everything heavy off.
-    std::array<scene::Entity, 9> androidRendering{};
+    std::array<scene::Entity, 10> androidRendering{};
     scene::Entity renderScale;
     PanelButton mobilePreset;
     // Physics.

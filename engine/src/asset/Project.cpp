@@ -343,6 +343,7 @@ void readWindowAndExport(const serialization::TextDocument& document, Project& p
             readBool(section, "bloom", android.bloom);
             readBool(section, "lens_effects", android.lensEffects);
             readBool(section, "volumetric_fog", android.volumetricFog);
+            readBool(section, "global_illumination", android.globalIllumination);
             readBool(section, "light_shadows", android.lightShadows);
             android.renderScale = std::clamp(numberAttribute(section, "render_scale").value_or(1.0f), 0.25f, 1.0f);
             continue;
@@ -1127,13 +1128,14 @@ std::string writeProjectText(const Project& project)
         android.type = "android_rendering";
         const PlatformRendering& settings = project.androidRendering;
         android.attributes.push_back({"enabled", serialization::TextValue(settings.enabled)});
-        const std::array<std::pair<std::string_view, bool>, 8> kept{{{"compatibility", !settings.compatibility},
+        const std::array<std::pair<std::string_view, bool>, 9> kept{{{"compatibility", !settings.compatibility},
                                                                       {"temporal_antialiasing", settings.temporalAntialiasing},
                                                                       {"ambient_occlusion", settings.ambientOcclusion},
                                                                       {"screen_reflections", settings.screenReflections},
                                                                       {"bloom", settings.bloom},
                                                                       {"lens_effects", settings.lensEffects},
                                                                       {"volumetric_fog", settings.volumetricFog},
+                                                                      {"global_illumination", settings.globalIllumination},
                                                                       {"light_shadows", settings.lightShadows}}};
         for (const auto& [key, unchanged] : kept)
         {

@@ -998,6 +998,28 @@ Devex.GameSystemAttribute: Void .ctor(Devex.SystemPhase)
 Devex.GameSystemAttribute: public Devex.SystemPhase get_Phase()
 Devex.GameSystemAttribute: public Int32 get_Order()
 Devex.GameSystemAttribute: public init Void set_Order(Int32)
+Devex.GlobalIllumination: Boolean& ReadSkyLight
+Devex.GlobalIllumination: Devex.GlobalIllumination At(Void*)
+Devex.GlobalIllumination: Devex.GlobalIlluminationQuality& Quality
+Devex.GlobalIllumination: Int32& Cascades
+Devex.GlobalIllumination: Single& BounceFeedback
+Devex.GlobalIllumination: Single& CellSize
+Devex.GlobalIllumination: Single& Energy
+Devex.GlobalIllumination: Single& NormalBias
+Devex.GlobalIllumination: System.String TypeName
+Devex.GlobalIllumination: UInt64 LayoutHash
+Devex.GlobalIllumination: public Boolean& get_ReadSkyLight()
+Devex.GlobalIllumination: public Devex.GlobalIlluminationQuality& get_Quality()
+Devex.GlobalIllumination: public Int32& get_Cascades()
+Devex.GlobalIllumination: public Single& get_BounceFeedback()
+Devex.GlobalIllumination: public Single& get_CellSize()
+Devex.GlobalIllumination: public Single& get_Energy()
+Devex.GlobalIllumination: public Single& get_NormalBias()
+Devex.GlobalIllumination: public static System.String get_TypeName()
+Devex.GlobalIllumination: public static UInt64 get_LayoutHash()
+Devex.GlobalIlluminationQuality: Devex.GlobalIlluminationQuality High
+Devex.GlobalIlluminationQuality: Devex.GlobalIlluminationQuality Low
+Devex.GlobalIlluminationQuality: Devex.GlobalIlluminationQuality Medium
 Devex.Globals: Devex.Entity Find(System.String)
 Devex.GridCoordinates: Int32 X
 Devex.GridCoordinates: Int32 Y
@@ -1416,6 +1438,7 @@ Devex.MeshCollider: public Devex.AssetId& get_Mesh()
 Devex.MeshCollider: public static System.String get_TypeName()
 Devex.MeshCollider: public static UInt64 get_LayoutHash()
 Devex.MeshRenderer: Boolean& CastShadows
+Devex.MeshRenderer: Boolean& GlobalIllumination
 Devex.MeshRenderer: Devex.AssetId& Material
 Devex.MeshRenderer: Devex.AssetId& Mesh
 Devex.MeshRenderer: Devex.MeshRenderer At(Void*)
@@ -1427,6 +1450,7 @@ Devex.MeshRenderer: Single& LodBias
 Devex.MeshRenderer: System.String TypeName
 Devex.MeshRenderer: UInt64 LayoutHash
 Devex.MeshRenderer: public Boolean& get_CastShadows()
+Devex.MeshRenderer: public Boolean& get_GlobalIllumination()
 Devex.MeshRenderer: public Devex.AssetId& get_Material()
 Devex.MeshRenderer: public Devex.AssetId& get_Mesh()
 Devex.MeshRenderer: public Devex.NativeList`1[Devex.Vec4] get_InstanceShaderValues()
@@ -3572,6 +3596,8 @@ type Devex.FogVolume
 type Devex.FogVolumeShape
 type Devex.Game
 type Devex.GameSystemAttribute
+type Devex.GlobalIllumination
+type Devex.GlobalIlluminationQuality
 type Devex.Globals
 type Devex.GridCoordinates
 type Devex.GridMap

@@ -7,7 +7,7 @@ The components of the engine, sorted as the **Add Component** window sorts them,
 ## Contents
 
 - [General](#general): [Path](#path-path3d), [Path follower](#path-follower-pathfollower), [Transform](#transform-transform)
-- [3D](#3d): [Mesh](#mesh-meshrenderer), [Skinned mesh](#skinned-mesh-skinnedmeshrenderer), [Camera](#camera-camera), [Directional light](#directional-light-directionallight), [Point light](#point-light-pointlight), [Spot light](#spot-light-spotlight), [Environment](#environment-environment), [Atmosphere](#atmosphere-atmosphere), [Fog](#fog-fog), [Volumetric fog](#volumetric-fog-volumetricfog), [Fog volume](#fog-volume-fogvolume), [CSG box](#csg-box-csgbox), [CSG sphere](#csg-sphere-csgsphere), [CSG cylinder](#csg-cylinder-csgcylinder), [CSG path](#csg-path-csgpath), [CSG combiner](#csg-combiner-csgcombiner), [Grid map](#grid-map-gridmap), [Decal](#decal-decal), [Post-process volume](#post-process-volume-postprocessvolume), [Terrain](#terrain-terrain), [Reflection probe](#reflection-probe-reflectionprobe), [Light probe volume](#light-probe-volume-lightprobevolume)
+- [3D](#3d): [Mesh](#mesh-meshrenderer), [Skinned mesh](#skinned-mesh-skinnedmeshrenderer), [Camera](#camera-camera), [Directional light](#directional-light-directionallight), [Point light](#point-light-pointlight), [Spot light](#spot-light-spotlight), [Environment](#environment-environment), [Atmosphere](#atmosphere-atmosphere), [Fog](#fog-fog), [Volumetric fog](#volumetric-fog-volumetricfog), [Global illumination](#global-illumination-globalillumination), [Fog volume](#fog-volume-fogvolume), [CSG box](#csg-box-csgbox), [CSG sphere](#csg-sphere-csgsphere), [CSG cylinder](#csg-cylinder-csgcylinder), [CSG path](#csg-path-csgpath), [CSG combiner](#csg-combiner-csgcombiner), [Grid map](#grid-map-gridmap), [Decal](#decal-decal), [Post-process volume](#post-process-volume-postprocessvolume), [Terrain](#terrain-terrain), [Reflection probe](#reflection-probe-reflectionprobe), [Light probe volume](#light-probe-volume-lightprobevolume)
 - [2D](#2d): [Sprite](#sprite-spriterenderer), [Sprite animator](#sprite-animator-spriteanimator), [Tilemap](#tilemap-tilemap), [Line 2D](#line-2d-line2d), [Polygon 2D](#polygon-2d-polygon2d), [Camera follow 2D](#camera-follow-2d-camera2d), [Parallax 2D](#parallax-2d-parallax2d), [Y sort](#y-sort-ysort), [Point light 2D](#point-light-2d-pointlight2d), [Directional light 2D](#directional-light-2d-directionallight2d), [Light occluder 2D](#light-occluder-2d-lightoccluder2d), [Canvas modulate](#canvas-modulate-canvasmodulate)
 - [Interface](#interface): [Canvas](#canvas-canvas), [Element](#element-uirect), [Image](#image-uiimage), [Text](#text-uitext), [Button](#button-uibutton), [Text field](#text-field-uiinput), [Slider](#slider-uislider), [Toggle](#toggle-uitoggle), [Dropdown](#dropdown-uidropdown), [Layout](#layout-uilayout), [Scroll](#scroll-uiscroll), [Binding](#binding-uibinding), [Popup](#popup-uipopup), [Context menu](#context-menu-uicontextmenu), [Tooltip](#tooltip-uitooltip), [Splitter](#splitter-uisplitter), [Foldout](#foldout-uifoldout), [Virtual list](#virtual-list-uivirtuallist), [Table](#table-uitable), [Table row](#table-row-uitablerow), [Drag source](#drag-source-uidragsource), [Drop target](#drop-target-uidroptarget), [Number field](#number-field-uinumberfield), [Color picker](#color-picker-uicolorpicker), [Plot](#plot-uiplot), [Touch button](#touch-button-uitouchbutton), [Touch joystick](#touch-joystick-uitouchstick), [Text area](#text-area-uitextarea), [Line](#line-uiline)
 - [Physics](#physics): [Rigid body](#rigid-body-rigidbody), [Box collider](#box-collider-boxcollider), [Sphere collider](#sphere-collider-spherecollider), [Capsule collider](#capsule-collider-capsulecollider), [Cylinder collider](#cylinder-collider-cylindercollider), [Mesh collider](#mesh-collider-meshcollider), [Character](#character-charactercontroller), [Hinge joint](#hinge-joint-hingejoint), [Slider joint](#slider-joint-sliderjoint), [Distance joint](#distance-joint-distancejoint), [Fixed joint](#fixed-joint-fixedjoint)
@@ -68,6 +68,7 @@ Draws a mesh with its materials, and casts its shadows.
 | Material | asset (material) | `asset("00000000-0000-0000-0000-000000000000")` |
 | **Lighting** | | |
 | Cast shadows | bool | `true` |
+| Global illumination | bool | `true` |
 | **Level of Detail** | | |
 | Lod bias | float | `1` |
 
@@ -282,6 +283,22 @@ Fog filling the air around the camera, in which the sun shines in shafts past sh
 | **Temporal Reprojection** | | |
 | Temporal reprojection | bool | `true` |
 | Temporal amount | float | `0.9` |
+
+### Global illumination (`GlobalIllumination`)
+
+The light the surfaces send each other, as the game runs: a lamp lights a room by its walls, an open door lets the day in.
+
+| Field | Kind | Default |
+| --- | --- | --- |
+| **Extent** | | |
+| Cell size | float | `0.2` |
+| Cascades | int32 | `4` |
+| **Light** | | |
+| Quality | one of `low`, `medium`, `high` | `"medium"` |
+| Energy | float | `1` |
+| Bounce feedback | float | `1` |
+| Read sky light | bool | `true` |
+| Normal bias | float | `1` |
 
 ### Fog volume (`FogVolume`)
 

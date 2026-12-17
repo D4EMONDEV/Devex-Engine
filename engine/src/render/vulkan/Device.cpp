@@ -256,6 +256,10 @@ core::Result<Device> Device::create(VkInstance instance, VkSurfaceKHR surface,
     device.m_depthClamp = supported.features.features.depthClamp == VK_TRUE;
     enabled.features.features.drawIndirectFirstInstance = supported.features.features.drawIndirectFirstInstance;
     device.m_drawIndirectFirstInstance = supported.features.features.drawIndirectFirstInstance == VK_TRUE;
+    device.m_drawsIntoBuffers = supported.features.features.fragmentStoresAndAtomics == VK_TRUE &&
+                                supported.features.features.shaderStorageImageExtendedFormats == VK_TRUE;
+    enabled.features.features.fragmentStoresAndAtomics = device.m_drawsIntoBuffers ? VK_TRUE : VK_FALSE;
+    enabled.features.features.shaderStorageImageExtendedFormats = device.m_drawsIntoBuffers ? VK_TRUE : VK_FALSE;
 
     VkPhysicalDeviceVulkan12Properties properties12{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES,
@@ -329,6 +333,7 @@ Device::Device(Device&& other) noexcept
     , m_textureCompressionBC(other.m_textureCompressionBC)
     , m_textureCompressionAstc(other.m_textureCompressionAstc)
     , m_drawIndirectFirstInstance(other.m_drawIndirectFirstInstance)
+    , m_drawsIntoBuffers(other.m_drawsIntoBuffers)
     , m_mutableSwapchainFormat(other.m_mutableSwapchainFormat)
     , m_exclusiveDisplayChoice(other.m_exclusiveDisplayChoice)
 {
@@ -351,6 +356,7 @@ Device& Device::operator=(Device&& other) noexcept
         m_textureCompressionBC = other.m_textureCompressionBC;
         m_textureCompressionAstc = other.m_textureCompressionAstc;
         m_drawIndirectFirstInstance = other.m_drawIndirectFirstInstance;
+        m_drawsIntoBuffers = other.m_drawsIntoBuffers;
         m_mutableSwapchainFormat = other.m_mutableSwapchainFormat;
         m_exclusiveDisplayChoice = other.m_exclusiveDisplayChoice;
     }
@@ -436,6 +442,11 @@ bool Device::supportsTextureCompressionAstc() const noexcept
 bool Device::supportsDrawIndirectFirstInstance() const noexcept
 {
     return m_drawIndirectFirstInstance;
+}
+
+bool Device::drawsIntoBuffers() const noexcept
+{
+    return m_drawsIntoBuffers;
 }
 
 bool Device::supportsMutableSwapchainFormat() const noexcept

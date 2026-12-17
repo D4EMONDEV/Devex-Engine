@@ -12,6 +12,8 @@ public static const uint sunEnabled = 1;
 public static const uint sunCastsShadows = 2;
 // Blended surfaces tint the shadows of the frame.
 public static const uint shadowsTinted = 4;
+// The frame has the light the surfaces send each other: SceneData::globalIllumination.
+public static const uint globallyLit = 8;
 public static const uint atmosphereAir = 1;
 public static const uint atmosphereFog = 2;
 public static const uint atmosphereVolumetricFog = 4;
@@ -247,6 +249,52 @@ public struct ReflectionProbe
     public float padding1;
 };
 
+// One of the grids of small cubes, voxels, around the camera that the light bounces in (global_illumination.slang), each twice
+// as coarse as the one before it, with its probes.
+public struct VoxelCascade
+{
+    // Its lowest corner in the world, and the meters of a voxel.
+    public float3 origin;
+    public float cellSize;
+    // The first of its probes, numbered across the world.
+    public int3 firstProbe;
+    public uint padding0;
+    // Which voxels hold a surface, one bit each: by bricks of 4 a side; and which bricks hold some, by blocks of 4 bricks a side.
+    public uint* bricks;
+    public uint* blocks;
+    // Which of the six ways the surfaces of each voxel face, six masks a brick.
+    public uint* faces;
+    // The colour and the normal of each voxel, and the light it gives by itself.
+    public uint* surfaces;
+    public uint* emissions;
+    // The light each voxel sends, off its normal then behind it.
+    public uint* lights;
+    // Where each probe stands from its place in the grid (xyz, in meters), and how many times it was lit (w), below 0 for one
+    // shut in a wall.
+    public float4* probes;
+    public uint2 padding1;
+};
+
+public static const uint maxVoxelCascades = 6;
+
+// The light the surfaces send each other (render::RenderGlobalIllumination).
+public struct GlobalIllumination
+{
+    public VoxelCascade cascades[maxVoxelCascades];
+    public uint cascadeCount;
+    public float energy;
+    // How far off itself a surface reads the probes, in cells between them.
+    public float normalBias;
+    // How much of the light of the probes the voxels send again.
+    public float bounce;
+    // Turns the rays of the probes, another way each frame.
+    public float4 turn[3];
+    // How many rays each of the 64 threads of a probe throws.
+    public uint raysPerThread;
+    public uint readsSky;
+    public uint2 padding;
+};
+
 public struct SceneData
 {
     public float4x4 viewProjection;
@@ -333,7 +381,8 @@ public struct SceneData
     public float screenReflectionTolerance;
     public float screenReflectionExposure;
     public uint screenReflectionFrame;
-    public uint2 screenReflectionPadding;
+    // The light the surfaces send each other, when sunFlags has globallyLit.
+    public GlobalIllumination* globalIllumination;
 };
 
 // The depth buffer follows the jittered raster projection; tools and atmospheric tables use the
@@ -459,6 +508,12 @@ public Texture2DArray aerialPerspective;
 // towards the camera (rgb, in nits) and the share of what is behind it lets through (a).
 [[vk::binding(13, 0)]]
 public Texture2DArray volumetricFogTable;
+// The probes of the global illumination, a layer per cascade, each probe unfolded on an octahedron: the light around it, over pi,
+// and how far its surroundings are, with the square of it.
+[[vk::binding(14, 0)]]
+public Texture2DArray probeLights;
+[[vk::binding(15, 0)]]
+public Texture2DArray probeDistances;
 
 // Set 1: images produced earlier in the frame.
 [[vk::binding(0, 1)]]

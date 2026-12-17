@@ -1,0 +1,4 @@
+# The floor of the hall.
+[material format=1]
+base_color = vec4(0.42, 0.38, 0.34, 1)
+roughness = 0.7

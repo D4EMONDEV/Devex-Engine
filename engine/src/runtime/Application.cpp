@@ -977,9 +977,10 @@ void ApplicationRunner::chooseLanguage()
 
 bool ApplicationRunner::isAnimating() const
 {
-    // The game, the emitters and the animated tiles the editor plays, and what is loading.
+    // The game, the emitters and the animated tiles the editor plays, what is loading, and the light that still bounces.
     return m_services.tools->updatesContinuously() || m_services.tools->isAnimating() || m_playScene.has_value() ||
            (m_particles != nullptr && m_particles->particleCount() > 0) || m_animatedTiles ||
+           (m_services.renderer != nullptr && m_services.renderer->stats().globalIlluminationSettles) ||
            m_services.assets.pendingLoads() > 0 || m_backgroundScene.has_value() || !m_thumbnailCaptures.empty() ||
            !m_screenshot.empty() || !m_profileReport.empty();
 }
@@ -1596,6 +1597,7 @@ void ApplicationRunner::render(bool gameplay)
                                                 .bloom = android.bloom,
                                                 .lensEffects = android.lensEffects,
                                                 .volumetricFog = android.volumetricFog,
+                                                .globalIllumination = android.globalIllumination,
                                                 .lightShadows = android.lightShadows});
 #if defined(__ANDROID__)
         // The browser of a phone draws the pixels of the page already, two or three times fewer across.

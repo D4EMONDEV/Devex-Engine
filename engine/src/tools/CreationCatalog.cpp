@@ -47,6 +47,8 @@ constexpr std::array engineComponents{
     ComponentInfo{"Fog", "Fog", Category::ThreeD, "Fog thickening towards the ground, lit by the sky and the sun."},
     ComponentInfo{"VolumetricFog", "Volumetric fog", Category::ThreeD,
                   "Fog filling the air around the camera, in which the sun shines in shafts past shadows and lights glow."},
+    ComponentInfo{"GlobalIllumination", "Global illumination", Category::ThreeD,
+                  "The light the surfaces send each other, as the game runs: a lamp lights a room by its walls, an open door lets the day in."},
     ComponentInfo{"FogVolume", "Fog volume", Category::ThreeD,
                   "Fog added in a box or an ellipsoid, or carved out with a negative density, where there is volumetric fog."},
     ComponentInfo{"CsgBox", "CSG box", Category::ThreeD,

@@ -1,0 +1,4 @@
+# A red hanging, which reddens what is around it.
+[material format=1]
+base_color = vec4(0.62, 0.05, 0.04, 1)
+roughness = 1

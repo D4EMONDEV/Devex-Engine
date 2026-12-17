@@ -1,0 +1,6 @@
+# Stained glass: the light that crosses it takes its colour.
+[material format=1]
+base_color = vec4(1, 0.62, 0.08, 0.62)
+roughness = 0.1
+alpha_mode = "blend"
+double_sided = true

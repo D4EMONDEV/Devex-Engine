@@ -38,6 +38,9 @@ public:
     static constexpr std::uint32_t skyViewBinding = 11;
     static constexpr std::uint32_t aerialPerspectiveBinding = 12;
     static constexpr std::uint32_t volumetricFogBinding = 13;
+    // The probes of the global illumination: the light around them, and how far their surroundings are.
+    static constexpr std::uint32_t probeLightsBinding = 14;
+    static constexpr std::uint32_t probeDistancesBinding = 15;
     // Frame set bindings.
     static constexpr std::uint32_t shadowMapBinding = 0;
     static constexpr std::uint32_t shadowSamplerBinding = 1;
@@ -124,6 +127,8 @@ public:
     void setAtmosphere(VkImageView transmittance, VkImageView skyView, VkImageView aerialPerspective) noexcept;
     // The volumetric fog integrated along the view, in the general layout.
     void setVolumetricFog(VkImageView integrated) noexcept;
+    // The probes of the global illumination, in the general layout.
+    void setProbes(VkImageView lights, VkImageView distances) noexcept;
     void setBrdfLut(VkImageView view) noexcept;
     // A cube map in the shader read-only layout.
     void setReflectionProbe(std::uint32_t slot, VkImageView view) noexcept;

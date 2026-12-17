@@ -22,6 +22,7 @@ DEVEX_REFLECT(MeshRenderer)
         .field("blend_shape_names", &MeshRenderer::blendShapeNames, {.hidden = true})
         .field("blend_shape_weights", &MeshRenderer::blendShapeWeights, {.hidden = true})
         .field("cast_shadows", &MeshRenderer::castShadows, {.group = "Lighting"})
+        .field("global_illumination", &MeshRenderer::globalIllumination)
         .field("lod_bias", &MeshRenderer::lodBias, {.group = "Level of Detail"});
 }
 
@@ -172,6 +173,17 @@ DEVEX_REFLECT(VolumetricFog)
         .field("sky_affect", &VolumetricFog::skyAffect, {.group = "Sky"})
         .field("temporal_reprojection", &VolumetricFog::temporalReprojection, {.group = "Temporal Reprojection"})
         .field("temporal_amount", &VolumetricFog::temporalAmount);
+}
+
+DEVEX_REFLECT(GlobalIllumination)
+{
+    type.field("cell_size", &GlobalIllumination::cellSize, {.group = "Extent"})
+        .field("cascades", &GlobalIllumination::cascades)
+        .field("quality", &GlobalIllumination::quality, {.group = "Light"})
+        .field("energy", &GlobalIllumination::energy)
+        .field("bounce_feedback", &GlobalIllumination::bounceFeedback)
+        .field("read_sky_light", &GlobalIllumination::readSkyLight)
+        .field("normal_bias", &GlobalIllumination::normalBias);
 }
 
 DEVEX_REFLECT(FogVolume)
