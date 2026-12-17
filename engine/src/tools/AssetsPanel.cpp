@@ -156,6 +156,8 @@ struct Folder
         return {icons::Image, colors.texture};
     case asset::AssetType::AnimationClip:
         return {icons::Film, colors.animation};
+    case asset::AssetType::SpriteFrames:
+        return {icons::Clapperboard, colors.animation};
     default:
         return {icons::File, colors.neutral};
     }
@@ -726,6 +728,27 @@ void FileSystemUi::choose(ToolsState& state, const Node& node, bool openText)
             scriptEditorFor(state.scripts, node.file).editor == ScriptEditor::Devex)
         {
             openTextFile(state, node.file);
+        }
+        return;
+    }
+    if (node.kind == NodeKind::SubAsset && node.type == asset::AssetType::SpriteFrames)
+    {
+        selectAsset(state, node.asset);
+        return;
+    }
+    // A sprite shows on its texture, chosen among the others.
+    if (node.kind == NodeKind::SubAsset && node.type == asset::AssetType::Sprite)
+    {
+        const std::vector<asset::MetaSubAsset> parts = state.database->subAssets(node.asset);
+        const auto part = std::ranges::find(parts, node.asset, &asset::MetaSubAsset::id);
+        const std::optional<asset::SourceFile> source = state.database->sourceOf(node.asset);
+        if (source && part != parts.end())
+        {
+            selectAsset(state, source->id);
+            if (SpriteSheet* const sheet = spriteSheet(state, source->id))
+            {
+                sheet->selected = part->key;
+            }
         }
         return;
     }

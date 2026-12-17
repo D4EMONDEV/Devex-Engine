@@ -49,7 +49,6 @@ struct DEVEX_API SpriteData
 // A rectangle inside its texture, a positive number of pixels per unit, borders that fit.
 [[nodiscard]] DEVEX_API core::Result<void> validate(const SpriteData& sprite);
 
-// An animation of sprites: the frames it shows one after the other.
 // A frame of a sprite animation that game code hears of when the animator comes to it: a step, a
 // blow that lands.
 struct DEVEX_API SpriteAnimationEvent
@@ -61,6 +60,7 @@ struct DEVEX_API SpriteAnimationEvent
     bool operator==(const SpriteAnimationEvent&) const = default;
 };
 
+// An animation of sprites: the frames it shows one after the other.
 struct DEVEX_API SpriteAnimationData
 {
     std::string name;
@@ -69,8 +69,15 @@ struct DEVEX_API SpriteAnimationData
     // Starts again after its last frame; otherwise stays on it.
     bool loop = true;
     std::vector<AssetId> frames;
+    // How long each frame stays, 2 for twice as long as its pace says; empty when they all stay as long.
+    std::vector<float> durations;
     // In the order of their frames.
     std::vector<SpriteAnimationEvent> events;
+
+    // 1 for a frame without a duration of its own.
+    [[nodiscard]] float duration(std::size_t frame) const noexcept;
+    // From its first frame to the end of its last one, in seconds.
+    [[nodiscard]] float length() const noexcept;
 
     bool operator==(const SpriteAnimationData&) const = default;
 };
@@ -86,7 +93,8 @@ struct DEVEX_API SpriteFramesData
     bool operator==(const SpriteFramesData&) const = default;
 };
 
-// Names that are not empty and differ, positive frame rates, named events on frames that exist.
+// Names that are not empty and differ, positive frame rates, a positive duration for each frame or none at all, named events on
+// frames that exist.
 [[nodiscard]] DEVEX_API core::Result<void> validate(const SpriteFramesData& frames);
 
 } // namespace devex::asset

@@ -1,8 +1,10 @@
 // The page of sprite frames in the inspector: their animations, the one chosen playing as the game
 // will, and its frames, which sprites dropped from FileSystem join. Saved once a change is over.
+// Those an Aseprite file holds only show.
 #include "InspectorUi.hpp"
 #include "EditorLanguage.hpp"
 
+#include <devex/asset/Artifact.hpp>
 #include <devex/asset/import/SpriteFramesFile.hpp>
 #include <devex/core/File.hpp>
 #include <devex/core/Log.hpp>
@@ -27,6 +29,41 @@ using Button = PanelButton;
 void loadFrames(ToolsState& state, const asset::SourceFile& source)
 {
     SpriteFramesEditor& editor = state.spriteFramesEditor;
+    if (source.id != state.selectedAsset)
+    {
+        // A part of another file: what its import made.
+        const std::uint64_t revision = state.database->revision();
+        if (editor.asset == state.selectedAsset && editor.readOnly && editor.revision == revision)
+        {
+            return;
+        }
+        const bool sameAsset = editor.asset == state.selectedAsset;
+        const bool playing = editor.previewPlaying;
+        const int animation = editor.selectedAnimation;
+        const float time = editor.previewTime;
+        editor = {};
+        editor.asset = state.selectedAsset;
+        editor.readOnly = true;
+        editor.revision = revision;
+        if (sameAsset)
+        {
+            editor.previewPlaying = playing;
+            editor.selectedAnimation = animation;
+            editor.previewTime = time;
+        }
+        const core::Result<std::vector<std::byte>> bytes = state.database->loadArtifact(state.selectedAsset);
+        core::Result<asset::SpriteFramesData> frames =
+            bytes ? asset::decodeSpriteFrames(*bytes) : core::Result<asset::SpriteFramesData>(std::unexpected(bytes.error()));
+        if (frames)
+        {
+            editor.frames = std::move(*frames);
+        }
+        else
+        {
+            editor.error = frames.error().message;
+        }
+        return;
+    }
     const std::optional<std::filesystem::path> file = state.database->project().absolutePath(source.path);
     if (!file)
     {
@@ -38,6 +75,7 @@ void loadFrames(ToolsState& state, const asset::SourceFile& source)
         return;
     }
     const bool sameAsset = editor.asset == state.selectedAsset;
+    editor.readOnly = false;
     editor.asset = state.selectedAsset;
     editor.file = *file;
     editor.fileTime = time;
@@ -94,9 +132,22 @@ void saveFrames(ToolsState& state)
     return name;
 }
 
-// The events of an animation follow their frames when frames move, come and go.
+// Durations that are all 1 are none.
+void simplifyDurations(asset::SpriteAnimationData& animation)
+{
+    if (std::ranges::all_of(animation.durations, [](float duration) { return duration == 1.0f; }))
+    {
+        animation.durations.clear();
+    }
+}
+
+// The events and the durations of an animation follow their frames when frames move, come and go.
 void insertFrames(asset::SpriteAnimationData& animation, std::size_t at, std::size_t count)
 {
+    if (!animation.durations.empty())
+    {
+        animation.durations.insert(animation.durations.begin() + static_cast<std::ptrdiff_t>(at), count, 1.0f);
+    }
     for (asset::SpriteAnimationEvent& event : animation.events)
     {
         if (event.frame >= at)
@@ -108,6 +159,11 @@ void insertFrames(asset::SpriteAnimationData& animation, std::size_t at, std::si
 
 void removeFrame(asset::SpriteAnimationData& animation, std::size_t index)
 {
+    if (index < animation.durations.size())
+    {
+        animation.durations.erase(animation.durations.begin() + static_cast<std::ptrdiff_t>(index));
+        simplifyDurations(animation);
+    }
     std::erase_if(animation.events, [&](const asset::SpriteAnimationEvent& event) { return event.frame == index; });
     for (asset::SpriteAnimationEvent& event : animation.events)
     {
@@ -121,6 +177,10 @@ void removeFrame(asset::SpriteAnimationData& animation, std::size_t index)
 void swapFrames(asset::SpriteAnimationData& animation, std::size_t first, std::size_t second)
 {
     std::swap(animation.frames[first], animation.frames[second]);
+    if (!animation.durations.empty())
+    {
+        std::swap(animation.durations[first], animation.durations[second]);
+    }
     for (asset::SpriteAnimationEvent& event : animation.events)
     {
         event.frame = event.frame == first ? static_cast<std::uint32_t>(second)
@@ -144,6 +204,23 @@ void swapFrames(asset::SpriteAnimationData& animation, std::size_t first, std::s
     return names;
 }
 
+// The frame an animation shows after a time, as the game comes to it.
+[[nodiscard]] std::size_t frameAt(const asset::SpriteAnimationData& animation, float time)
+{
+    const float length = animation.length();
+    if (animation.frames.empty() || length <= 0.0f)
+    {
+        return 0;
+    }
+    float left = (animation.loop ? std::fmod(time, length) : std::min(time, length)) * animation.fps;
+    std::size_t frame = 0;
+    while (frame + 1 < animation.frames.size() && left >= animation.duration(frame))
+    {
+        left -= animation.duration(frame++);
+    }
+    return frame;
+}
+
 class SpriteFramesPage final : public InspectorPage
 {
 public:
@@ -160,7 +237,7 @@ public:
         editor.selectedAnimation = count == 0 ? -1 : std::clamp(editor.selectedAnimation, 0, count - 1);
         const std::size_t frames =
             editor.selectedAnimation >= 0 ? editor.frames.animations[static_cast<std::size_t>(editor.selectedAnimation)].frames.size() : 0;
-        return std::format("{}|{}|{}|{}", count, editor.selectedAnimation, frames, editor.error.empty());
+        return std::format("{}|{}|{}|{}|{}", count, editor.selectedAnimation, frames, editor.error.empty(), editor.readOnly);
     }
 
     void build(InspectorUi& ui, ToolsState& state, EditorUiKit& kit) override
@@ -169,8 +246,11 @@ public:
         SpriteFramesEditor& editor = state.spriteFramesEditor;
         m_rows.clear();
         m_grid.reset();
-        m_name = {};
-        m_event = {};
+        m_name = m_fps = m_loop = m_preview = {};
+        m_event = m_duration = {};
+        m_add = m_remove = Button{};
+        m_left = m_right = m_duplicate = m_removeFrame = Button{};
+        m_frameMenu = {};
         const asset::AssetInfo* const info = state.database->find(state.selectedAsset);
         const std::optional<asset::SourceFile> source = state.database->sourceOf(state.selectedAsset);
         if (info == nullptr || !source)
@@ -181,7 +261,14 @@ public:
         if (!editor.error.empty())
         {
             ui.note(nullptr, editorFormat("The file could not be read: {}", editor.error), "error", 2.0f);
-            ui.note(nullptr, "Editing the frames writes new ones over it.");
+            if (!editor.readOnly)
+            {
+                ui.note(nullptr, "Editing the frames writes new ones over it.");
+            }
+        }
+        if (editor.readOnly)
+        {
+            ui.note(nullptr, "These animations are the tags of the Aseprite file. Change them there: Devex imports the file again once it is saved.", "dim", 3.0f);
         }
 
         // The animations, one row each, the chosen one lit.
@@ -204,9 +291,12 @@ public:
         {
             ui.note(&animations, "No animation yet.");
         }
-        const Entity buttons = ui.actions(&animations);
-        m_add = ui.action(kit, buttons, Icon::Plus, "Add Animation");
-        m_remove = ui.action(kit, buttons, Icon::Trash, "Remove");
+        if (!editor.readOnly)
+        {
+            const Entity buttons = ui.actions(&animations);
+            m_add = ui.action(kit, buttons, Icon::Plus, "Add Animation");
+            m_remove = ui.action(kit, buttons, Icon::Trash, "Remove");
+        }
         if (editor.selectedAnimation < 0)
         {
             footnote(ui);
@@ -216,17 +306,10 @@ public:
         // The animation chosen: its name, its pace, and whether it loops.
         ui.card(kit, "Animation", EntityIcon{icons::Film, colors.animation});
         m_card = ui.sections.size() - 1;
-        ui.addGroup(ui.sections[m_card], "Identity");
-        const FormRow nameRow = ui.formRow(ui.sections[m_card], "Name");
-        m_name = ui.textField(nameRow.editor);
-        ui.tooltip(nameRow.editor, "The name code plays it by: SpriteAnimator.Animation = \"run\"");
-        ui.addGroup(ui.sections[m_card], "Playback");
-        const FormRow fpsRow = ui.formRow(ui.sections[m_card], "Frames per second");
-        const std::array<std::string_view, 1> one{""};
-        m_fps = ui.numbers(fpsRow.editor, one, {.minValue = 0.1f, .maxValue = 240.0f, .dragSpeed = 0.1f, .decimals = 2}).front();
-        const FormRow loopRow = ui.formRow(ui.sections[m_card], "Loop");
-        m_loop = ui.toggle(loopRow.editor);
-        ui.tooltip(loopRow.editor, "Starts again after the last frame; otherwise stops on it");
+        if (!editor.readOnly)
+        {
+            buildSettings(ui);
+        }
 
         // The preview plays the animation as the game will.
         const int previewGroup = ui.addGroup(ui.sections[m_card], "Preview");
@@ -249,7 +332,12 @@ public:
         // The frames, which sprites dropped on them join.
         Section& frames = ui.card(kit, "Frames");
         const std::size_t count = editor.frames.animations[static_cast<std::size_t>(editor.selectedAnimation)].frames.size();
-        ui.spriteGrid(kit, frames, m_grid, count, std::round(ui.font * 3.5f), true);
+        ui.spriteGrid(kit, frames, m_grid, count, std::round(ui.font * 3.5f), !editor.readOnly);
+        if (editor.readOnly)
+        {
+            footnote(ui);
+            return;
+        }
         ui.tooltip(m_grid->drop, "Drop sprites from the FileSystem here, or a texture to add all its sprites");
         m_frameMenu = ui.pageMenu("Frame menu", ui.font * 11.0f);
         m_left = ui.menuItem(kit, m_frameMenu, Icon::ArrowUpDown, "Move Left");
@@ -260,6 +348,10 @@ public:
         {
             ui.scene().get<scene::UiContextMenu>(cell).popup = ui.scene().reference(m_frameMenu);
         }
+        const FormRow durationRow = ui.formRow(frames, "Duration");
+        const std::array<std::string_view, 1> times{""};
+        m_duration = ui.numbers(durationRow.editor, times, {.minValue = 0.01f, .maxValue = 1000.0f, .dragSpeed = 0.02f, .decimals = 2, .format = "{}x"}).front();
+        ui.tooltip(durationRow.editor, "How long the frame chosen stays: 2 for twice as long as the pace of the animation says");
         // The event of the frame chosen, which code hears as the animator comes to it.
         const FormRow eventRow = ui.formRow(frames, "Event");
         m_event = ui.textField(eventRow.editor, "Choose a frame");
@@ -286,23 +378,23 @@ public:
                 editorFormat("{} {}, {} fps", animation.frames.size(), animation.frames.size() == 1 ? "frame" : "frames",
                              ui::formatNumber(animation.fps, 2));
         }
-        ui.enable(m_remove, editor.selectedAnimation >= 0);
-        if (!m_name.isValid() || editor.selectedAnimation < 0)
+        if (m_remove.entity.isValid())
+        {
+            ui.enable(m_remove, editor.selectedAnimation >= 0);
+        }
+        if (!m_preview.isValid() || editor.selectedAnimation < 0)
         {
             return;
         }
         const asset::SpriteAnimationData& animation = frames.animations[static_cast<std::size_t>(editor.selectedAnimation)];
         const ui::UiWorld& world = ui.panel.world();
         ui.scene().get<scene::UiText>(ui.asWritten(ui.sections[m_card].title)).text = animation.name;
-        if (world.editedField() != m_name)
+        if (m_name.isValid())
         {
-            ui.scene().get<scene::UiText>(m_name).text = animation.name;
+            ui.setText(m_name, animation.name);
+            ui.setNumber(m_fps, animation.fps);
+            ui.setToggle(m_loop, animation.loop);
         }
-        if (world.editedField() != m_fps && world.held() != m_fps)
-        {
-            ui.scene().get<scene::UiNumberField>(m_fps).value = animation.fps;
-        }
-        ui.setToggle(m_loop, animation.loop);
 
         // The frame shown: the one the preview reached, or the one chosen while it is paused.
         const std::size_t count = animation.frames.size();
@@ -314,8 +406,7 @@ public:
         std::size_t shown = 0;
         if (count > 0)
         {
-            shown = static_cast<std::size_t>(std::floor(editor.previewTime * animation.fps));
-            shown = animation.loop ? shown % count : std::min(shown, count - 1);
+            shown = frameAt(animation, editor.previewTime);
             if (editor.selectedFrame >= 0 && !editor.previewPlaying)
             {
                 shown = std::min(static_cast<std::size_t>(editor.selectedFrame), count - 1);
@@ -342,10 +433,18 @@ public:
                                                               events.empty() ? std::string{} : editorFormat("\nEvent: {}", events)));
             }
         }
+        if (m_duration.isValid())
+        {
+            ui.setNumber(m_duration, editor.selectedFrame >= 0 ? animation.duration(static_cast<std::size_t>(editor.selectedFrame)) : 1.0f);
+        }
         if (m_event.isValid() && world.editedField() != m_event)
         {
             const bool chosen = editor.selectedFrame >= 0 && static_cast<std::size_t>(editor.selectedFrame) < count;
             ui.scene().get<scene::UiText>(m_event).text = chosen ? eventsOf(animation, static_cast<std::size_t>(editor.selectedFrame)) : std::string{};
+        }
+        if (!m_frameMenu.isValid())
+        {
+            return;
         }
         const std::optional<std::size_t> target = m_menuFrame;
         ui.enable(m_left, target && *target > 0);
@@ -370,6 +469,11 @@ public:
                 editor.selectedFrame = -1;
                 editor.previewTime = 0.0f;
             }
+        }
+        if (editor.readOnly)
+        {
+            answerPreview(ui, state);
+            return;
         }
         if (world.wasClicked(m_add.entity))
         {
@@ -406,10 +510,49 @@ private:
         Entity summary;
     };
 
+    // The name of the animation chosen, its pace, and whether it loops.
+    void buildSettings(InspectorUi& ui)
+    {
+        ui.addGroup(ui.sections[m_card], "Identity");
+        const FormRow nameRow = ui.formRow(ui.sections[m_card], "Name");
+        m_name = ui.textField(nameRow.editor);
+        ui.tooltip(nameRow.editor, "The name code plays it by: SpriteAnimator.Animation = \"run\"");
+        ui.addGroup(ui.sections[m_card], "Playback");
+        const FormRow fpsRow = ui.formRow(ui.sections[m_card], "Frames per second");
+        const std::array<std::string_view, 1> one{""};
+        m_fps = ui.numbers(fpsRow.editor, one, {.minValue = 0.1f, .maxValue = 240.0f, .dragSpeed = 0.1f, .decimals = 2}).front();
+        const FormRow loopRow = ui.formRow(ui.sections[m_card], "Loop");
+        m_loop = ui.toggle(loopRow.editor);
+        ui.tooltip(loopRow.editor, "Starts again after the last frame; otherwise stops on it");
+    }
+
     void footnote(InspectorUi& ui)
     {
         ui.note(nullptr, "A SpriteAnimator that names these frames shows their animations on the SpriteRenderer of its entity.", "dim",
                 2.0f);
+    }
+
+    // The preview, paused on a frame that is chosen.
+    void answerPreview(InspectorUi& ui, ToolsState& state)
+    {
+        SpriteFramesEditor& editor = state.spriteFramesEditor;
+        const ui::UiWorld& world = ui.panel.world();
+        if (m_preview.isValid() && world.wasClicked(m_play.entity))
+        {
+            editor.previewPlaying = !editor.previewPlaying;
+        }
+        else if (m_preview.isValid() && world.wasClicked(m_restart.entity))
+        {
+            editor.previewTime = 0.0f;
+        }
+        for (std::size_t index = 0; m_grid != nullptr && index < m_grid->cells.size(); ++index)
+        {
+            if (world.wasClicked(m_grid->cells[index]))
+            {
+                editor.selectedFrame = static_cast<int>(index);
+                editor.previewPlaying = false;
+            }
+        }
     }
 
     void answerAnimation(InspectorUi& ui, ToolsState& state, asset::SpriteAnimationData& animation)
@@ -448,29 +591,25 @@ private:
             animation.loop = ui.scene().get<scene::UiToggle>(m_loop).value;
             m_dirty = true;
         }
-        if (world.wasClicked(m_play.entity))
-        {
-            editor.previewPlaying = !editor.previewPlaying;
-        }
-        else if (world.wasClicked(m_restart.entity))
-        {
-            editor.previewTime = 0.0f;
-        }
+        answerPreview(ui, state);
 
-        // Frames chosen, dropped on, and changed from their menu.
+        // Frames dropped on, and changed from their menu.
         const std::size_t count = animation.frames.size();
         if (m_grid->cells.size() != count)
         {
             return;
         }
+        if (world.wasChanged(m_duration) && editor.selectedFrame >= 0 && static_cast<std::size_t>(editor.selectedFrame) < count)
+        {
+            animation.durations.resize(count, 1.0f);
+            animation.durations[static_cast<std::size_t>(editor.selectedFrame)] =
+                std::clamp(ui.scene().get<scene::UiNumberField>(m_duration).value, 0.01f, 1000.0f);
+            simplifyDurations(animation);
+            m_dirty = true;
+        }
         std::optional<std::pair<std::size_t, std::vector<asset::AssetId>>> inserted;
         for (std::size_t index = 0; index < count; ++index)
         {
-            if (world.wasClicked(m_grid->cells[index]))
-            {
-                editor.selectedFrame = static_cast<int>(index);
-                editor.previewPlaying = false;
-            }
             if (world.wasDropped(m_grid->cells[index]) && world.dropped() != nullptr)
             {
                 inserted = std::pair{index + 1, droppedSprites(state, *world.dropped())};
@@ -562,6 +701,7 @@ private:
     bool m_naming = false;
     Entity m_event;
     bool m_namingEvent = false;
+    Entity m_duration;
     Entity m_fps;
     Entity m_loop;
     Entity m_preview;

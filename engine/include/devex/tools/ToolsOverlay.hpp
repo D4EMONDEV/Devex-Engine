@@ -109,6 +109,8 @@ enum class EditorWindow : std::uint8_t
     Animator,
     // The panel of the tables of translations.
     Translations,
+    // The panel that cuts images into sprites.
+    Sprites,
 };
 
 // The menus of the menu bar of the editor, in the order of their titles. The tools over a game have

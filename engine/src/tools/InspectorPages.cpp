@@ -111,6 +111,11 @@ void ImportSettings::set(const ToolsState& state, std::string_view key, serializ
     m_waiting.push_back({std::string(key), std::move(value)});
 }
 
+void ImportSettings::forget(std::string_view key)
+{
+    std::erase_if(m_waiting, [&](const serialization::TextProperty& property) { return property.key == key; });
+}
+
 bool ImportSettings::waits(std::string_view key) const
 {
     return std::ranges::find(m_waiting, key, &serialization::TextProperty::key) != m_waiting.end();
@@ -165,10 +170,10 @@ ImportFooter importFooter(InspectorUi& ui, EditorUiKit& kit)
     return footer;
 }
 
-void syncImportFooter(InspectorUi& ui, EditorUiKit& kit, const ImportFooter& footer, const ImportSettings& settings)
+void syncImportFooter(InspectorUi& ui, EditorUiKit& kit, const ImportFooter& footer, const ImportSettings& settings, std::size_t more)
 {
     static_cast<void>(kit);
-    const std::size_t waiting = settings.waiting();
+    const std::size_t waiting = settings.waiting() + more;
     ui.scene().get<UiRect>(footer.reimport.entity).style = waiting > 0 ? "primary" : "button";
     ui.enable(footer.revert, waiting > 0);
     ui.scene().get<scene::UiText>(footer.note).text =

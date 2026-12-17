@@ -31,14 +31,14 @@ asset::AssetId spriteOf(const asset::SpriteFramesData& frames, const scene::Spri
 void advance(scene::SpriteAnimator& animator, const asset::SpriteAnimationData& animation, float seconds,
              std::vector<std::string_view>* passed)
 {
-    const auto pass = [&](std::int64_t frame) {
+    const auto pass = [&](std::int32_t frame) {
         if (passed == nullptr)
         {
             return;
         }
         for (const asset::SpriteAnimationEvent& event : animation.events)
         {
-            if (event.frame == frame)
+            if (static_cast<std::int32_t>(event.frame) == frame)
             {
                 passed->push_back(event.name);
             }
@@ -71,44 +71,38 @@ void advance(scene::SpriteAnimator& animator, const asset::SpriteAnimationData& 
     {
         return;
     }
-    const float frameLength = 1.0f / animation.fps;
     const std::int32_t step = animator.speed > 0.0f ? 1 : -1;
     animator.frameTime += seconds * std::abs(animator.speed);
-    // A long frame, as after a hitch, skips frames rather than looping one at a time.
-    const auto steps = static_cast<std::int64_t>(std::floor(animator.frameTime / frameLength));
-    animator.frameTime -= static_cast<float>(steps) * frameLength;
-    if (steps == 0)
+    // A long frame, as after a hitch, skips cycles rather than playing them one at a time; the last one is played, for its events.
+    if (const float cycle = animation.length(); animation.loop && animator.frameTime > 2.0f * cycle)
     {
-        return;
+        animator.frameTime -= (std::floor(animator.frameTime / cycle) - 1.0f) * cycle;
     }
-    // The frames it comes to: the last ones of the animation at most, when a long frame skips some.
-    for (std::int64_t index = steps - std::min<std::int64_t>(steps, count) + 1; index <= steps; ++index)
+    std::vector<std::int32_t> reached;
+    while (true)
     {
-        std::int64_t at = animator.frame + step * index;
-        if (animation.loop)
-        {
-            at = ((at % count) + count) % count;
-        }
-        else if (at >= count || at < 0)
+        // A little less than its length is enough: sums of small steps fall short of it.
+        const float length = animation.duration(static_cast<std::size_t>(animator.frame)) / animation.fps;
+        if (animator.frameTime < length * 0.9999f)
         {
             break;
         }
-        pass(at);
+        animator.frameTime = std::max(animator.frameTime - length, 0.0f);
+        const std::int32_t next = animator.frame + step;
+        if (!animation.loop && (next < 0 || next >= count))
+        {
+            animator.playing = false;
+            animator.frameTime = 0.0f;
+            break;
+        }
+        animator.frame = (next + count) % count;
+        reached.push_back(animator.frame);
     }
-    const std::int64_t target = animator.frame + step * steps;
-    if (animation.loop)
+    // Each frame once at most, when it went round more than that.
+    for (std::size_t index = reached.size() - std::min(reached.size(), animation.frames.size()); index < reached.size(); ++index)
     {
-        animator.frame = static_cast<std::int32_t>(((target % count) + count) % count);
-        return;
+        pass(reached[index]);
     }
-    if (target >= count || target < 0)
-    {
-        animator.frame = target >= count ? count - 1 : 0;
-        animator.playing = false;
-        animator.frameTime = 0.0f;
-        return;
-    }
-    animator.frame = static_cast<std::int32_t>(target);
 }
 
 void updateSpriteAnimators(scene::Scene& scene, const SpriteFramesSource& frames, float seconds,

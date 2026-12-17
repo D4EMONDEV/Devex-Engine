@@ -45,6 +45,21 @@ core::Result<void> validate(const SpriteData& sprite)
     return {};
 }
 
+float SpriteAnimationData::duration(std::size_t frame) const noexcept
+{
+    return frame < durations.size() ? durations[frame] : 1.0f;
+}
+
+float SpriteAnimationData::length() const noexcept
+{
+    float total = 0.0f;
+    for (std::size_t frame = 0; frame < frames.size(); ++frame)
+    {
+        total += duration(frame);
+    }
+    return fps > 0.0f ? total / fps : 0.0f;
+}
+
 const SpriteAnimationData* SpriteFramesData::find(std::string_view name) const noexcept
 {
     const auto found = std::ranges::find(animations, name, &SpriteAnimationData::name);
@@ -64,6 +79,12 @@ core::Result<void> validate(const SpriteFramesData& frames)
         {
             return core::makeError(core::ErrorCode::InvalidArgument, "the animation \"{}\" needs a positive frame rate",
                                    animation.name);
+        }
+        if ((!animation.durations.empty() && animation.durations.size() != animation.frames.size()) ||
+            !std::ranges::all_of(animation.durations, [](float duration) { return std::isfinite(duration) && duration > 0.0f; }))
+        {
+            return core::makeError(core::ErrorCode::InvalidArgument,
+                                   "the animation \"{}\" needs a positive duration for each of its frames, or none", animation.name);
         }
         for (std::size_t other = 0; other < index; ++other)
         {

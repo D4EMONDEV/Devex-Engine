@@ -221,8 +221,9 @@ leurs valeurs par défaut.
   composants rangés en sections repliables à titres et séparateurs visibles, réglages du viewport
   (taille, épaisseur, couleurs et visibilité des gizmos), grille stable et traits lissés en pixels,
   grille et gizmos 2D dans l'écran 2D, textures
-  découpées en sprites dans l'inspecteur, éditeur des animations
-  de sprites, couches de tri du projet, peinture des tuiles dans la vue (pinceau, gomme,
+  découpées en sprites dans l'inspecteur ou à la main dans le panneau Sprites, fichiers `.aseprite`
+  importés avec leurs images, leurs tags et leurs calques, éditeur des animations
+  de sprites (une durée par image), couches de tri du projet, peinture des tuiles dans la vue (pinceau, gomme,
   rectangle, remplissage, pipette, et terrains qui choisissent chaque tuile d'après ses
   voisines, comme ceux de Godot) et inspecteur des tilesets (terrains peints sur les tuiles),
   lumières 2D et occulteurs dessinés dans la vue, masques en boutons numérotés,

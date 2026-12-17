@@ -840,6 +840,16 @@ void drawViewportPanel(ToolsState& state, scene::Scene& scene)
         {
             requestCreateSprite(state, *sprite, dropPosition(state, view, mouse));
         }
+        if (const std::optional<asset::AssetId> frames = acceptDroppedAsset(state, asset::AssetType::SpriteFrames))
+        {
+            const asset::AssetInfo* const info = state.database != nullptr ? state.database->find(*frames) : nullptr;
+            requestCreateAnimatedSprite(state, std::array{*frames}, info != nullptr ? info->name : std::string("Sprite"),
+                                        dropPosition(state, view, mouse));
+        }
+        if (const std::optional<asset::AssetId> texture = acceptDroppedAsset(state, asset::AssetType::Texture))
+        {
+            requestCreateFromTexture(state, *texture, dropPosition(state, view, mouse));
+        }
         if (hovered && (state.input.clicked(Mouse::Left) || state.input.clicked(Mouse::Middle)))
         {
             state.hosts.focusCurrent();

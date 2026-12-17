@@ -1,0 +1,44 @@
+# Devex import settings: keep this file next to its asset in version control.
+[asset format=1 uuid="786e0980-f756-589b-a4d3-f546d6785c4f" importer="aseprite"]
+srgb = true
+mipmaps = false
+compress = false
+filter = "nearest"
+sprite_mode = "frames"
+layers = "merged"
+pixels_per_unit = 16
+pivot = vec2(0.5, 0.0625)
+
+[subasset type="frames" key="frames" uuid="7c97b2cf-0964-50cd-9a97-62e63c54d8f9"]
+
+[subasset type="sprite" key="frame/0" uuid="829142fb-88f4-5d6e-9921-4fbdfdda5635"]
+
+[subasset type="sprite" key="frame/1" uuid="e7839104-02a0-5a60-9714-f16a19509c33"]
+
+[subasset type="sprite" key="frame/2" uuid="f40f2e7d-5066-5255-8155-8bbe96c577a5"]
+
+[subasset type="sprite" key="frame/3" uuid="40eb199e-5e3f-573a-be26-183c91c97422"]
+
+[subasset type="sprite" key="frame/4" uuid="4f041140-1fca-5fd2-8423-d1b08a22cdc3"]
+
+[subasset type="sprite" key="frame/5" uuid="388a2699-e955-594f-99f5-236f69dd65c0"]
+
+[subasset type="sprite" key="frame/6" uuid="c316833f-e5dc-5198-b4f2-47ca37fa8557"]
+
+[subasset type="sprite" key="frame/7" uuid="eee0ca3e-d41b-57ce-a4c2-ee0a40487101"]
+
+[subasset type="sprite" key="frame/8" uuid="080c2761-c55b-5cfc-a004-a33d2d7c5df9"]
+
+[subasset type="sprite" key="frame/9" uuid="e6f80ae3-8257-5e09-95dd-3bd6cd52a404"]
+
+[subasset type="sprite" key="frame/10" uuid="70cca438-ceec-5180-a2ab-8931f24ade62"]
+
+[subasset type="sprite" key="frame/11" uuid="1e194293-7ead-57b4-b38a-c0dcbf25a9a7"]
+
+[subasset type="sprite" key="frame/12" uuid="a9e0d772-7556-56d9-b70b-2bbc22373dd8"]
+
+[subasset type="sprite" key="frame/13" uuid="b01091ea-6fac-50cf-ad2e-8fef942f3ee2"]
+
+[subasset type="sprite" key="frame/14" uuid="6f5f3f8e-4a1f-541b-a4e6-2cb507052851"]
+
+[subasset type="sprite" key="slice/portrait" uuid="36109c47-c47f-55aa-9dbf-db8c8051dd20"]

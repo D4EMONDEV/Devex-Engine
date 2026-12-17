@@ -1,0 +1,9 @@
+[animations format=1]
+
+[animation name="fight" length=2.4 loop="loop" step=0.1]
+
+[track target="Fighter" field="SpriteAnimator.animation"]
+keys = list(key(0, "attack"), key(0.9, "idle"))
+
+[track target="Fighter" field="SpriteAnimator.playing"]
+keys = list(key(0, true))

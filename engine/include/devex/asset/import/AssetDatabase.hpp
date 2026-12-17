@@ -6,6 +6,7 @@
 #include <devex/asset/AssetSource.hpp>
 #include <devex/asset/AssetType.hpp>
 #include <devex/asset/Project.hpp>
+#include <devex/asset/import/MetaFile.hpp>
 #include <devex/core/Error.hpp>
 #include <devex/core/JobSystem.hpp>
 #include <devex/serialization/Text.hpp>
@@ -114,6 +115,9 @@ public:
     [[nodiscard]] core::Result<void> setImportOptions(AssetId id, std::span<const serialization::TextProperty> options);
     // An import option in the .dvxmeta of the source file of the asset; nullopt when it is not set.
     [[nodiscard]] std::optional<serialization::TextValue> importOption(AssetId id, std::string_view key) const;
+    // What the source file of an asset holds besides it, as its .dvxmeta lists it: with the keys that name each across imports,
+    // and what the file no longer has, whose identifiers are kept.
+    [[nodiscard]] std::vector<MetaSubAsset> subAssets(AssetId id) const;
     // An option of a sub-asset alone, in the [subasset] section of the .dvxmeta of its source file,
     // such as the events of an animation clip of a model; nullopt when it is not set.
     [[nodiscard]] std::optional<serialization::TextValue> subAssetOption(AssetId id, std::string_view key) const;

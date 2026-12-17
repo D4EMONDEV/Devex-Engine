@@ -70,6 +70,18 @@ core::Result<SpriteFramesData> parseSpriteFramesFile(std::string_view text)
                 animation.frames.push_back(*sprite);
             }
         }
+        if (const serialization::TextValue* const list = section.findProperty("durations"))
+        {
+            const serialization::TextCall* const call = serialization::asCall(*list, "list");
+            if (call == nullptr)
+            {
+                return core::makeError(core::ErrorCode::Parse, "line {}: the durations are a list(...)", section.line);
+            }
+            for (const serialization::TextValue& duration : call->arguments)
+            {
+                animation.durations.push_back(static_cast<float>(serialization::asNumber(duration).value_or(0.0)));
+            }
+        }
         if (const serialization::TextValue* const events = section.findProperty("events"))
         {
             core::Result<std::vector<SpriteAnimationEvent>> read = readSpriteAnimationEvents(*events);
@@ -108,6 +120,16 @@ std::string writeSpriteFramesFile(const SpriteFramesData& frames)
             list.push_back(serialization::makeCall("asset", {serialization::TextValue(frame.uuid.toString())}));
         }
         section.properties.push_back({"frames", serialization::makeCall("list", std::move(list))});
+        if (!animation.durations.empty())
+        {
+            std::vector<serialization::TextValue> durations;
+            durations.reserve(animation.durations.size());
+            for (const float duration : animation.durations)
+            {
+                durations.push_back(serialization::shortestNumber(duration));
+            }
+            section.properties.push_back({"durations", serialization::makeCall("list", std::move(durations))});
+        }
         if (!animation.events.empty())
         {
             section.properties.push_back({"events", writeSpriteAnimationEvents(animation.events)});

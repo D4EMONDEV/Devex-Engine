@@ -2,6 +2,7 @@
 #include "EditorLanguage.hpp"
 #include "TwoDScreen.hpp"
 
+#include <devex/asset/Artifact.hpp>
 #include <devex/asset/Primitives.hpp>
 #include <devex/asset/Project.hpp>
 #include <devex/core/File.hpp>
@@ -1539,6 +1540,88 @@ void requestCreateSprite(ToolsState& state, asset::AssetId sprite, math::Vec3 po
     state.pendingCommand = makeCreateEntityTreeCommand(scene::saveEntityTree(scratch, entity), uuid, core::Uuid{},
                                                        editorFormat("Create {}", name));
     state.selection.set(uuid);
+}
+
+void requestCreateAnimatedSprite(ToolsState& state, std::span<const asset::AssetId> frames, std::string_view name, math::Vec3 position)
+{
+    if (state.database == nullptr || frames.empty())
+    {
+        return;
+    }
+    scene::Scene scratch;
+    const auto play = [&](scene::Entity entity, asset::AssetId id, std::int32_t order) {
+        // The first frame, which shows before the animator does anything.
+        asset::AssetId first;
+        if (const core::Result<std::vector<std::byte>> bytes = state.database->loadArtifact(id))
+        {
+            const core::Result<asset::SpriteFramesData> data = asset::decodeSpriteFrames(*bytes);
+            if (data && !data->animations.empty() && !data->animations.front().frames.empty())
+            {
+                first = data->animations.front().frames.front();
+            }
+        }
+        scratch.add<scene::SpriteRenderer>(entity, scene::SpriteRenderer{.sprite = first, .order = order});
+        scratch.add<scene::SpriteAnimator>(entity, scene::SpriteAnimator{.frames = id});
+    };
+    const scene::Entity root = scratch.createEntity(std::string(name));
+    scratch.add<scene::Transform>(root, scene::Transform{.position = position});
+    if (frames.size() == 1)
+    {
+        play(root, frames.front(), 0);
+    }
+    for (std::size_t index = 0; frames.size() > 1 && index < frames.size(); ++index)
+    {
+        const asset::AssetInfo* const info = state.database->find(frames[index]);
+        // "knight Sword" is the layer "Sword" of "knight".
+        std::string layer = info != nullptr ? info->name : std::string("Layer");
+        if (layer.starts_with(std::string(name) + " "))
+        {
+            layer.erase(0, name.size() + 1);
+        }
+        const scene::Entity child = scratch.createEntity(std::move(layer));
+        scratch.add<scene::Transform>(child);
+        static_cast<void>(scratch.setParent(child, root));
+        play(child, frames[index], static_cast<std::int32_t>(index));
+    }
+    const core::Uuid uuid = scratch.uuid(root);
+    state.pendingCommand = makeCreateEntityTreeCommand(scene::saveEntityTree(scratch, root), uuid, core::Uuid{}, editorFormat("Create {}", name));
+    state.selection.set(uuid);
+}
+
+void requestCreateFromTexture(ToolsState& state, asset::AssetId texture, math::Vec3 position)
+{
+    const asset::AssetInfo* const info = state.database != nullptr ? state.database->find(texture) : nullptr;
+    const std::optional<asset::SourceFile> source = info != nullptr ? state.database->sourceOf(texture) : std::nullopt;
+    if (!source)
+    {
+        return;
+    }
+    std::vector<asset::AssetId> animated;
+    asset::AssetId sprite;
+    for (const asset::AssetId id : source->assets)
+    {
+        const asset::AssetInfo* const part = state.database->find(id);
+        if (part != nullptr && part->type == asset::AssetType::SpriteFrames)
+        {
+            animated.push_back(id);
+        }
+        else if (part != nullptr && part->type == asset::AssetType::Sprite && !sprite.isValid())
+        {
+            sprite = id;
+        }
+    }
+    if (!animated.empty())
+    {
+        requestCreateAnimatedSprite(state, animated, info->name, position);
+    }
+    else if (sprite.isValid())
+    {
+        requestCreateSprite(state, sprite, position);
+    }
+    else
+    {
+        DEVEX_LOG_WARNING("{} has no sprite: choose Single, Grid or Free under Sprites in the inspector, then Reimport", info->name);
+    }
 }
 
 } // namespace devex::tools::detail

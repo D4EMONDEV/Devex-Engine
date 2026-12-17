@@ -121,7 +121,7 @@ struct DEVEX_API Importer
     core::Result<std::vector<std::filesystem::path>> (*findDependencies)(const std::filesystem::path& file) = nullptr;
 };
 
-// Texture images, .dvxmat materials, glTF, FBX and OBJ models, sounds, fonts, curves, sprite
+// Texture images, Aseprite files, .dvxmat materials, glTF, FBX and OBJ models, sounds, fonts, curves, sprite
 // frames, tilesets and .dvxscene scenes.
 [[nodiscard]] DEVEX_API std::span<const Importer> importers();
 // The extension is compared without regard to case.
@@ -130,6 +130,10 @@ struct DEVEX_API Importer
 
 // Importers of the built-in formats, also usable directly.
 [[nodiscard]] DEVEX_API core::Result<ImportResult> importTextureFile(ImportContext& context);
+// Files of Aseprite, .aseprite and .ase. Their frames go on one texture, the main asset, with a sprite for each and the
+// animations that their tags name; the "layers" option keeps each layer apart when it is "separate". The other sprite modes cut
+// their first frame as an image.
+[[nodiscard]] DEVEX_API core::Result<ImportResult> importAsepriteFile(ImportContext& context);
 [[nodiscard]] DEVEX_API core::Result<ImportResult> importMaterialFile(ImportContext& context);
 [[nodiscard]] DEVEX_API core::Result<ImportResult> importGltfFile(ImportContext& context);
 // FBX and OBJ files, read by ufbx and converted to the engine conventions: Y up, right-handed, one

@@ -108,6 +108,8 @@ public:
     [[nodiscard]] math::Vec4 vector(const ToolsState& state, std::string_view key, math::Vec4 fallback) const;
     // Waits for Reimport, unless it is the value of the file already.
     void set(const ToolsState& state, std::string_view key, serialization::TextValue value);
+    // Back to the value of the file.
+    void forget(std::string_view key);
     [[nodiscard]] bool waits(std::string_view key) const;
     [[nodiscard]] std::size_t waiting() const noexcept;
     // Writes what waits and imports the file again, once; imports it again when nothing waits.
@@ -177,7 +179,8 @@ struct ImportFooter
     PanelButton revert;
 };
 [[nodiscard]] ImportFooter importFooter(InspectorUi& ui, EditorUiKit& kit);
-void syncImportFooter(InspectorUi& ui, EditorUiKit& kit, const ImportFooter& footer, const ImportSettings& settings);
+// `more` counts the changes a page keeps aside by itself.
+void syncImportFooter(InspectorUi& ui, EditorUiKit& kit, const ImportFooter& footer, const ImportSettings& settings, std::size_t more = 0);
 void answerImportFooter(InspectorUi& ui, ToolsState& state, const ImportFooter& footer, ImportSettings& settings);
 
 // Where a sprite dropped from FileSystem goes: a sprite, or all the sprites of a texture.

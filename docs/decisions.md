@@ -6513,7 +6513,7 @@ avec lui, faits l'un après l'autre en alternant la 3D et la 2D, chacun testé e
    polygones texturés, modes de mélange des sprites.
 3. **L'animation complète** (fait, ci-dessous) : un AnimationPlayer dont les clés touchent n'importe quel champ, les morph
    targets de glTF et FBX, la cinématique inverse.
-4. **Aseprite et les sprites** : import des `.aseprite`, éditeur de découpage libre.
+4. **Aseprite et les sprites** (fait, ci-dessous) : import des `.aseprite`, éditeur de découpage libre.
 5. **La lumière en temps réel** : lumière indirecte dans l'esprit du SDFGI, ombres plus douces au loin de ce qui les porte,
    ombres des surfaces transparentes.
 6. **Les tuiles avancées** : isométriques, hexagonales, tournées, tampons, calques, morceaux.
@@ -6695,6 +6695,40 @@ jambe, `ChainIk` courbe une queue ou un tentacule (FABRIK), `LookAtIk` tourne un
   chaîne.
 - **À dire à la prochaine version** : `AnimationPlayer` est désormais un composant du moteur. Un composant C# d'un projet qui porte ce
   nom est ignoré : même conseil que pour les composants 2D ci-dessus.
+
+### Aseprite et les sprites (2026-12-17)
+
+Choix de l'utilisateur : **tout dans le fichier** (comme un modèle glTF, plutôt que des fichiers générés à côté), **le découpage
+dans un panneau du bas** (plutôt qu'une fenêtre), **les calques fusionnés, séparés en option**.
+
+- **Le fichier `.aseprite` est une texture** : son asset principal est la planche de ses images, et il contient ses sprites et ses
+  `SpriteFrames`, réimportés dès qu'il est enregistré dans Aseprite. Il va donc partout où va une texture. Le lecteur suit la
+  description publiée par Aseprite : calques, groupes, 19 modes de mélange, cels liés, ordre Z, couleurs indexées, niveaux de
+  gris, tilemaps, slices. Il ne demande aucune bibliothèque : stb_image décompresse déjà le zlib des PNG.
+- **Une image du fichier, un sprite** de la taille du dessin : rien ne saute d'une image à l'autre. *Rogner* retire les bords
+  transparents et déplace les pivots en échange. Une même image n'est rangée qu'une fois, avec ses bords répétés autour d'elle
+  pour qu'un filtrage lisse ne prenne pas la couleur de sa voisine.
+- **Un tag, une animation** : son sens (aller, retour, aller-retour) déroulé en images, jouée en boucle si le tag ne compte pas
+  ses répétitions. Sans tag, une animation `default`. Un cel dont les données disent `event:pas` donne un événement, la
+  convention de l'importeur d'Unity.
+- **Chaque image a sa durée**, en multiples du rythme de l'animation, comme dans Godot. Les `.dvxframes` la gagnent aussi
+  (`durations`, absente quand toutes durent autant, donc les fichiers d'avant ne changent pas).
+- **Un slice, un sprite**, avec sa bordure de neuf-tranches et son pivot.
+- **Calques séparés** : chaque calque du premier niveau, ou chaque groupe entier, a ses sprites et ses animations. Grouper des
+  calques dans Aseprite les garde ensemble. Déposé dans la vue, le fichier fait une entité animée, ou une par calque.
+- **Les autres modes** (seul, grille, libre) découpent sa première image comme celle d'un PNG : les planches de tuiles se
+  dessinent aussi dans Aseprite.
+- **Découpage libre** : `sprite_mode = "free"` et `slices = list(slice("clé", "nom", vec4(x, y, l, h)), …)` dans le `.dvxmeta`. La
+  clé garde l'identifiant du sprite quand il bouge ou change de nom, et les cases d'une grille gardent leur numéro : passer de la
+  grille au découpage libre ne casse aucune scène. Une clé qui a servi n'est jamais reprise.
+- **Le panneau Sprites** garde un brouillon par texture, avec son propre Ctrl+Z, jusqu'à *Appliquer* : réimporter à chaque geste
+  aurait recompressé la texture. L'inspecteur montre le sprite choisi. *Découper en cases* et *Trouver les sprites* gardent les
+  sprites qu'ils retrouvent.
+- **Corrigé en passant** : Ctrl+Z dans le panneau Graphe de shader annulait aussi un changement de la scène.
+- **Exemple** : `assets/scenes/sprites.dvxscene` du bac à sable, dessiné par `scripts/make_sample_knight.py`, qui écrit un vrai
+  `.aseprite`.
+- **Laissé pour plus tard** : les tilesets d'Aseprite importés comme tilesets de Devex (avec les tuiles avancées, projet 6), les
+  planches de plusieurs fichiers regroupées à l'import, les profils de couleur du fichier, pris pour du sRVB.
 
 ## Le web et Android comme Godot les exporte — décidé le 2026-11-29
 
@@ -7072,7 +7106,7 @@ publier. L'ordre retenu, à la manière de Godot :
   entière, occulteurs qui ne s'ombrent pas eux-mêmes, cartes spéculaires, particules éclairées et
   qui font de l'ombre, édition des contours des occulteurs à la souris, distances d'ombre tracées
   sur le GPU pour les grandes cartes, contours des tuiles gardés d'une image à l'autre.
-- **2D, la suite** : découpe libre des sprites dans un éditeur de sprites et atlas regroupés à
+- **2D, la suite** : atlas de plusieurs fichiers regroupés à
   l'import, aimantation au pixel (pixel perfect), ordre par Y pour les vues de dessus, sprites
   écrits dans la profondeur (découpés à l'alpha), animations de
   n'importe quel champ par des clips (comme Unity), culling des

@@ -318,6 +318,8 @@ add_library(Devex::AssetImport ALIAS devex_asset_import)
 
 target_sources(devex_asset_import
     PRIVATE
+        src/asset/import/AsepriteFile.cpp
+        src/asset/import/AsepriteImporter.cpp
         src/asset/import/AssetDatabase.cpp
         src/asset/import/AudioImporter.cpp
         src/asset/import/CurveFile.cpp
@@ -333,6 +335,9 @@ target_sources(devex_asset_import
         src/asset/import/ShaderFile.cpp
         src/asset/import/ShaderGraphFile.cpp
         src/asset/import/SpriteFramesFile.cpp
+        src/asset/import/SpriteImport.cpp
+        src/asset/import/SpriteImport.hpp
+        src/asset/import/SpriteSlicing.cpp
         src/asset/import/AnimationLibraryFile.cpp
         src/asset/import/StbImage.cpp
         src/asset/import/Zip.cpp
@@ -344,6 +349,7 @@ target_sources(devex_asset_import
         FILE_SET HEADERS
         BASE_DIRS include
         FILES
+            include/devex/asset/import/AsepriteFile.hpp
             include/devex/asset/import/AssetDatabase.hpp
             include/devex/asset/import/CurveFile.hpp
             include/devex/asset/import/Importer.hpp
@@ -353,6 +359,7 @@ target_sources(devex_asset_import
             include/devex/asset/import/ShaderFile.hpp
             include/devex/asset/import/ShaderGraphFile.hpp
             include/devex/asset/import/SpriteFramesFile.hpp
+            include/devex/asset/import/SpriteSlicing.hpp
             include/devex/asset/import/AnimationLibraryFile.hpp
             include/devex/asset/import/Zip.hpp
             include/devex/asset/import/TextureProcessing.hpp
@@ -1095,6 +1102,9 @@ target_sources(devex_tools
         src/tools/ConsolePanel.cpp
         src/tools/CurveInspector.cpp
         src/tools/SpriteFramesInspector.cpp
+        src/tools/SpriteSheetEditing.cpp
+        src/tools/SpriteSheetEditing.hpp
+        src/tools/SpritesPanel.cpp
         src/tools/TextureInspector.cpp
         src/tools/TerrainPainter.cpp
         src/tools/TilePainter.cpp

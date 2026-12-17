@@ -427,6 +427,37 @@ public override void OnAnimationEvent(string name)
 
 Un clip 3D reçoit ses événements de la même façon, placés d'un clic droit sur la ligne **Events** du panneau Animation.
 
+Une image peut rester plus longtemps que les autres : la choisir dans **Frames** et changer **Duration** (2 pour deux fois plus longtemps).
+
+#### Dessiner dans Aseprite
+
+Enregistrer le `.aseprite` directement dans `assets/sprites` : il n'y a rien à exporter. Le fichier contient sa texture, un sprite par image et une animation par **tag**, et Devex le réimporte à chaque enregistrement dans Aseprite.
+
+1. Dans Aseprite, créer un tag par animation (`idle`, `run`, `jump`). Son sens et ses répétitions comptent : sans répétition, l'animation boucle.
+2. Glisser le fichier du FileSystem vers la vue : l'entité a déjà son **SpriteRenderer** et son **SpriteAnimator**. Le code choisit l'animation par le nom du tag.
+3. Sélectionner le fichier pour régler **Pixels per unit** et **Pivot** (Bottom pour un personnage), puis **Reimport**.
+
+| Dans Aseprite | Dans Devex |
+| --- | --- |
+| Une image (frame) et sa durée | Un sprite, et la même durée dans l'animation |
+| Un tag | Une animation du même nom |
+| Un slice | Un sprite du même nom, avec sa bordure et son pivot |
+| `event:step` dans les données d'un cel | L'événement `step` sur cette image |
+| Un calque caché | Rien, sauf avec **Hidden layers** |
+
+Pour changer une arme ou une tenue en jeu, choisir **Image layers > Separate** : chaque calque a ses sprites et ses animations, et le fichier glissé dans la vue donne une entité par calque. Les calques d'un groupe restent ensemble. Une planche de tiles dessinée dans Aseprite s'importe en **Grid**, comme un PNG.
+
+#### Découper une planche à la main
+
+Quand les dessins n'ont pas tous la même taille, choisir **Sprites > Mode > Free** dans l'Inspector de l'image, ou **Edit the Sprites**. Le panneau **Sprites** s'ouvre en bas :
+
+1. **Find the Sprites** fait un sprite de chaque dessin entouré de pixels transparents. Augmenter **Distance** si les morceaux d'un même dessin sont séparés. **Cut into Cells** découpe en cases, avec un départ et un espacement.
+2. Glisser dans un endroit vide dessine un sprite ; glisser un sprite le déplace, et ses poignées le redimensionnent. Les flèches le déplacent d'un pixel, **Suppr** l'efface, **Ctrl+Z** revient en arrière.
+3. L'Inspector montre le sprite choisi : son nom, sa position, sa taille, et son propre pivot ou sa propre bordure s'il en faut.
+4. **Apply** importe le découpage. Un sprite déplacé ou renommé reste celui que les scènes montrent.
+
+La scène `assets/scenes/sprites.dvxscene` du bac à sable montre les deux : un chevalier dessiné en `.aseprite` et une planche de trésors découpée à la main.
+
 ### 5.2 Construire un niveau avec une Tilemap
 
 Le sol rectangulaire précédent suffit pour apprendre. Pour dessiner une carte :

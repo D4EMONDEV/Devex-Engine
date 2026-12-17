@@ -1,0 +1,22 @@
+# Devex import settings: keep this file next to its asset in version control.
+[asset format=1 uuid="33b5cfd7-8ce1-5ffc-85ae-c21dac487cc7" importer="texture"]
+srgb = true
+normal_map = false
+mipmaps = false
+compress = false
+quality = "normal"
+filter = "nearest"
+sprite_mode = "free"
+pixels_per_unit = 16
+pivot = vec2(0.5, 0)
+slices = list(slice("0", "Potion", vec4(2, 1, 12, 16)), slice("1", "Gem", vec4(18, 4, 12, 9)), slice("2", "Key", vec4(34, 0, 8, 19)), slice("3", "Chest", vec4(45, 4, 18, 14)), slice("4", "Coin", vec4(19, 21, 8, 8)))
+
+[subasset type="sprite" key="0" uuid="4db3a962-0ea5-5cbf-94cc-78df21296d47"]
+
+[subasset type="sprite" key="1" uuid="a2bb4461-48d5-5211-94b3-db963dfe2061"]
+
+[subasset type="sprite" key="2" uuid="1599843e-bf43-55fe-b581-69f7bd0a515b"]
+
+[subasset type="sprite" key="3" uuid="a8f7bf8c-9354-58f0-a418-0b61b46b2c84"]
+
+[subasset type="sprite" key="4" uuid="73e5358c-10db-54d0-96df-bbe409107dc7"]

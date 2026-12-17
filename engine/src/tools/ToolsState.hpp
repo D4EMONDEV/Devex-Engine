@@ -19,6 +19,7 @@
 #include "SceneTabs.hpp"
 #include "ScriptSettings.hpp"
 #include "Shortcuts.hpp"
+#include "SpriteSheetEditing.hpp"
 #include "Selection.hpp"
 #include "TextDocument.hpp"
 #include "Theme.hpp"
@@ -235,6 +236,7 @@ struct DEVEX_API ViewportMarks
 };
 struct AnimatorUi;
 struct ShaderGraphUi;
+struct SpritesUi;
 struct TranslationsUi;
 struct MenuBarUi;
 struct StatusBarUi;
@@ -254,6 +256,7 @@ inline constexpr const char* animationWindow = "Animation";
 inline constexpr const char* translationsWindow = "Translations";
 inline constexpr const char* animatorWindow = "Animator";
 inline constexpr const char* shaderGraphWindow = "Shader Graph";
+inline constexpr const char* spritesWindow = "Sprites";
 inline constexpr const char* textEditorWindow = "Text Editor";
 inline constexpr const char* profilerWindow = "Profiler";
 
@@ -820,6 +823,9 @@ struct DEVEX_API SpriteFramesEditor
     // When the file was read or written, to read it again once changed elsewhere.
     std::filesystem::file_time_type fileTime{};
     asset::SpriteFramesData frames;
+    // Those another file makes, as the tags of an Aseprite file do: they show, and are edited there.
+    bool readOnly = false;
+    std::uint64_t revision = 0;
     std::string error;
     int selectedAnimation = 0;
     // The frame shown while the preview is paused; -1 for none.
@@ -896,6 +902,7 @@ struct DEVEX_API ToolsState
     ViewportMarks viewportMarks;
     std::shared_ptr<AnimatorUi> animatorUi;
     std::shared_ptr<ShaderGraphUi> shaderGraphUi;
+    std::shared_ptr<SpritesUi> spritesUi;
     std::shared_ptr<TranslationsUi> translationsUi;
     // The frame of the editor: its bars, the header of the view, and the layer of their menus.
     std::shared_ptr<MenuBarUi> menuBarUi;
@@ -1011,6 +1018,7 @@ struct DEVEX_API ToolsState
     // The curve the inspector edits, as its file holds it.
     CurveEditor curveEditor;
     SpriteFramesEditor spriteFramesEditor;
+    SpriteSheetEditor spriteSheetEditor;
     TilesetEditor tilesetEditor;
     AnimatorEditor animatorEditor;
     ShaderGraphEditor shaderGraphEditor;
@@ -1065,6 +1073,7 @@ struct DEVEX_API ToolsState
     bool showAnimation = false;
     bool showAnimator = false;
     bool showShaderGraph = false;
+    bool showSprites = false;
     bool showTranslations = false;
     // The table of translations the Translations panel shows.
     asset::AssetId translationTable;
@@ -1081,6 +1090,7 @@ struct DEVEX_API ToolsState
     bool focusAnimation = false;
     bool focusAnimator = false;
     bool focusShaderGraph = false;
+    bool focusSprites = false;
     bool focusTranslations = false;
     ProfilerView profiler;
     // What the Animation panel shows: the clip it last posed, and where its playhead stands.
@@ -1405,6 +1415,9 @@ DEVEX_API core::Result<std::filesystem::path> createShaderGraphFile(ToolsState& 
                                                                     asset::ShaderKind kind);
 // Whether an asset is a shader graph rather than a shader written as code.
 [[nodiscard]] DEVEX_API bool isShaderGraph(const ToolsState& state, asset::AssetId id);
+// The Sprites panel: the texture selected in the FileSystem, cut into sprites by hand.
+DEVEX_API void drawSpritesPanel(ToolsState& state);
+DEVEX_API void renderSpritesPanel(ToolsState& state, render::RenderWorld& world);
 // The Translations panel: a table of translations, its keys down and its languages across, edited in
 // place as in a spreadsheet and written back to its .csv file.
 DEVEX_API void drawTranslationsPanel(ToolsState& state);
@@ -1634,6 +1647,12 @@ DEVEX_API void drawCreationDialog(ToolsState& state, scene::Scene& scene);
 DEVEX_API void renderCreationDialog(ToolsState& state, render::RenderWorld& world);
 // Creates an entity showing a sprite, at a position of the world, as one undoable step.
 DEVEX_API void requestCreateSprite(ToolsState& state, asset::AssetId sprite, math::Vec3 position);
+// Creates what plays sprite frames: an entity with a SpriteRenderer and a SpriteAnimator, or one for each of several, over one
+// another in their order, under an entity of that name.
+DEVEX_API void requestCreateAnimatedSprite(ToolsState& state, std::span<const asset::AssetId> frames, std::string_view name, math::Vec3 position);
+// Creates what a texture has to show: the animations its file holds, else its first sprite. A texture without sprites is
+// refused with a message.
+DEVEX_API void requestCreateFromTexture(ToolsState& state, asset::AssetId texture, math::Vec3 position);
 // Adds an entity built in a scratch scene as one undoable step, under parent or at the root at the
 // editor camera's pivot, and selects it.
 DEVEX_API void requestCreatePreset(ToolsState& state, core::Uuid parent, const char* name,

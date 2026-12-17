@@ -3,6 +3,7 @@
 #include <devex/scene/Scene.hpp>
 #include <devex/scene/SpriteComponents.hpp>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <memory>
@@ -10,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+using Catch::Approx;
 using devex::asset::AssetId;
 using devex::asset::SpriteAnimationData;
 using devex::asset::SpriteFramesData;
@@ -66,6 +68,33 @@ TEST_CASE("An animation that does not loop stops on its last frame", "[animation
     devex::animation::advance(animator, jump, 1.0f);
     CHECK(animator.frame == 2);
     CHECK_FALSE(animator.playing);
+}
+
+TEST_CASE("The frames of an animation stay as long as each of them says", "[animation][sprite]")
+{
+    const SpriteAnimationData swing{.name = "swing", .fps = 10.0f, .loop = true, .frames = sprites(3), .durations = {1.0f, 3.0f, 0.5f}};
+    CHECK(swing.length() == Approx(0.45f));
+    SpriteAnimator animator{.animation = "swing"};
+    devex::animation::advance(animator, swing, 0.11f);
+    CHECK(animator.frame == 1);
+    devex::animation::advance(animator, swing, 0.28f);
+    CHECK(animator.frame == 1);
+    devex::animation::advance(animator, swing, 0.02f);
+    CHECK(animator.frame == 2);
+    devex::animation::advance(animator, swing, 0.05f);
+    CHECK(animator.frame == 0);
+    // Many times round at once: where it would have come one frame at a time.
+    animator.frameTime = 0.0f;
+    devex::animation::advance(animator, swing, 0.45f * 100.0f + 0.2f);
+    CHECK(animator.frame == 1);
+    CHECK(animator.frameTime == Approx(0.1f).margin(0.001f));
+    // Small steps add up to the length of a frame, whatever they lose in rounding.
+    SpriteAnimator slow{.animation = "swing"};
+    for (int step = 0; step < 10; ++step)
+    {
+        devex::animation::advance(slow, swing, 0.01f);
+    }
+    CHECK(slow.frame == 1);
 }
 
 TEST_CASE("Naming another animation starts it from its first frame", "[animation][sprite]")

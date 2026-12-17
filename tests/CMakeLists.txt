@@ -186,6 +186,8 @@ devex_add_tests(asset
         asset/AnimationLibraryTests.cpp
         asset/ShaderTests.cpp
         asset/SurfaceDetailsTests.cpp
+        asset/AsepriteTests.cpp
+        asset/AsepriteWriter.hpp
         asset/SpriteTests.cpp
         asset/TilesetTests.cpp
         asset/TextureProcessingTests.cpp
@@ -333,6 +335,7 @@ devex_add_tests(tools
         tools/ShortcutsTests.cpp
         tools/ToolsOverlayTests.cpp
         tools/AnimationEditingTests.cpp
+        tools/SpriteSheetTests.cpp
         tools/AutosaveTests.cpp
         tools/ExportWindowTests.cpp
         tools/EditorBenchmark.cpp

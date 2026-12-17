@@ -1,0 +1,117 @@
+[scene format=1 kind="2d"]
+
+[entity uuid="2c9807f6-8a2e-52a6-9585-997c506c7041" name="Camera"]
+
+[component type="Transform"]
+position = vec3(0, 1.6, 10)
+
+[component type="Camera"]
+projection = "orthographic"
+orthographic_size = 2.6
+primary = true
+auto_exposure = false
+ev100 = 3
+
+[entity uuid="553e015f-7a9b-5c98-b5a8-b56599cc122c" name="Environment"]
+
+[component type="Environment"]
+sky = asset("00000000-0000-0000-0000-000000000000")
+color = vec3(0.25, 0.29, 0.42)
+intensity = 2
+
+[entity uuid="6295b723-25aa-52f0-9332-de0f75f0ec17" name="Ground"]
+
+[component type="Transform"]
+position = vec3(0, 0, -1)
+
+[component type="Polygon2D"]
+points = list(vec2(-9, -3), vec2(9, -3), vec2(9, 0), vec2(-9, 0))
+color = vec4(0.12, 0.16, 0.2, 1)
+
+[entity uuid="857d0788-714f-5151-b587-fb701f0f5f09" name="Knights"]
+
+[component type="Transform"]
+position = vec3(0, 0, 0)
+
+[component type="AnimationPlayer"]
+library = asset("5d568756-61ff-5b52-a52f-849124aa913a")
+autoplay = "fight"
+
+[entity uuid="88e135ef-320d-5f32-92d0-aec49c2ee433" name="Guard"]
+parent = "857d0788-714f-5151-b587-fb701f0f5f09"
+
+[component type="Transform"]
+position = vec3(-3.2, 0, 0)
+
+[component type="SpriteRenderer"]
+sprite = asset("829142fb-88f4-5d6e-9921-4fbdfdda5635")
+
+[component type="SpriteAnimator"]
+frames = asset("7c97b2cf-0964-50cd-9a97-62e63c54d8f9")
+animation = "idle"
+
+[entity uuid="003c5fe3-c60d-5725-ad75-6f4874061bc6" name="Runner"]
+parent = "857d0788-714f-5151-b587-fb701f0f5f09"
+
+[component type="Transform"]
+position = vec3(-0.9, 0, 0)
+
+[component type="SpriteRenderer"]
+sprite = asset("4f041140-1fca-5fd2-8423-d1b08a22cdc3")
+
+[component type="SpriteAnimator"]
+frames = asset("7c97b2cf-0964-50cd-9a97-62e63c54d8f9")
+animation = "run"
+
+[entity uuid="a0e34097-68d1-504c-b2e4-13d138201017" name="Fighter"]
+parent = "857d0788-714f-5151-b587-fb701f0f5f09"
+
+[component type="Transform"]
+position = vec3(1.4, 0, 0)
+
+[component type="SpriteRenderer"]
+sprite = asset("70cca438-ceec-5180-a2ab-8931f24ade62")
+
+[component type="SpriteAnimator"]
+frames = asset("7c97b2cf-0964-50cd-9a97-62e63c54d8f9")
+animation = "attack"
+
+[entity uuid="ed07155f-1157-51da-99e1-647ae6954633" name="Chest"]
+
+[component type="Transform"]
+position = vec3(3.6, 0.02, 0.1)
+
+[component type="SpriteRenderer"]
+sprite = asset("a8f7bf8c-9354-58f0-a418-0b61b46b2c84")
+
+[entity uuid="baccf24e-00ef-5b5b-a895-9b5db4df04a4" name="Potion"]
+
+[component type="Transform"]
+position = vec3(2.75, 0.02, 0.1)
+
+[component type="SpriteRenderer"]
+sprite = asset("4db3a962-0ea5-5cbf-94cc-78df21296d47")
+
+[entity uuid="cdd54980-9f4a-562a-baed-1b66f81eee8d" name="Gem"]
+
+[component type="Transform"]
+position = vec3(-2, 0.02, 0.1)
+
+[component type="SpriteRenderer"]
+sprite = asset("a2bb4461-48d5-5211-94b3-db963dfe2061")
+
+[entity uuid="9d11f310-0c9e-571a-a5a1-c775f5c576a6" name="Coin"]
+
+[component type="Transform"]
+position = vec3(0.35, 0.02, 0.1)
+
+[component type="SpriteRenderer"]
+sprite = asset("73e5358c-10db-54d0-96df-bbe409107dc7")
+
+[entity uuid="00542960-4e2c-5b26-8de7-42143a0b0bad" name="Key"]
+
+[component type="Transform"]
+position = vec3(-4.2, 0.02, 0.1)
+
+[component type="SpriteRenderer"]
+sprite = asset("1599843e-bf43-55fe-b581-69f7bd0a515b")

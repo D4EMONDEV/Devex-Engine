@@ -827,6 +827,13 @@ public:
         return reimport(id);
     }
 
+    [[nodiscard]] std::vector<MetaSubAsset> subAssets(AssetId id) const
+    {
+        const AssetInfo* const info = find(id);
+        const auto found = info != nullptr ? m_sources.find(info->source) : m_sources.end();
+        return found != m_sources.end() ? found->second.meta.subAssets : std::vector<MetaSubAsset>{};
+    }
+
     [[nodiscard]] std::optional<serialization::TextValue> subAssetOption(AssetId id, std::string_view key) const
     {
         const AssetInfo* const info = find(id);
@@ -1793,6 +1800,11 @@ core::Result<void> AssetDatabase::setImportOptions(AssetId id, std::span<const s
 std::optional<serialization::TextValue> AssetDatabase::importOption(AssetId id, std::string_view key) const
 {
     return m_impl->importOption(id, key);
+}
+
+std::vector<MetaSubAsset> AssetDatabase::subAssets(AssetId id) const
+{
+    return m_impl->subAssets(id);
 }
 
 std::optional<serialization::TextValue> AssetDatabase::subAssetOption(AssetId id, std::string_view key) const

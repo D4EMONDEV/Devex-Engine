@@ -1057,7 +1057,7 @@ struct AnimationWorld::Implementation
                                   : std::vector<asset::SpriteAnimationData>::const_iterator{};
             if (frames != nullptr && animation != frames->animations.end() && animation->fps > 0.0f && !animation->frames.empty())
             {
-                return static_cast<float>(animation->frames.size()) / animation->fps;
+                return animation->length();
             }
         }
         return 1.0f;

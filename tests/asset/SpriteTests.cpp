@@ -3,6 +3,7 @@
 #include <devex/asset/SpriteData.hpp>
 #include <devex/asset/import/Importer.hpp>
 #include <devex/asset/import/SpriteFramesFile.hpp>
+#include <devex/asset/import/SpriteSlicing.hpp>
 #include <devex/asset/import/TextureProcessing.hpp>
 #include <devex/core/Uuid.hpp>
 
@@ -147,7 +148,8 @@ TEST_CASE("Sprites and sprite frames survive their cooked files", "[asset][sprit
                                                  {.name = "jump",
                                                   .fps = 12.0f,
                                                   .loop = false,
-                                                  .frames = {AssetId::generate(), AssetId::generate()}}}};
+                                                  .frames = {AssetId::generate(), AssetId::generate()},
+                                                  .durations = {1.0f, 2.5f}}}};
     const auto decodedFrames = devex::asset::decodeSpriteFrames(devex::asset::encodeSpriteFrames(frames));
     REQUIRE(decodedFrames.has_value());
     CHECK(*decodedFrames == frames);
@@ -159,7 +161,7 @@ TEST_CASE("Sprites and sprite frames survive their cooked files", "[asset][sprit
 TEST_CASE("Sprite frames files keep their animations and refuse broken ones", "[asset][sprite]")
 {
     const SpriteFramesData frames{.animations = {{.name = "run", .fps = 12.5f, .loop = true,
-                                                  .frames = {AssetId::generate(), AssetId::generate()}},
+                                                  .frames = {AssetId::generate(), AssetId::generate()}, .durations = {1.0f, 0.5f}},
                                                  {.name = "die", .fps = 8.0f, .loop = false}}};
     const std::string text = devex::asset::writeSpriteFramesFile(frames);
     CHECK(text.starts_with("[frames format=1]"));
@@ -172,6 +174,11 @@ TEST_CASE("Sprite frames files keep their animations and refuse broken ones", "[
     CHECK_FALSE(devex::asset::parseSpriteFramesFile("[frames format=1]\n\n[animation name=\"a\"]\n\n[animation name=\"a\"]\n")
                     .has_value());
     CHECK_FALSE(devex::asset::parseSpriteFramesFile("[frames format=1]\n\n[animation name=\"a\" fps=0]\n").has_value());
+    // A duration for a frame that is not there, and one that is not a duration.
+    CHECK_FALSE(devex::asset::parseSpriteFramesFile("[frames format=1]\n\n[animation name=\"a\"]\ndurations = list(1)\n").has_value());
+    SpriteFramesData still = frames;
+    still.animations.front().durations = {1.0f, 0.0f};
+    CHECK_FALSE(devex::asset::validate(still).has_value());
     CHECK_FALSE(
         devex::asset::parseSpriteFramesFile("[frames format=1]\n\n[animation name=\"a\"]\nframes = list(\"not an asset\")\n")
             .has_value());
@@ -228,6 +235,46 @@ TEST_CASE("A texture cut into a grid imports its visible cells as sprites", "[as
     {
         CHECK(reimported->artifacts[index].id == result->artifacts[index].id);
     }
+}
+
+TEST_CASE("A texture cut by hand keeps the sprites of the grid it was cut by before", "[asset][sprite][slicing]")
+{
+    const TemporaryImage image(spriteSheet());
+    using devex::serialization::TextValue;
+    devex::asset::ImportContext context = contextFor(image.path, {{"sprite_mode", TextValue(std::string("grid"))},
+                                                                  {"columns", TextValue(std::int64_t{4})},
+                                                                  {"rows", TextValue(std::int64_t{2})},
+                                                                  {"compress", TextValue(false)}});
+    const auto grid = devex::asset::importTextureFile(context);
+    REQUIRE(grid.has_value());
+    const std::vector<devex::asset::SpriteSlice> slices{
+        {.key = "2", .name = "Sword", .rect = {.x = 15, .y = 0, .width = 10, .height = 12}, .pivot = devex::math::Vec2{0.0f, 1.0f}, .border = std::nullopt},
+        {.key = "new", .name = "Edge", .rect = {.x = 28, .y = 4, .width = 20, .height = 4}, .pivot = std::nullopt, .border = std::nullopt},
+        {.key = "gone", .name = "Gone", .rect = {.x = 40, .y = 0, .width = 8, .height = 8}, .pivot = std::nullopt, .border = std::nullopt}};
+    context.options = {{"sprite_mode", TextValue(std::string("free"))},
+                       {"slices", devex::asset::writeSpriteSlices(slices)},
+                       {"border", devex::serialization::makeCall("vec4", {TextValue(3.0), TextValue(0.0), TextValue(3.0), TextValue(0.0)})},
+                       {"compress", TextValue(false)}};
+    const auto free = devex::asset::importTextureFile(context);
+    REQUIRE(free.has_value());
+    // The last one is outside the image.
+    REQUIRE(free->artifacts.size() == 3);
+    CHECK(free->artifacts[1].id == grid->artifacts[3].id);
+    CHECK(free->artifacts[1].name == "Sword");
+    const auto sword = devex::asset::decodeSprite(free->artifacts[1].bytes);
+    REQUIRE(sword.has_value());
+    CHECK(sword->x == 15);
+    CHECK(sword->height == 12);
+    CHECK(sword->pivot.y == Approx(1.0f));
+    CHECK(sword->border.x == Approx(3.0f));
+    // Cut where the image ends; the border of the texture is too wide for what is left.
+    const auto edge = devex::asset::decodeSprite(free->artifacts[2].bytes);
+    REQUIRE(edge.has_value());
+    CHECK(edge->width == 4);
+    CHECK(edge->border.x == Approx(0.0f));
+    // Without slices yet, the texture has no sprite.
+    context.options = {{"sprite_mode", TextValue(std::string("free"))}, {"compress", TextValue(false)}};
+    CHECK(devex::asset::importTextureFile(context)->artifacts.size() == 1);
 }
 
 TEST_CASE("A single sprite takes its whole texture, whose clear pixels take the color of their neighbours",

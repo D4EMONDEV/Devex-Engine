@@ -139,9 +139,9 @@ std::uint32_t artifactVersion(AssetType type) noexcept
     // 3: the events.
     case AssetType::AnimationClip:
         return 3;
-    // 2: the events.
+    // 2: the events. 3: how long each frame stays.
     case AssetType::SpriteFrames:
-        return 2;
+        return 3;
     // 2: terrains. 3: the tiles that occlude. 4: custom collision outlines.
     case AssetType::Tileset:
         return 4;
@@ -824,6 +824,7 @@ std::vector<std::byte> encodeSpriteFrames(const SpriteFramesData& frames)
         writer.write(animation.fps);
         writer.write(static_cast<std::uint8_t>(animation.loop ? 1 : 0));
         writer.writeArray(std::span<const AssetId>(animation.frames));
+        writer.writeArray(std::span<const float>(animation.durations));
         writer.write(static_cast<std::uint32_t>(animation.events.size()));
         for (const SpriteAnimationEvent& event : animation.events)
         {
@@ -850,6 +851,7 @@ core::Result<SpriteFramesData> decodeSpriteFrames(std::span<const std::byte> byt
         animation.fps = reader.read<float>();
         animation.loop = reader.read<std::uint8_t>() != 0;
         animation.frames = reader.readArray<AssetId>();
+        animation.durations = reader.readArray<float>();
         const auto eventCount = reader.read<std::uint32_t>();
         if (eventCount > reader.remaining() / 8)
         {
