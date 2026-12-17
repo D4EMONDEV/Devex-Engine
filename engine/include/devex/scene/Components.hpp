@@ -51,6 +51,8 @@ struct DEVEX_API MeshRenderer
     std::vector<float> blendShapeWeights;
     // LOD pixel budget multiplier: zero forces full detail.
     float lodBias = 1.0f;
+    // Whether it hides the light from what is behind it. Through a blended material, the light takes its colour.
+    bool castShadows = true;
 };
 DEVEX_DECLARE_ENGINE_REFLECTION(MeshRenderer);
 

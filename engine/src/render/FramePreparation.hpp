@@ -9,6 +9,7 @@
 #include <devex/math/Math.hpp>
 #include <devex/render/Culling.hpp>
 #include <devex/render/RenderWorld.hpp>
+#include <devex/render/Renderer.hpp>
 
 #include <array>
 #include <cstdint>
@@ -84,6 +85,9 @@ struct PackedAtmosphere
 
 // What the shaders read of the size of the sun: the tangent of half the angle it takes in the sky; 0 for sharp shadows.
 [[nodiscard]] DEVEX_API float shadowSoftness(const RenderSun& sun) noexcept;
+
+// Blended surfaces without shading are lights and signs, which shade nothing.
+[[nodiscard]] DEVEX_API bool isUnshadedBlend(const MaterialDesc& material) noexcept;
 
 // The local lights of the world as the shaders read them, in its order, without their shadows: the backend gives them
 // their views.

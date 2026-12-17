@@ -1015,6 +1015,7 @@ void extractScene(scene::Scene& scene, AssetManager& assets, render::RenderWorld
                     assets, overridden ? renderer.material : material,
                     renderer.instanceShaderParameters, renderer.instanceShaderValues, world),
                 .lodBias = renderer.lodBias,
+                .castShadows = renderer.castShadows,
             });
         }
     }
@@ -1084,6 +1085,7 @@ void extractScene(scene::Scene& scene, AssetManager& assets, render::RenderWorld
                     assets, overridden ? renderer.material : material,
                     renderer.instanceShaderParameters, renderer.instanceShaderValues, world),
                 .lodBias = renderer.lodBias,
+                .castShadows = renderer.castShadows,
             });
         }
     }

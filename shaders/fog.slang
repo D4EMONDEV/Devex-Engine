@@ -31,8 +31,8 @@ float3 viewPoint(SceneData* scene, float2 uv, float distance)
     return scene.cameraPosition + (point - scene.cameraPosition) * (distance / pointDistance);
 }
 
-// How much of the sun reaches a point of the air, through its cascades of shadows.
-float sunVisibility(SceneData* scene, float3 position, float viewDistance)
+// How much of the sun reaches a point of the air, through its cascades of shadows, and of what colour.
+float3 sunVisibility(SceneData* scene, float3 position, float viewDistance)
 {
     if ((scene.sunFlags & sunCastsShadows) == 0 || viewDistance >= scene.shadowDistance)
     {
@@ -48,7 +48,13 @@ float sunVisibility(SceneData* scene, float3 position, float viewDistance)
             {
                 return 1.0;
             }
-            return shadowMap.SampleCmpLevelZero(shadowSampler, float3(uv, float(cascade)), clip.z - 0.0005);
+            const float lit = shadowMap.SampleCmpLevelZero(shadowSampler, float3(uv, float(cascade)), clip.z - 0.0005);
+            if (lit > 0.0 && (scene.sunFlags & shadowsTinted) != 0)
+            {
+                const float4 kept = shadowTints.SampleLevel(clampSampler, float3(uv, float(cascade)), 0.0);
+                return kept.a > 1.0 - clip.z + 0.001 ? lit * kept.rgb : float3(lit);
+            }
+            return float3(lit);
         }
     }
     return 1.0;

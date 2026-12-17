@@ -27,3 +27,10 @@ void fragmentMain(ShadowVertex input)
     // Cut-out materials cast shadows only where they are opaque.
     discardCutout(draw.scene, draw.material, input.cutout);
 }
+
+// What the blended surfaces let through, of which the blending keeps the least, and the nearest of them to the light.
+[shader("fragment")]
+float4 tintFragment(ShadowVertex input) : SV_Target
+{
+    return shadowTintOf(draw.scene, draw.material, input);
+}

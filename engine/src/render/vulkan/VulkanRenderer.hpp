@@ -142,6 +142,19 @@ private:
     static constexpr VkFormat tileMotionFormat = VK_FORMAT_R16G16_SFLOAT;
     // The shadows of the local lights share one image, cut into square tiles.
     static constexpr std::uint32_t shadowAtlasSize = 4096;
+    // What blended surfaces let through of the sun and of the local lights, half as fine as their shadows: the colour a glass
+    // gives the light, and in the alpha how near the light it stands.
+    static constexpr ImageConfig cascadeTintsConfig{
+        .format = sceneFormat,
+        .extent = {shadowMapSize / 2, shadowMapSize / 2},
+        .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+        .layers = cascadeCount,
+    };
+    static constexpr ImageConfig atlasTintsConfig{
+        .format = sceneFormat,
+        .extent = {shadowAtlasSize / 2, shadowAtlasSize / 2},
+        .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+    };
     static constexpr std::uint32_t shadowAtlasCell = 512;
     static constexpr std::uint32_t shadowAtlasCells = shadowAtlasSize / shadowAtlasCell;
     // How many lights are given tiles twice as wide, from the most important down.
@@ -167,6 +180,9 @@ private:
         Shadow,
         // Into one tile of the shadow atlas, for a local light.
         LocalShadow,
+        // What the blended surfaces let through of the light, in a cascade of the sun and in the tile of a local light.
+        ShadowTint,
+        LocalShadowTint,
         Pick,
         // Only the outlined instances.
         SelectionMask,
@@ -600,6 +616,7 @@ private:
     // materials. None when a shader of the project draws them, which may move them every frame.
     [[nodiscard]] std::optional<std::uint64_t> shadowCastersKey() const;
     [[nodiscard]] core::Result<void> ensureKeptShadows();
+    [[nodiscard]] core::Result<void> ensureKeptTints();
     // Returns the number of draw calls recorded. With a view, records it into its image rather than
     // the main frame with its tools.
     [[nodiscard]] core::Result<std::uint32_t> recordFrame(FrameContext& frame, std::uint32_t frameSlot,
@@ -632,6 +649,8 @@ private:
 
     // Whether the instance blends with what is behind it, and so belongs to the transparent pass.
     [[nodiscard]] bool isBlended(const MeshInstance& instance) const noexcept;
+    // Whether a blended instance tints the light that crosses it.
+    [[nodiscard]] bool tintsShadows(const MeshInstance& instance) const noexcept;
     // The instances a pass draws, in the order it draws them: those its view can see.
     [[nodiscard]] std::span<const std::uint32_t> instancesOf(MeshPass pass,
                                                              std::uint32_t cascade) const;
@@ -806,6 +825,15 @@ private:
     // they are drawn from changed: the key of what drew them, none while they must be drawn.
     std::optional<Image> m_keptCascades;
     std::optional<Image> m_keptAtlas;
+    // What the blended surfaces let through of the lights, kept as their shadows are, from the first time one casts some.
+    std::optional<Image> m_keptCascadeTints;
+    std::optional<Image> m_keptAtlasTints;
+    ImageState m_keptCascadeTintsState = ImageState::Undefined;
+    ImageState m_keptAtlasTintsState = ImageState::Undefined;
+    // Whether blended surfaces tint the shadows of the frame, and what stands in for the images when none does.
+    mutable bool m_shadowsTinted = false;
+    std::optional<Image> m_noCascadeTints;
+    std::optional<Image> m_noAtlasTints;
     ImageState m_keptCascadesState = ImageState::Undefined;
     ImageState m_keptAtlasState = ImageState::Undefined;
     std::optional<std::uint64_t> m_keptCascadesKey;
@@ -878,6 +906,8 @@ private:
     std::optional<Pipeline> m_taaPipeline;
     std::optional<Pipeline> m_aoPipeline;
     std::optional<Pipeline> m_localShadowPipeline;
+    std::optional<Pipeline> m_shadowTintPipeline;
+    std::optional<Pipeline> m_localShadowTintPipeline;
     // The culling of the instances on the GPU, and the passes that draw what it kept.
     std::optional<Pipeline> m_cullPipeline;
     std::optional<Pipeline> m_skinningPipeline;

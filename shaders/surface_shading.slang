@@ -159,6 +159,24 @@ public LocalShadowPoint localShadowPoint(float4x4 viewProjection, float3 positio
     return point;
 }
 
+// What a blended surface lets through of the light that meets it: less as it is more opaque, and of its colour, whole from a
+// half of it. A clear pane barely dims the light, and stained glass colours it.
+public float3 transmitted(float3 baseColor, float opacity)
+{
+    const float covered = saturate(opacity);
+    return (1.0 - covered) * lerp(float3(1.0), saturate(baseColor), saturate(2.0 * covered));
+}
+
+// Whether a texel of a shadow map keeps a blended surface, where the map has no colour: more of them as the surface lets less
+// light through, in a pattern that the filter of the shadows evens out.
+public bool shadesTexel(float3 baseColor, float opacity, float2 pixel)
+{
+    static const float pattern[16] = {0.5, 8.5, 2.5, 10.5, 12.5, 4.5, 14.5, 6.5, 3.5, 11.5, 1.5, 9.5, 15.5, 7.5, 13.5, 5.5};
+    const uint2 at = uint2(pixel) & 3;
+    const float3 through = transmitted(baseColor, opacity);
+    return 1.0 - dot(through, float3(0.2126, 0.7152, 0.0722)) > pattern[at.y * 4 + at.x] / 16.0;
+}
+
 // The face of the cube around a point light that a direction falls in, in the order the renderer
 // writes them: +X, -X, +Y, -Y, +Z, -Z.
 public uint cubeFace(float3 direction)

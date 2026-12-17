@@ -1,5 +1,6 @@
 #include "FramePreparation.hpp"
 
+#include <devex/asset/SurfaceDetails.hpp>
 #include <devex/render/Light2D.hpp>
 
 #include <algorithm>
@@ -329,6 +330,11 @@ PackedAtmosphere packAtmosphere(const RenderWorld& world, float cameraHeight)
 float shadowSoftness(const RenderSun& sun) noexcept
 {
     return std::tan(std::clamp(sun.angularSize, 0.0f, math::radians(60.0f)) * 0.5f);
+}
+
+bool isUnshadedBlend(const MaterialDesc& material) noexcept
+{
+    return material.alphaMode == asset::AlphaMode::Blend && (material.features & asset::surface::unshaded) != 0;
 }
 
 void packLights(const RenderWorld& world, std::vector<GpuLight>& lights)

@@ -66,6 +66,8 @@ Draws a mesh with its materials, and casts its shadows.
 | **Geometry** | | |
 | Mesh | asset (mesh) | `asset("00000000-0000-0000-0000-000000000000")` |
 | Material | asset (material) | `asset("00000000-0000-0000-0000-000000000000")` |
+| **Lighting** | | |
+| Cast shadows | bool | `true` |
 | **Level of Detail** | | |
 | Lod bias | float | `1` |
 
@@ -80,6 +82,8 @@ Draws a mesh bent by the bones of a skeleton, as characters are.
 | Material | asset (material) | `asset("00000000-0000-0000-0000-000000000000")` |
 | **Skeleton** | | |
 | Bones | list of entity | empty |
+| **Lighting** | | |
+| Cast shadows | bool | `true` |
 | **Level of Detail** | | |
 | Lod bias | float | `1` |
 

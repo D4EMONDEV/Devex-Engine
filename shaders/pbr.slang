@@ -111,6 +111,83 @@ float cascadeShadow(SceneData* scene, Surface surface, uint cascade)
     return lit / 9.0;
 }
 
+struct CascadeTints : ITintMap
+{
+    uint cascade;
+
+    float4 tintAt(float2 uv)
+    {
+        return any(uv < 0.0) || any(uv > 1.0) ? float4(1.0, 1.0, 1.0, 0.0)
+                                              : shadowTints.SampleLevel(clampSampler, float3(uv, float(cascade)), 0.0);
+    }
+};
+
+struct AtlasTints : ITintMap
+{
+    float4 tile;
+
+    float4 tintAt(float2 uv)
+    {
+        return localShadowTints.SampleLevel(clampSampler, tile.xy + clamp(uv, 0.002, 0.998) * tile.zw, 0.0);
+    }
+};
+
+// The colour the sun reaches a surface with, through the blended surfaces before it.
+float3 sunTint(SceneData* scene, Surface surface)
+{
+    if ((scene.sunFlags & shadowsTinted) == 0 || (scene.sunFlags & sunCastsShadows) == 0 || surface.viewDistance >= scene.shadowDistance)
+    {
+        return float3(1.0);
+    }
+    for (uint cascade = 0; cascade < cascadeCount; ++cascade)
+    {
+        if (surface.viewDistance < scene.cascadeSplits[cascade])
+        {
+            const float texelSize = scene.cascadeTexelSizes[cascade];
+            const ShadowReceiver receiver =
+                parallelReceiver(scene.cascadeViewProjections[cascade], surface.position + surface.normal * texelSize * 1.5, surface.normal, 0.0);
+            float mapSize;
+            float tintSize;
+            float height;
+            float layers;
+            shadowMap.GetDimensions(mapSize, height, layers);
+            shadowTints.GetDimensions(tintSize, height, layers);
+            CascadeTints map;
+            map.cascade = cascade;
+            const float wide = scene.sunSoftness / (texelSize * mapSize);
+            const float3 tint = shadowTint(map, receiver, 0.001, wide * max(receiver.distanceAt(receiver.depth), 0.0), wide, 1.0 / tintSize,
+                                           tapTurn(surface.fragmentCoordinate, scene.mixedFrame));
+            return lerp(float3(1.0), tint, saturate((scene.shadowDistance - surface.viewDistance) / (0.1 * scene.shadowDistance)));
+        }
+    }
+    return float3(1.0);
+}
+
+// The colour a local light reaches a surface with, as sunTint.
+float3 localTint(SceneData* scene, Surface surface, Light light, float3 toSurface)
+{
+    if ((scene.sunFlags & shadowsTinted) == 0 || light.firstShadowView < 0)
+    {
+        return float3(1.0);
+    }
+    const ShadowView shadow = scene.shadowViews[uint(light.firstShadowView) + (light.spotScale == 0.0 ? cubeFace(toSurface) : 0)];
+    float width;
+    float height;
+    localShadowTints.GetDimensions(width, height);
+    const float tilePixels = shadow.tile.z * width;
+    const LocalShadowPoint point = localShadowPoint(shadow.viewProjection, surface.position, surface.normal, tilePixels);
+    if (point.clip.w <= 0.0)
+    {
+        return float3(1.0);
+    }
+    const ShadowReceiver receiver =
+        perspectiveReceiver(shadow.viewProjection, point.clip, point.depth, point.position - light.position, surface.normal);
+    AtlasTints map;
+    map.tile = shadow.tile;
+    const float wide = light.size * 0.25 * length(shadow.viewProjection[0].xyz) / point.clip.w;
+    return shadowTint(map, receiver, 1e-6, wide * 3.0, wide, 1.0 / tilePixels, tapTurn(surface.fragmentCoordinate, scene.mixedFrame));
+}
+
 float sunShadow(SceneData* scene, Surface surface)
 {
     if ((scene.sunFlags & sunCastsShadows) == 0 || surface.viewDistance >= scene.shadowDistance)
@@ -271,11 +348,14 @@ float3 localLights<Model : ILightModel>(SceneData* scene, Surface surface, Model
         {
             continue;
         }
+        float3 tint = float3(1.0);
         if (model.shadowed())
         {
-            attenuation *= localShadow(scene, seenFrom(surface, model, direction), light, -toLight);
+            const Surface seen = seenFrom(surface, model, direction);
+            attenuation *= localShadow(scene, seen, light, -toLight);
+            tint = localTint(scene, seen, light, -toLight);
         }
-        luminance += model.shade(surface, direction, light.intensity, attenuation, false);
+        luminance += model.shade(surface, direction, light.intensity * tint, attenuation, false);
     }
     return luminance;
 }
@@ -574,8 +654,15 @@ public float3 shadeLights<Model : ILightModel>(SceneData* scene, Surface surface
     if ((scene.sunFlags & sunEnabled) != 0)
     {
         const float3 toSun = -scene.sunDirection;
-        const float lit = model.shadowed() ? sunShadow(scene, seenFrom(surface, model, toSun)) : 1.0;
-        luminance += model.shade(surface, toSun, scene.sunIlluminance, lit, true);
+        float lit = 1.0;
+        float3 tint = float3(1.0);
+        if (model.shadowed())
+        {
+            const Surface seen = seenFrom(surface, model, toSun);
+            lit = sunShadow(scene, seen);
+            tint = sunTint(scene, seen);
+        }
+        luminance += model.shade(surface, toSun, scene.sunIlluminance * tint, lit, true);
     }
     return luminance;
 }

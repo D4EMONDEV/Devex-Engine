@@ -13,6 +13,7 @@ DEVEX_REFLECT(SkinnedMeshRenderer)
                {.hidden = true})
         .field("blend_shape_names", &SkinnedMeshRenderer::blendShapeNames, {.hidden = true})
         .field("blend_shape_weights", &SkinnedMeshRenderer::blendShapeWeights, {.hidden = true})
+        .field("cast_shadows", &SkinnedMeshRenderer::castShadows, {.group = "Lighting"})
         .field("lod_bias", &SkinnedMeshRenderer::lodBias, {.group = "Level of Detail"});
 }
 

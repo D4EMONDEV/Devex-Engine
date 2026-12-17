@@ -140,3 +140,45 @@ public float softShadow<Map : IShadowMap>(Map map, ShadowReceiver receiver, floa
     }
     return lit / float(filterTaps);
 }
+
+// What the blended surfaces before a point let through of a light: the least of each channel, and how near the light the nearest
+// one is, from 0 for none to 1 at the light.
+public interface ITintMap
+{
+    float4 tintAt(float2 uv);
+};
+
+// The colour the light reaches the point with, softened as its shadow is. `margin` is how much nearer than the point a surface
+// is to tint it, so that none tints itself.
+public float3 shadowTint<Map : ITintMap>(Map map, ShadowReceiver receiver, float margin, float reach, float wide, float texel, float turn)
+{
+    float radius = texel;
+    if (wide > 0.0)
+    {
+        const float around = clamp(reach, texel, 0.1);
+        float gaps = 0.0;
+        float distances = 0.0;
+        for (uint tap = 0; tap < 8; ++tap)
+        {
+            const float2 offset = diskTap(tap, 8, turn) * around;
+            const float depth = receiver.depth + dot(receiver.slope, offset);
+            const float4 kept = map.tintAt(receiver.uv + offset);
+            if (kept.a > (1.0 - depth) * 1.002 + margin)
+            {
+                const float away = receiver.distanceAt(1.0 - kept.a);
+                gaps += max(receiver.distanceAt(depth) - away, 0.0);
+                distances += receiver.parallel ? 1.0 : away;
+            }
+        }
+        radius = clamp(gaps / max(distances, 1e-4) * wide, texel, around);
+    }
+    float3 tint = float3(0.0);
+    for (uint tap = 0; tap < 12; ++tap)
+    {
+        const float2 offset = diskTap(tap, 12, turn) * radius;
+        const float depth = receiver.depth + dot(receiver.slope, offset);
+        const float4 kept = map.tintAt(receiver.uv + offset);
+        tint += kept.a > (1.0 - depth) * 1.002 + margin ? kept.rgb : float3(1.0);
+    }
+    return tint / 12.0;
+}

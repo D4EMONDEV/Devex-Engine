@@ -3,6 +3,7 @@
 // a storage buffer from the first its draw names, and the view at a dynamic offset of its own.
 
 import surface_details;
+import surface_shading;
 
 struct Instance
 {
@@ -60,6 +61,7 @@ SamplerState baseColorSampler;
 ConstantBuffer<DrawData> draw;
 
 static const uint alphaModeMask = 1;
+static const uint alphaModeBlend = 2;
 
 struct VertexInput
 {
@@ -117,8 +119,13 @@ void shadowFragment(ShadowVertex input)
 {
     // Cut-out materials cast shadows only where they are opaque.
     const float2 uv = (material.features & featureUvTransform) != 0 ? input.uv * material.details[0].xy + material.details[0].zw : input.uv;
-    const float alpha = material.baseColorFactor.a * baseColorTexture.Sample(baseColorSampler, uv).a;
-    if (material.alphaMode == alphaModeMask && alpha < material.alphaCutoff)
+    const float4 color = material.baseColorFactor * baseColorTexture.Sample(baseColorSampler, uv);
+    if (material.alphaMode == alphaModeMask && color.a < material.alphaCutoff)
+    {
+        discard;
+    }
+    // Blended ones shade as much as they stop, without their colour.
+    if (material.alphaMode == alphaModeBlend && !shadesTexel(color.rgb, color.a, input.position.xy))
     {
         discard;
     }

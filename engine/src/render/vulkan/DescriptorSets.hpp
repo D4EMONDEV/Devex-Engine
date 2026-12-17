@@ -62,6 +62,9 @@ public:
     static constexpr std::uint32_t screenReflectionBinding = 15;
     // The scene of the frame before its blended surfaces, which those that bend it read.
     static constexpr std::uint32_t screenBinding = 16;
+    // What blended surfaces let through of the lights, beside their shadow maps.
+    static constexpr std::uint32_t shadowTintsBinding = 17;
+    static constexpr std::uint32_t localShadowTintsBinding = 18;
     static constexpr std::uint32_t postChainLength = 7;
     // How many halvings the bloom is built from.
     static constexpr std::uint32_t bloomLevels = 5;
@@ -86,6 +89,8 @@ public:
         std::array<VkImageView, postChainLength> post{};
         VkImageView screenReflection = VK_NULL_HANDLE;
         VkImageView screen = VK_NULL_HANDLE;
+        VkImageView shadowTints = VK_NULL_HANDLE;
+        VkImageView localShadowTints = VK_NULL_HANDLE;
 
         [[nodiscard]] bool operator==(const FrameImages&) const noexcept = default;
     };

@@ -6750,6 +6750,21 @@ Choix de l'utilisateur : **tout renvoie la lumière sauf les personnages animés
   lampe. Le décalage qui évite qu'une surface s'ombre elle-même était fixe en profondeur, or la profondeur se tasse au loin. Il
   vaut désormais un texel de la carte, dans les trois moteurs de rendu.
 
+**Les ombres colorées** : une surface transparente ne laissait aucune ombre ; elle teinte désormais la lumière.
+
+- **Ce qui passe** : `(1 − alpha) × mélange(blanc, couleur, 2 × alpha)`. Une vitre presque claire assombrit à peine, un vitrail à
+  deux cinquièmes colore franchement. Une surface sans éclairage (*Unshaded*) reste une enseigne et n'ombre rien.
+- **Vulkan** garde, à côté de chaque carte d'ombre, une image deux fois moins fine : la couleur qui passe, et dans l'alpha la
+  distance de la vitre la plus proche de la lumière, pour ne pas teinter ce qui se tient devant elle. Elle n'existe que si une
+  surface transparente porte une ombre, et elle est gardée d'une image à l'autre comme l'ombre. Le brouillard volumétrique la lit
+  aussi : des rayons colorés traversent la poussière.
+- **La couleur la plus sombre gagne** plutôt que le produit : les deux faces d'une vitre épaisse comptent pour une, ce que les
+  tests ont montré (0,36 de lumière au lieu de 0,6).
+- **WebGPU et OpenGL** n'ont pas de texture libre : la vitre y cache une part des texels de la carte d'ombre, en damier que le
+  filtre lisse. L'ombre est grise, aussi foncée que la vitre arrête de lumière.
+- **Les shaders transparents du projet** ne disent pas ce qu'ils laissent passer : ils n'ombrent toujours rien.
+- **`cast_shadows`** sur les rendus de maillages, vrai par défaut, comme le *Cast Shadow* de Godot.
+
 ## Le web et Android comme Godot les exporte — décidé le 2026-11-29
 
 Trouvé en essayant la 0.13.1 installée, et décidé avec l'utilisateur :

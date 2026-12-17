@@ -2097,6 +2097,28 @@ core::Result<void> VulkanRenderer::createDefaultResources()
     }
     m_emptyShadowAtlas = std::move(*emptyAtlas);
 
+    // What blended surfaces let through when there is none: never read, the shaders knowing it.
+    for (const auto& [made, layers] : {std::pair{&m_noCascadeTints, cascadeCount}, std::pair{&m_noAtlasTints, 1u}})
+    {
+        core::Result<Image> none = Image::create(m_device, m_allocator, {.format = sceneFormat,
+                                                                         .extent = {1, 1},
+                                                                         .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                                                                         .layers = layers});
+        if (!none)
+        {
+            return std::unexpected(none.error());
+        }
+        const VkImage handle = none->handle();
+        if (core::Result<void> prepared = m_upload.submit([&](VkCommandBuffer commandBuffer) {
+                transitionImage(commandBuffer, handle, ImageState::Undefined, ImageState::ShaderReadOnly);
+            });
+            !prepared)
+        {
+            return prepared;
+        }
+        *made = std::move(*none);
+    }
+
     m_defaultMaterial = m_materials.insert(MaterialDesc{
         .baseColorFactor = {0.72f, 0.74f, 0.78f, 1.0f},
         .roughnessFactor = 0.6f,
@@ -2286,6 +2308,21 @@ core::Result<void> VulkanRenderer::createScenePipelines()
     GraphicsPipelineConfig localShadowConfig = shadowConfig;
     localShadowConfig.vertexEntry = "localVertex";
     core::Result<Pipeline> localShadow = createGraphicsPipeline(device, localShadowConfig);
+    GraphicsPipelineConfig shadowTintConfig{
+        .shaderPath = shadowConfig.shaderPath,
+        .fragmentEntry = "tintFragment",
+        .setLayouts = globalOnly,
+        .pushConstantSize = sizeof(DrawPushConstants),
+        .colorFormat = sceneFormat,
+        .filterBlend = true,
+        .cullMode = VK_CULL_MODE_NONE,
+        .depthTest = false,
+        .depthWrite = false,
+        .depthClamp = m_device.supportsDepthClamp(),
+    };
+    core::Result<Pipeline> shadowTint = createGraphicsPipeline(device, shadowTintConfig);
+    shadowTintConfig.vertexEntry = "localVertex";
+    core::Result<Pipeline> localShadowTint = createGraphicsPipeline(device, shadowTintConfig);
 
     // The instances the GPU culled draw the same way, reading what each needs from the instances of
     // the frame rather than from their push constants.
@@ -2486,6 +2523,8 @@ core::Result<void> VulkanRenderer::createScenePipelines()
                                            &ambientOcclusion,
                                            &shadow,
                                            &localShadow,
+                                           &shadowTint,
+                                           &localShadowTint,
                                            &sky,
                                            &luminance,
                                            &pick,
@@ -2535,6 +2574,8 @@ core::Result<void> VulkanRenderer::createScenePipelines()
     m_aoPipeline = std::move(*ambientOcclusion);
     m_localShadowPipeline = std::move(*localShadow);
     m_shadowPipeline = std::move(*shadow);
+    m_shadowTintPipeline = std::move(*shadowTint);
+    m_localShadowTintPipeline = std::move(*localShadowTint);
     m_skyPipeline = std::move(*sky);
     m_luminancePipeline = std::move(*luminance);
     m_pickPipeline = std::move(*pick);
@@ -4066,6 +4107,9 @@ void VulkanRenderer::writeSceneData(FrameContext& frame,
         scene.sunSoftness = shadowSoftness(sun);
     }
 
+    m_shadowsTinted = std::ranges::any_of(m_world.meshes, [this](const MeshInstance& instance) { return tintsShadows(instance); });
+    scene.sunFlags |= m_shadowsTinted ? shadowsTintedFlag : 0u;
+
     const RenderEnvironment& environment = m_world.environment;
     scene.environmentIntensity = environment.intensity;
     scene.environmentColor = environment.color;
@@ -4185,6 +4229,14 @@ bool VulkanRenderer::isBlended(const MeshInstance& instance) const noexcept
     return material != nullptr && material->alphaMode == asset::AlphaMode::Blend;
 }
 
+bool VulkanRenderer::tintsShadows(const MeshInstance& instance) const noexcept
+{
+    // Those of the shaders of the project may be anything: only the standard material says what it lets through.
+    const MaterialDesc* const material = m_materials.find(instance.material);
+    return instance.castShadows && material != nullptr && material->alphaMode == asset::AlphaMode::Blend &&
+           (material->features & asset::surface::unshaded) == 0 && shaderOf(material, asset::ShaderKind::Spatial) == nullptr;
+}
+
 math::Aabb VulkanRenderer::worldBounds(const MeshInstance& instance) const noexcept
 {
     const GpuMesh* const mesh = m_meshes.find(instance.mesh);
@@ -4284,7 +4336,7 @@ core::Result<void> VulkanRenderer::prepareCulling(FrameContext& frame, bool draw
             .batch = found->second,
             .vertices = mesh.vertexAddress(),
             .flags = rejected ? 0u
-                              : cullCamera | cullShadows | (skinned ? cullSkinned : 0u) |
+                              : cullCamera | (instance.castShadows ? cullShadows : 0u) | (skinned ? cullSkinned : 0u) |
                                     (instance.objectId == 0 ||
                                              !std::ranges::binary_search(frame.occludedKeys,
                                                                          instanceKey(instance))
@@ -4501,6 +4553,8 @@ std::uint32_t VulkanRenderer::drawCulled(VkCommandBuffer commandBuffer, const Fr
         break;
     case MeshPass::Transparent:
     case MeshPass::SelectionMask:
+    case MeshPass::ShadowTint:
+    case MeshPass::LocalShadowTint:
         break;
     }
     if (view == noCullView)
@@ -4552,19 +4606,19 @@ std::span<const std::uint32_t> VulkanRenderer::instancesOf(MeshPass pass,
     // the whole world rather than at what a view keeps.
     const bool culled = pass == MeshPass::Prepass || pass == MeshPass::Scene ||
                         pass == MeshPass::Transparent || pass == MeshPass::Shadow ||
-                        pass == MeshPass::LocalShadow;
+                        pass == MeshPass::LocalShadow || pass == MeshPass::ShadowTint || pass == MeshPass::LocalShadowTint;
     const auto visible = [&](const MeshInstance& instance) {
         if (!culled)
         {
             return true;
         }
         const math::Aabb bounds = worldBounds(instance);
-        if (pass == MeshPass::Shadow)
+        if (pass == MeshPass::Shadow || pass == MeshPass::ShadowTint)
         {
             return m_cascadeFrustums[std::min<std::size_t>(cascade, cascadeCount - 1)]
                 .intersectsSides(bounds);
         }
-        if (pass == MeshPass::LocalShadow)
+        if (pass == MeshPass::LocalShadow || pass == MeshPass::LocalShadowTint)
         {
             // A local light reaches only as far as its view: what is outside it casts nothing.
             return cascade < m_shadowViewFrustums.size() &&
@@ -4575,17 +4629,29 @@ std::span<const std::uint32_t> VulkanRenderer::instancesOf(MeshPass pass,
 
     const auto castsNoShadow = [this](const MeshInstance& instance) {
         const GpuShader* const shader = shaderOf(instance.material, asset::ShaderKind::Spatial);
-        return shader != nullptr && !shader->castsShadows;
+        return !instance.castShadows || (shader != nullptr && !shader->castsShadows);
     };
+    if (pass == MeshPass::ShadowTint || pass == MeshPass::LocalShadowTint)
+    {
+        // In any order: the least they let through is kept.
+        for (const std::uint32_t index : m_cpuInstances)
+        {
+            if (tintsShadows(m_world.meshes[index]) && visible(m_world.meshes[index]))
+            {
+                m_passInstances.push_back(index);
+            }
+        }
+        return m_passInstances;
+    }
     if (pass != MeshPass::Transparent)
     {
         const auto consider = [&](std::uint32_t index) {
-            // Blended surfaces have their own pass, and cast no shadow: a pane of glass that
+            // Blended surfaces have their own pass, and tint the light rather than stop it: a pane of glass that
             // darkened the ground under it would look like a wall.
             const bool skipped = ((pass == MeshPass::Scene || pass == MeshPass::Shadow ||
                                    pass == MeshPass::LocalShadow || pass == MeshPass::Prepass) &&
                                   isBlended(m_world.meshes[index])) ||
-                                 // Shaders with shadows_disabled cast none.
+                                 // Nor do those told not to, and shaders with shadows_disabled.
                                  ((pass == MeshPass::Shadow || pass == MeshPass::LocalShadow) &&
                                   castsNoShadow(m_world.meshes[index]));
             if (skipped)
@@ -4690,6 +4756,9 @@ std::uint32_t VulkanRenderer::drawMeshes(VkCommandBuffer commandBuffer, VkDevice
             case MeshPass::SelectionMask:
                 own = &shader->mask;
                 break;
+            case MeshPass::ShadowTint:
+            case MeshPass::LocalShadowTint:
+                break;
             }
             if (own == nullptr || !own->has_value())
             {
@@ -4731,6 +4800,12 @@ std::uint32_t VulkanRenderer::drawMeshes(VkCommandBuffer commandBuffer, VkDevice
                 break;
             case MeshPass::SelectionMask:
                 pipeline = &*m_selectionMaskPipeline;
+                break;
+            case MeshPass::ShadowTint:
+                pipeline = &*m_shadowTintPipeline;
+                break;
+            case MeshPass::LocalShadowTint:
+                pipeline = &*m_localShadowTintPipeline;
                 break;
             }
         }
@@ -5244,6 +5319,32 @@ core::Result<void> VulkanRenderer::ensureKeptShadows()
     return {};
 }
 
+core::Result<void> VulkanRenderer::ensureKeptTints()
+{
+    if (m_keptCascadeTints && m_keptAtlasTints)
+    {
+        return {};
+    }
+    core::Result<Image> cascades = Image::create(m_device, m_allocator, cascadeTintsConfig);
+    if (!cascades)
+    {
+        return std::unexpected(cascades.error());
+    }
+    core::Result<Image> atlas = Image::create(m_device, m_allocator, atlasTintsConfig);
+    if (!atlas)
+    {
+        return std::unexpected(atlas.error());
+    }
+    m_keptCascadeTints = std::move(*cascades);
+    m_keptAtlasTints = std::move(*atlas);
+    m_keptCascadeTintsState = ImageState::Undefined;
+    m_keptAtlasTintsState = ImageState::Undefined;
+    // Drawn with the shadows, which are then drawn again.
+    m_keptCascadesKey.reset();
+    m_keptAtlasKey.reset();
+    return {};
+}
+
 std::optional<std::uint64_t> VulkanRenderer::shadowCastersKey() const
 {
     // Eight bytes at a time: a scene of thousands of instances hashes in a fraction of a millisecond.
@@ -5270,9 +5371,9 @@ std::optional<std::uint64_t> VulkanRenderer::shadowCastersKey() const
         {
             return std::nullopt;
         }
-        const std::array<std::uint32_t, 7> fields{instance.mesh.index, instance.mesh.generation, instance.submesh,
+        const std::array<std::uint32_t, 8> fields{instance.mesh.index, instance.mesh.generation, instance.submesh,
                                                   instance.material.index, instance.material.generation, instance.firstBone,
-                                                  instance.boneCount};
+                                                  instance.boneCount, instance.castShadows ? 1u : 0u};
         add(fields.data(), sizeof(fields));
         add(&instance.transform, sizeof(instance.transform));
     }

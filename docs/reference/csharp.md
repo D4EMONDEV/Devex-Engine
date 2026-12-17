@@ -1642,6 +1642,7 @@ The MeshRenderer component of an entity, read and written in place: `entity.Get<
 | --- | --- |
 | `NativeStringList BlendShapeNames { get; }` | The blend_shape_names field. |
 | `NativeList<float> BlendShapeWeights { get; }` | The blend_shape_weights field. |
+| `ref bool CastShadows { get; }` | The cast_shadows field. |
 | `NativeStringList InstanceShaderParameters { get; }` | The instance_shader_parameters field. |
 | `NativeList<Vec4> InstanceShaderValues { get; }` | The instance_shader_values field. |
 | `ref float LodBias { get; }` | The lod_bias field. |
@@ -2628,6 +2629,7 @@ The SkinnedMeshRenderer component of an entity, read and written in place: `enti
 | `NativeStringList BlendShapeNames { get; }` | The blend_shape_names field. |
 | `NativeList<float> BlendShapeWeights { get; }` | The blend_shape_weights field. |
 | `NativeEntityList Bones { get; }` | The bones field. |
+| `ref bool CastShadows { get; }` | The cast_shadows field. |
 | `NativeStringList InstanceShaderParameters { get; }` | The instance_shader_parameters field. |
 | `NativeList<Vec4> InstanceShaderValues { get; }` | The instance_shader_values field. |
 | `ref float LodBias { get; }` | The lod_bias field. |

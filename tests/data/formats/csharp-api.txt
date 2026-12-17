@@ -1415,6 +1415,7 @@ Devex.MeshCollider: public Boolean& get_Trigger()
 Devex.MeshCollider: public Devex.AssetId& get_Mesh()
 Devex.MeshCollider: public static System.String get_TypeName()
 Devex.MeshCollider: public static UInt64 get_LayoutHash()
+Devex.MeshRenderer: Boolean& CastShadows
 Devex.MeshRenderer: Devex.AssetId& Material
 Devex.MeshRenderer: Devex.AssetId& Mesh
 Devex.MeshRenderer: Devex.MeshRenderer At(Void*)
@@ -1425,6 +1426,7 @@ Devex.MeshRenderer: Devex.NativeStringList InstanceShaderParameters
 Devex.MeshRenderer: Single& LodBias
 Devex.MeshRenderer: System.String TypeName
 Devex.MeshRenderer: UInt64 LayoutHash
+Devex.MeshRenderer: public Boolean& get_CastShadows()
 Devex.MeshRenderer: public Devex.AssetId& get_Material()
 Devex.MeshRenderer: public Devex.AssetId& get_Mesh()
 Devex.MeshRenderer: public Devex.NativeList`1[Devex.Vec4] get_InstanceShaderValues()
@@ -2251,6 +2253,7 @@ Devex.Screen: public static Devex.Vec2 get_UsableSize()
 Devex.Screen: public static Single get_DisplayScale()
 Devex.Screen: public static Single get_FrameRate()
 Devex.Screen: public static Void set_Fullscreen(Boolean)
+Devex.SkinnedMeshRenderer: Boolean& CastShadows
 Devex.SkinnedMeshRenderer: Devex.AssetId& Material
 Devex.SkinnedMeshRenderer: Devex.AssetId& Mesh
 Devex.SkinnedMeshRenderer: Devex.NativeEntityList Bones
@@ -2262,6 +2265,7 @@ Devex.SkinnedMeshRenderer: Devex.SkinnedMeshRenderer At(Void*)
 Devex.SkinnedMeshRenderer: Single& LodBias
 Devex.SkinnedMeshRenderer: System.String TypeName
 Devex.SkinnedMeshRenderer: UInt64 LayoutHash
+Devex.SkinnedMeshRenderer: public Boolean& get_CastShadows()
 Devex.SkinnedMeshRenderer: public Devex.AssetId& get_Material()
 Devex.SkinnedMeshRenderer: public Devex.AssetId& get_Mesh()
 Devex.SkinnedMeshRenderer: public Devex.NativeEntityList get_Bones()

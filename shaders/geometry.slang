@@ -120,7 +120,7 @@ float3 cutoutOf(DrawData draw, Vertex vertex, uint vertexIndex)
 {
     const Material material = draw.scene->materials[draw.material];
     float3 cutout = float3(vertex.u, vertex.v, 1.0);
-    if (material.alphaMode != alphaModeMask || material.features == 0)
+    if (material.features == 0)
     {
         return cutout;
     }
@@ -137,6 +137,14 @@ float3 cutoutOf(DrawData draw, Vertex vertex, uint vertexIndex)
         cutout.z = color.a;
     }
     return cutout;
+}
+
+// What a blended material lets through of the light that meets it in a view of shadows, and how near the light it is.
+public float4 shadowTintOf(SceneData* scene, uint materialIndex, ShadowVertex input)
+{
+    let material = scene->materials[materialIndex];
+    const float4 color = material.baseColorFactor * sampleTexture(material.baseColorTexture, input.cutout.xy);
+    return float4(transmitted(color.rgb, color.a * input.cutout.z), 1.0 - input.position.z);
 }
 
 // Cut-out materials keep only what is opaque, in every pass.

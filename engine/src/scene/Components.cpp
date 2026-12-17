@@ -21,6 +21,7 @@ DEVEX_REFLECT(MeshRenderer)
         .field("instance_shader_values", &MeshRenderer::instanceShaderValues, {.hidden = true})
         .field("blend_shape_names", &MeshRenderer::blendShapeNames, {.hidden = true})
         .field("blend_shape_weights", &MeshRenderer::blendShapeWeights, {.hidden = true})
+        .field("cast_shadows", &MeshRenderer::castShadows, {.group = "Lighting"})
         .field("lod_bias", &MeshRenderer::lodBias, {.group = "Level of Detail"});
 }
 

@@ -34,6 +34,8 @@ struct DEVEX_API SkinnedMeshRenderer
     std::vector<std::string> blendShapeNames;
     std::vector<float> blendShapeWeights;
     float lodBias = 1.0f;
+    // As the one of a MeshRenderer.
+    bool castShadows = true;
 };
 DEVEX_DECLARE_ENGINE_REFLECTION(SkinnedMeshRenderer);
 

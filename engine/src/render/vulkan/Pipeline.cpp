@@ -273,6 +273,16 @@ core::Result<Pipeline> createGraphicsPipeline(VkDevice device, const GraphicsPip
         blended.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
         blended.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
     }
+    if (config.filterBlend)
+    {
+        blended.blendEnable = VK_TRUE;
+        blended.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+        blended.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+        blended.colorBlendOp = VK_BLEND_OP_MIN;
+        blended.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        blended.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        blended.alphaBlendOp = VK_BLEND_OP_MAX;
+    }
     const std::span<const VkFormat> formats =
         !config.colorFormats.empty() ? config.colorFormats
                                      : std::span<const VkFormat>(&config.colorFormat, 1);

@@ -35,6 +35,27 @@ void setViewport(VkCommandBuffer commands, math::Extent2D size)
     vkCmdSetScissor(commands, 0, 1, &scissor);
 }
 
+// What the lights are filtered by starts clear: white, with nothing near.
+void beginTints(VkCommandBuffer commands, VkImageView target, math::Extent2D size)
+{
+    const VkRenderingAttachmentInfo color{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = target,
+        .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+        .clearValue = {.color = {.float32 = {1.0f, 1.0f, 1.0f, 0.0f}}},
+    };
+    const VkRenderingInfo renderingInfo{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+        .renderArea = {.extent = {size.width, size.height}},
+        .layerCount = 1,
+        .colorAttachmentCount = 1,
+        .pColorAttachments = &color,
+    };
+    vkCmdBeginRendering(commands, &renderingInfo);
+}
+
 } // namespace
 
 // Data shared by the passes of one view. This object stays alive until graph.execute has
@@ -94,6 +115,10 @@ struct VulkanRenderer::FrameGraph
     RenderGraph::ImageId shadowMap = 0;
     const Image* shadowImage = nullptr;
     std::optional<RenderGraph::ImageId> shadowAtlas;
+    // What blended surfaces let through of the lights, when some do.
+    std::optional<RenderGraph::ImageId> cascadeTints;
+    const Image* cascadeTintsImage = nullptr;
+    std::optional<RenderGraph::ImageId> atlasTints;
     RenderGraph::ImageId sceneColor = 0;
     RenderGraph::ImageId depth = 0;
     RenderGraph::ImageId velocity = 0;
@@ -166,6 +191,21 @@ core::Result<void> VulkanRenderer::createFrameImages(FrameGraph& view)
                   .usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
               })
             : 0;
+    std::array<std::size_t, 2> tintIndices{};
+    if (m_shadowsTinted)
+    {
+        if (view.keepShadows)
+        {
+            if (core::Result<void> ensured = ensureKeptTints(); !ensured)
+            {
+                return std::unexpected(ensured.error());
+            }
+        }
+        else
+        {
+            tintIndices = {create(cascadeTintsConfig), create(atlasTintsConfig)};
+        }
+    }
     const bool screenRead = readsScreen();
     const std::size_t sceneColorIndex = create({
         .format = sceneFormat,
@@ -354,6 +394,16 @@ core::Result<void> VulkanRenderer::createFrameImages(FrameGraph& view)
             ? std::optional(view.graph.importImage(m_keptAtlas->handle(), m_keptAtlas->view(),
                                                    depthFormat, m_keptAtlasState))
             : std::optional(*view.created[shadowAtlasIndex]);
+    if (m_shadowsTinted)
+    {
+        view.cascadeTints = view.keepShadows ? view.graph.importImage(m_keptCascadeTints->handle(), m_keptCascadeTints->view(),
+                                                                      sceneFormat, m_keptCascadeTintsState)
+                                             : *view.created[tintIndices[0]];
+        view.cascadeTintsImage = view.keepShadows ? &*m_keptCascadeTints : view.graph.image(*view.cascadeTints);
+        view.atlasTints = view.keepShadows ? view.graph.importImage(m_keptAtlasTints->handle(), m_keptAtlasTints->view(),
+                                                                    sceneFormat, m_keptAtlasTintsState)
+                                           : *view.created[tintIndices[1]];
+    }
     view.sceneColor = *view.created[sceneColorIndex];
     view.depth = *view.created[depthIndex];
     view.velocity = *view.created[velocityIndex];
@@ -547,6 +597,8 @@ void VulkanRenderer::bindFrameImages(FrameGraph& view)
             view.antialiased ? m_history[writeSlot]->view() : view.graph.view(view.sceneColor),
         .screenReflection = m_screenReflections->view(),
         .screen = view.screenIndex ? view.graph.view(*view.created[*view.screenIndex]) : m_whiteImage->view(),
+        .shadowTints = view.cascadeTints ? view.graph.view(*view.cascadeTints) : m_noCascadeTints->view(),
+        .localShadowTints = view.atlasTints ? view.graph.view(*view.atlasTints) : m_noAtlasTints->view(),
     };
     for (std::uint32_t level = 0; level < DescriptorSets::bloomLevels; ++level)
     {
@@ -615,6 +667,21 @@ void VulkanRenderer::addShadowPasses(FrameGraph& view)
                                    vkCmdEndRendering(commands);
                                }
                            });
+        if (view.cascadeTints)
+        {
+            view.graph.addPass("Shadow tints", {{*view.cascadeTints, ImageAccess::ColorAttachment}},
+                               [&](VkCommandBuffer commands)
+                               {
+                                   const math::Extent2D size = cascadeTintsConfig.extent;
+                                   for (std::uint32_t cascade = 0; cascade < cascadeCount; ++cascade)
+                                   {
+                                       beginTints(commands, view.cascadeTintsImage->subview(VK_IMAGE_VIEW_TYPE_2D, 0, 1, cascade, 1), size);
+                                       setViewport(commands, size);
+                                       drawMeshes(commands, view.sceneData, view.boneMatrices, MeshPass::ShadowTint, cascade, view.frameSlot);
+                                       vkCmdEndRendering(commands);
+                                   }
+                               });
+        }
     }
 
     if (view.drawAtlas)
@@ -669,6 +736,29 @@ void VulkanRenderer::addShadowPasses(FrameGraph& view)
                 }
                 vkCmdEndRendering(commands);
             });
+        if (view.atlasTints)
+        {
+            view.graph.addPass("Local shadow tints", {{*view.atlasTints, ImageAccess::ColorAttachment}},
+                               [&](VkCommandBuffer commands)
+                               {
+                                   const math::Extent2D size = atlasTintsConfig.extent;
+                                   beginTints(commands, view.graph.view(*view.atlasTints), size);
+                                   for (std::uint32_t lightView = 0; lightView < m_shadowViews.size(); ++lightView)
+                                   {
+                                       const math::Vec4 tile = m_shadowViews[lightView].tile * static_cast<float>(size.width);
+                                       const VkViewport viewport{.x = tile.x, .y = tile.y, .width = tile.z, .height = tile.w, .maxDepth = 1.0f};
+                                       const VkRect2D scissor{
+                                           .offset = {static_cast<std::int32_t>(tile.x), static_cast<std::int32_t>(tile.y)},
+                                           .extent = {static_cast<std::uint32_t>(tile.z), static_cast<std::uint32_t>(tile.w)},
+                                       };
+                                       vkCmdSetViewport(commands, 0, 1, &viewport);
+                                       vkCmdSetScissor(commands, 0, 1, &scissor);
+                                       view.drawCalls += drawMeshes(commands, view.sceneData, view.boneMatrices,
+                                                                    MeshPass::LocalShadowTint, lightView, view.frameSlot);
+                                   }
+                                   vkCmdEndRendering(commands);
+                               });
+        }
     }
 }
 
@@ -807,7 +897,12 @@ void VulkanRenderer::addLightingPasses(FrameGraph& view)
     // and the sky read it.
     if (m_volumetricFogThisFrame && view.extraView == nullptr)
     {
-        view.graph.addPass("Volumetric fog", {{view.shadowMap, ImageAccess::ComputeRead}},
+        std::vector<std::pair<RenderGraph::ImageId, ImageAccess>> fogAccesses{{view.shadowMap, ImageAccess::ComputeRead}};
+        if (view.cascadeTints)
+        {
+            fogAccesses.push_back({*view.cascadeTints, ImageAccess::ComputeRead});
+        }
+        view.graph.addPass("Volumetric fog", std::move(fogAccesses),
                            [&](VkCommandBuffer commands)
                            {
                                m_volumetricFog->record(commands, view.sets[0], view.sets[1],
@@ -830,6 +925,11 @@ void VulkanRenderer::addScenePasses(FrameGraph& view)
     if (view.localShadows)
     {
         sceneAccesses.push_back({*view.shadowAtlas, ImageAccess::FragmentRead});
+    }
+    if (view.cascadeTints)
+    {
+        sceneAccesses.push_back({*view.cascadeTints, ImageAccess::FragmentRead});
+        sceneAccesses.push_back({*view.atlasTints, ImageAccess::FragmentRead});
     }
     if (view.occluded)
     {
@@ -999,6 +1099,11 @@ void VulkanRenderer::addScenePasses(FrameGraph& view)
     if (view.localShadows)
     {
         transparentAccesses.push_back({*view.shadowAtlas, ImageAccess::FragmentRead});
+    }
+    if (view.cascadeTints)
+    {
+        transparentAccesses.push_back({*view.cascadeTints, ImageAccess::FragmentRead});
+        transparentAccesses.push_back({*view.atlasTints, ImageAccess::FragmentRead});
     }
     if (view.occluded)
     {

@@ -36,6 +36,8 @@ inline constexpr std::uint32_t irradianceProbeVectors = 7;
 
 inline constexpr std::uint32_t sunEnabledFlag = 1;
 inline constexpr std::uint32_t sunCastsShadowsFlag = 2;
+// Blended surfaces tint the shadows of the frame, of the sun and of the local lights.
+inline constexpr std::uint32_t shadowsTintedFlag = 4;
 
 struct GpuSceneData
 {

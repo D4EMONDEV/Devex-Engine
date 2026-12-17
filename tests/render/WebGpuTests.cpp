@@ -103,6 +103,11 @@ TEST_CASE("WebGPU softens the shadows of large lights as Vulkan does", "[render]
     CHECK(difference.channels < std::size_t{320} * 240 * 4 / 50);
 }
 
+TEST_CASE("WebGPU shades what stands behind glass as much as the glass stops", "[render][gpu][webgpu][shadow]")
+{
+    devex::test::checkGlass(devex::render::RenderApi::WebGpu, false);
+}
+
 TEST_CASE("A scene drawn with half the pixels is stretched over the window, by WebGPU as by Vulkan", "[render][gpu][webgpu]")
 {
     const ErrorCapture capture;

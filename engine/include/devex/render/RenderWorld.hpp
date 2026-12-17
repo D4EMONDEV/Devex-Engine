@@ -432,6 +432,8 @@ struct DEVEX_API MeshInstance
     std::uint32_t instanceParameters = noInstanceParameters;
     // Multiplies the pixel error budget; zero keeps full detail, larger permits coarser meshes.
     float lodBias = 1.0f;
+    // Darkens what stands behind it in the light; a blended surface tints the light with its colour.
+    bool castShadows = true;
 };
 
 // A particle as the renderer draws it: a quad facing the camera, or lying as its batch says.

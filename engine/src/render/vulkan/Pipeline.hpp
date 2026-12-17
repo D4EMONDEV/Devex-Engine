@@ -62,6 +62,9 @@ struct GraphicsPipelineConfig
     // Both leave the alpha of the target.
     bool subtractiveBlend = false;
     bool multipliedBlend = false;
+    // For what filters a light: each channel keeps the least that passes, so that the two faces of a pane count for one, and the
+    // alpha the most.
+    bool filterBlend = false;
     VkCullModeFlags cullMode = VK_CULL_MODE_BACK_BIT;
     bool depthTest = true;
     bool depthWrite = true;

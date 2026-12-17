@@ -909,8 +909,8 @@ void GlRenderer::prepareMeshes(const ViewMatrices& matrices, const Frustum& frus
                              .instanceParameters = instanceParametersOf(m_world, entry.instance->instanceParameters)});
     }
 
-    // The casters of each view of the shadows, by batches as the camera's, after them: opaque and cut-out surfaces cast
-    // shadows, blended ones do not.
+    // The casters of each view of the shadows, by batches as the camera's, after them. Blended surfaces shade as much as they
+    // stop, in a pattern of texels: no texture is left to keep their colour in.
     struct ShadowViewOf
     {
         math::Mat4 drawn;
@@ -957,7 +957,7 @@ void GlRenderer::prepareMeshes(const ViewMatrices& matrices, const Frustum& frus
             const MaterialHandle material = m_materials.contains(instance.material) ? instance.material : m_defaultMaterial;
             const MaterialDesc& description = m_materials.find(material)->description;
             const GpuShader* const shader = shaderOf(description, asset::ShaderKind::Spatial);
-            if (shader != nullptr ? shader->transparent || !shader->castsShadows : description.alphaMode == asset::AlphaMode::Blend)
+            if (!instance.castShadows || (shader != nullptr ? shader->transparent || !shader->castsShadows : isUnshadedBlend(description)))
             {
                 continue;
             }

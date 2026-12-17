@@ -11,3 +11,8 @@ TEST_CASE("The shadow of a local light starts at the foot of what casts it", "[r
 {
     devex::test::checkContact(devex::render::RenderApi::Vulkan);
 }
+
+TEST_CASE("Stained glass colours the light that crosses it", "[render][gpu][shadow]")
+{
+    devex::test::checkGlass(devex::render::RenderApi::Vulkan, true);
+}

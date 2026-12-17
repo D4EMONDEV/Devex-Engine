@@ -226,6 +226,11 @@ TEST_CASE("OpenGL starts the shadows of local lights at the foot of what casts t
     devex::test::checkContact(devex::render::RenderApi::OpenGl);
 }
 
+TEST_CASE("OpenGL shades what stands behind glass as much as the glass stops", "[render][gpu][opengl][shadow]")
+{
+    devex::test::checkGlass(devex::render::RenderApi::OpenGl, false);
+}
+
 TEST_CASE("OpenGL draws lit meshes, their decals, their shadows, the fog and particles as Vulkan does", "[render][gpu][opengl]")
 {
     const ErrorCapture capture;

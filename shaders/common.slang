@@ -10,6 +10,8 @@ public static const uint alphaModeMask = 1;
 public static const uint alphaModeBlend = 2;
 public static const uint sunEnabled = 1;
 public static const uint sunCastsShadows = 2;
+// Blended surfaces tint the shadows of the frame.
+public static const uint shadowsTinted = 4;
 public static const uint atmosphereAir = 1;
 public static const uint atmosphereFog = 2;
 public static const uint atmosphereVolumetricFog = 4;
@@ -497,6 +499,12 @@ public Texture2D screenReflectionImage;
 // read; white when none does.
 [[vk::binding(16, 1)]]
 public Texture2D screenImage;
+// What blended surfaces let through of the sun in each cascade, and of the local lights in their tiles, as soft_shadow.slang's
+// ITintMap reads it.
+[[vk::binding(17, 1)]]
+public Texture2DArray shadowTints;
+[[vk::binding(18, 1)]]
+public Texture2D localShadowTints;
 // The image the tonemapping reads: what the antialiasing resolved, or the scene as it was drawn.
 [[vk::binding(9, 1)]]
 public Texture2D resolvedTexture;

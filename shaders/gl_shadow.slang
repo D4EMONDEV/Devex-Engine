@@ -3,6 +3,7 @@
 // attributes, laid out as those of gl_mesh.slang, and the bones from the same texture.
 
 import surface_details;
+import surface_shading;
 
 struct ViewData
 {
@@ -31,6 +32,7 @@ Sampler2D baseColorTexture;
 Sampler2D boneTexture;
 
 static const uint alphaModeMask = 1;
+static const uint alphaModeBlend = 2;
 static const uint bonesPerRow = 256;
 
 struct ShadowVertex
@@ -130,8 +132,13 @@ ShadowVertex skinnedShadowVertex(SkinnedInput input)
 void shadowFragment(ShadowVertex input)
 {
     // Cut-out materials cast shadows only where they are opaque.
-    const float alpha = material.baseColorFactor.a * baseColorTexture.Sample(input.cutout.xy).a * input.cutout.z;
-    if (material.alphaMode == alphaModeMask && alpha < material.alphaCutoff)
+    const float4 color = material.baseColorFactor * baseColorTexture.Sample(input.cutout.xy) * float4(1.0, 1.0, 1.0, input.cutout.z);
+    if (material.alphaMode == alphaModeMask && color.a < material.alphaCutoff)
+    {
+        discard;
+    }
+    // Blended ones shade as much as they stop, without their colour.
+    if (material.alphaMode == alphaModeBlend && !shadesTexel(color.rgb, color.a, input.position.xy))
     {
         discard;
     }

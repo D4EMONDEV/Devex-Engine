@@ -157,6 +157,62 @@ enum class Lamp
     });
 }
 
+// The same with a pane of glass for the board, two meters high, and a block that stands above it, between it and the light.
+[[nodiscard]] inline devex::render::CapturedImage drawGlass(devex::render::RenderApi api, Lamp lamp, devex::math::Vec4 color, float size = 0.0f,
+                                                            bool castShadows = true)
+{
+    devex::render::MaterialHandle glass;
+    return drawStage(
+        api,
+        [&](LightStage& stage) {
+            glass = stage.renderer.createMaterial({.baseColorFactor = color, .roughnessFactor = 1.0f, .alphaMode = devex::asset::AlphaMode::Blend});
+        },
+        [&](const LightStage& stage, devex::render::RenderWorld& world) {
+            lookDown(world, 6.0f);
+            world.meshes.push_back({.mesh = stage.plane, .material = stage.grey});
+            world.meshes.push_back({.mesh = stage.cube, .material = glass, .transform = box({-5.0f, 2.0f, -3.0f}, {6.0f, 0.05f, 6.0f}),
+                                    .castShadows = castShadows});
+            if (lamp == Lamp::Sun)
+            {
+                world.meshes.push_back({.mesh = stage.cube, .material = stage.grey, .transform = box({-3.5f, 3.0f, -2.0f}, {0.5f, 0.1f, 0.5f})});
+                world.sun.direction = {1.0f, -1.0f, 0.0f};
+                world.sun.illuminance = devex::math::Vec3{4.0f};
+                world.sun.angularSize = size;
+                world.sun.shadowDistance = 40.0f;
+                return;
+            }
+            world.lights.push_back({.type = lamp == Lamp::Point ? devex::render::LightType::Point : devex::render::LightType::Spot,
+                                    .position = {-4.0f, 5.0f, 0.0f},
+                                    .direction = devex::math::normalize(devex::math::Vec3{0.8f, -1.0f, 0.0f}),
+                                    .intensity = devex::math::Vec3{60.0f},
+                                    .range = 20.0f,
+                                    .innerAngle = devex::math::radians(40.0f),
+                                    .outerAngle = devex::math::radians(50.0f),
+                                    .castShadows = true,
+                                    .size = size});
+        });
+}
+
+// How much of each channel of the light the glass lets through to the floor: what its shadow has of it beside what the floor
+// has as far from a lamp on the other side of the line of the edge.
+[[nodiscard]] inline devex::math::Vec3 lightThrough(const devex::render::CapturedImage& image, int column)
+{
+    devex::math::Vec3 share{0.0f};
+    for (int channel = 0; channel < 3; ++channel)
+    {
+        float shaded = 0.0f;
+        float open = 0.0f;
+        // Over a square, which evens out the pattern of those that keep no colour.
+        for (int pixel = 0; pixel < 144; ++pixel)
+        {
+            shaded += lightAt(image, column + pixel % 12 - 6, 80 + pixel / 12, channel);
+            open += lightAt(image, column + pixel % 12 - 6, 159 - pixel / 12, channel);
+        }
+        share[channel] = shaded / std::max(open, 1e-6f);
+    }
+    return share;
+}
+
 // The width of the edge of the shadow, in pixels of 2.5 cm, along a column through its middle: the board hides the floor up to
 // the column 80, and its shadow goes on past it.
 [[nodiscard]] inline int widthOf(const devex::render::CapturedImage& image, int column)
@@ -206,6 +262,37 @@ inline void checkSoftness(devex::render::RenderApi api)
     checkErrors(capture);
 }
 
+
+// Stained glass colours the light where the renderer keeps its colour, and shades it as much everywhere else.
+inline void checkGlass(devex::render::RenderApi api, bool coloured)
+{
+    const ErrorCapture capture;
+    // At two fifths, red glass stops two fifths of the light, and four fifths of what is not red.
+    const devex::math::Vec4 red{1.0f, 0.1f, 0.1f, 0.4f};
+    const devex::math::Vec3 expected = coloured ? devex::math::Vec3{0.6f, 0.168f, 0.168f} : devex::math::Vec3{0.26f};
+    for (const Lamp lamp : {Lamp::Sun, Lamp::Point, Lamp::Spot})
+    {
+        for (const float size : {0.0f, lamp == Lamp::Sun ? 0.05f : 0.2f})
+        {
+            const devex::render::CapturedImage image = drawGlass(api, lamp, red, size);
+            const devex::math::Vec3 share = lightThrough(image, lamp == Lamp::Sun ? 115 : 105);
+            CAPTURE(static_cast<int>(lamp), size, share.r, share.g, share.b);
+            for (int channel = 0; channel < 3; ++channel)
+            {
+                CHECK(std::abs(share[channel] - expected[channel]) < 0.06f);
+            }
+            if (lamp == Lamp::Sun)
+            {
+                // What stands between the glass and the light keeps its light whole.
+                CHECK(lightAt(image, 20, 40, 1) > lightAt(image, 250, 200, 1) * 0.95f);
+            }
+        }
+    }
+    // A clear pane hardly dims the light, one told not to does not at all.
+    CHECK(lightThrough(drawGlass(api, Lamp::Sun, {1.0f, 1.0f, 1.0f, 0.1f}), 115).g > 0.82f);
+    CHECK(lightThrough(drawGlass(api, Lamp::Sun, red, 0.0f, false), 115).g > 0.97f);
+    checkErrors(capture);
+}
 
 // A board 40 cm over the floor, five meters under a light: its shadow shows right beside it.
 inline void checkContact(devex::render::RenderApi api)
