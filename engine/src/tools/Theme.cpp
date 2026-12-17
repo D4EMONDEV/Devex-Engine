@@ -10,7 +10,9 @@
 #include <devex/scene/ComponentRegistry.hpp>
 #include <devex/scene/Components.hpp>
 #include <devex/scene/JointComponents.hpp>
+#include <devex/scene/Camera2DComponents.hpp>
 #include <devex/scene/Light2DComponents.hpp>
+#include <devex/scene/Shape2DComponents.hpp>
 #include <devex/scene/NavigationComponents.hpp>
 #include <devex/scene/ParticleComponents.hpp>
 #include <devex/scene/Physics2DComponents.hpp>
@@ -116,7 +118,7 @@ ThemeMetrics g_metrics = deriveThemeMetrics(ThemeSettings{}, 1.0f);
 
 [[nodiscard]] bool isEngineComponent(std::string_view name) noexcept
 {
-    constexpr std::array<std::string_view, 95> engineComponents{
+    constexpr std::array<std::string_view, 100> engineComponents{
         "Transform",       "MeshRenderer",        "Camera",       "DirectionalLight",
         "PointLight",      "SpotLight",           "Environment",  "Atmosphere", "Fog", "PostProcessVolume", "Terrain", "ReflectionProbe", "LightProbeVolume", "RigidBody",
         "BoxCollider",     "SphereCollider",      "CapsuleCollider", "CylinderCollider",
@@ -136,6 +138,7 @@ ThemeMetrics g_metrics = deriveThemeMetrics(ThemeSettings{}, 1.0f);
         "UiTableRow",      "UiDragSource",        "UiDropTarget", "UiNumberField",
         "UiColorPicker",   "UiPlot",              "UiLine",       "UiTextArea",
         "PointLight2D",    "DirectionalLight2D",  "LightOccluder2D", "CanvasModulate",
+        "Camera2D",        "Parallax2D",          "YSort",        "Line2D",       "Polygon2D",
         "HingeJoint",      "SliderJoint",         "DistanceJoint", "FixedJoint",
         "HingeJoint2D",    "SliderJoint2D",       "DistanceJoint2D", "FixedJoint2D",
         "Decal",           "VolumetricFog",       "FogVolume",    "UiTouchButton", "UiTouchStick", "GlobalRoot"};
@@ -501,9 +504,25 @@ EntityIcon entityIcon(const scene::Scene& scene, scene::Entity entity)
     {
         return {icons::Grid, colors.texture};
     }
+    if (scene.has<scene::Line2D>(entity))
+    {
+        return {icons::Workflow, colors.texture};
+    }
+    if (scene.has<scene::Polygon2D>(entity))
+    {
+        return {icons::Shapes, colors.texture};
+    }
     if (scene.has<scene::LightOccluder2D>(entity))
     {
         return {icons::Shapes, colors.light};
+    }
+    if (scene.has<scene::Parallax2D>(entity))
+    {
+        return {icons::Layers, colors.texture};
+    }
+    if (scene.has<scene::YSort>(entity))
+    {
+        return {icons::Layers, colors.entity};
     }
     if (scene.has<scene::Canvas>(entity))
     {
@@ -601,9 +620,25 @@ EntityIcon componentIcon(std::string_view componentName)
     {
         return {icons::Box, colors.entity};
     }
-    if (componentName == "Camera")
+    if (componentName == "Camera" || componentName == "Camera2D")
     {
         return {icons::Video, colors.camera};
+    }
+    if (componentName == "Line2D")
+    {
+        return {icons::Workflow, colors.texture};
+    }
+    if (componentName == "Polygon2D")
+    {
+        return {icons::Shapes, colors.texture};
+    }
+    if (componentName == "Parallax2D")
+    {
+        return {icons::Layers, colors.texture};
+    }
+    if (componentName == "YSort")
+    {
+        return {icons::Layers, colors.entity};
     }
     if (componentName == "DirectionalLight" || componentName == "DirectionalLight2D")
     {

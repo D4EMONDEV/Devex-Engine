@@ -40,18 +40,17 @@ public SpriteSample spriteSample(Sprite sprite, float2 local)
     uint textureWidth;
     uint textureHeight;
     textures[NonUniformResourceIndex(sprite.texture)].GetDimensions(textureWidth, textureHeight);
-    const float2 uvPerMeter = spriteUvPerMeter(sprite);
     SpriteSample at;
     at.uv = spriteUv(sprite, local, float2(float(textureWidth), float(textureHeight)));
-    at.slopeX = ddx(local) * uvPerMeter;
-    at.slopeY = ddy(local) * uvPerMeter;
+    at.slopeX = spriteUvSlope(sprite, ddx(local));
+    at.slopeY = spriteUvSlope(sprite, ddy(local));
     return at;
 }
 
 // The colour of the sprite at a fragment, straight alpha.
 public float4 spriteColor(Sprite sprite, float2 local)
 {
-    const float4 color = sprite.color;
+    const float4 color = spriteCovered(sprite, spriteTint(sprite, local), spriteCoverage(sprite, local));
     if (sprite.texture == noTexture)
     {
         return color;
@@ -140,6 +139,5 @@ public float4 shadeSprite(Sprite sprite, float4 color, float3 worldPosition, flo
         // The 2D plane: the tint of the canvas, and the light of the 2D lights over it.
         luminance = luminance * data.canvasModulate.rgb + color.rgb * light2D(worldPosition, normal, mapped, sprite.lightMask);
     }
-    const float alpha = saturate(color.a);
-    return float4(luminance * alpha, additive || (sprite.flags & flagAdditive) != 0 ? 0.0 : alpha);
+    return spritePremultiplied(sprite, luminance, color.a, additive);
 }

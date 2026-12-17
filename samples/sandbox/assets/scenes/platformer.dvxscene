@@ -31,13 +31,23 @@ grain = 0
 chromatic_aberration = 0
 color_table = asset("00000000-0000-0000-0000-000000000000")
 
-[component type="Follow2D"]
+[component type="Camera2D"]
+enabled = true
 target = entity("4a7dac21-2b21-52b6-8184-fb0ae4824884")
-smoothing = 4
-min_x = -4
-max_x = 23
-min_y = 1
-above = 1.5
+offset = vec2(0, 1.5)
+ignore_rotation = true
+position_smoothing = true
+position_speed = 4
+limited = true
+limit_left = -13
+limit_right = 32
+limit_bottom = -4
+limit_top = 40
+limit_smoothed = true
+shake_distance = vec2(0.35, 0.35)
+shake_angle = 0.02
+shake_frequency = 14
+shake_decay = 1.8
 
 [entity uuid="e1cbdb56-8485-5dac-a469-7da0e01272a6" name="Environment"]
 
@@ -60,16 +70,91 @@ color = vec4(1, 1, 1, 1)
 intensity = 1
 flip_x = false
 flip_y = false
-draw_mode = "tiled"
-size = vec2(120, 18)
+draw_mode = "simple"
 sorting_layer = "Background"
 order = 0
 blend = "alpha"
 lit = false
 
 [component type="Parallax2D"]
-camera = entity("143b462f-d610-5925-b5d2-066a6a20517b")
-factor = 0.75
+scroll_scale = vec2(0.25, 0.25)
+autoscroll = vec2(0, 0)
+repeat_size = vec2(32, 0)
+
+[entity uuid="eed4a7d0-5275-5e80-97a1-86a620610971" name="Clouds"]
+
+[component type="Transform"]
+position = vec3(0, 3.2, -18)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(1, 1, 1)
+
+[component type="Parallax2D"]
+scroll_scale = vec2(0.15, 0.2)
+autoscroll = vec2(0.35, 0)
+repeat_size = vec2(44, 0)
+
+[entity uuid="dcdfe6dc-c521-54e4-a89f-56044f1bf72c" name="Cloud 1"]
+parent = "eed4a7d0-5275-5e80-97a1-86a620610971"
+
+[component type="Transform"]
+position = vec3(-15, 1.2, 0)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(1, 1, 1)
+
+[component type="Polygon2D"]
+points = list(vec2(3.435, 0), vec2(3.15, 0.287), vec2(2.319, 0.487), vec2(1.436, 0.622), vec2(0.541, 0.767), vec2(-0.523, 0.742), vec2(-1.688, 0.731), vec2(-2.233, 0.468), vec2(-2.896, 0.263), vec2(-3.184, 0), vec2(-3.285, -0.28), vec2(-2.381, -0.28), vec2(-1.447, -0.28), vec2(-0.582, -0.28), vec2(0.559, -0.28), vec2(1.432, -0.28), vec2(2.679, -0.28), vec2(3.352, -0.28))
+color = vec4(1, 0.6, 0.5, 0.22)
+sorting_layer = "Background"
+order = 0
+antialiased = true
+
+[entity uuid="00f706a7-d80f-56dd-bc6e-13e21797a1b0" name="Cloud 2"]
+parent = "eed4a7d0-5275-5e80-97a1-86a620610971"
+
+[component type="Transform"]
+position = vec3(-2, 2.6, 0)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(1, 1, 1)
+
+[component type="Polygon2D"]
+points = list(vec2(1.893, 0), vec2(2.221, 0.202), vec2(1.768, 0.371), vec2(0.986, 0.427), vec2(0.37, 0.525), vec2(-0.365, 0.517), vec2(-1.117, 0.484), vec2(-1.781, 0.374), vec2(-1.753, 0.16), vec2(-1.823, 0), vec2(-2.214, -0.193), vec2(-1.601, -0.193), vec2(-1.154, -0.193), vec2(-0.314, -0.193), vec2(0.364, -0.193), vec2(1.14, -0.193), vec2(1.498, -0.193), vec2(2.281, -0.193))
+color = vec4(1, 0.6, 0.5, 0.22)
+sorting_layer = "Background"
+order = 0
+antialiased = true
+
+[entity uuid="7a5cb2c1-16be-57a7-8d18-1579980508f7" name="Cloud 3"]
+parent = "eed4a7d0-5275-5e80-97a1-86a620610971"
+
+[component type="Transform"]
+position = vec3(11, 0.6, 0)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(1, 1, 1)
+
+[component type="Polygon2D"]
+points = list(vec2(4.206, 0), vec2(3.943, 0.34), vec2(2.436, 0.484), vec2(1.606, 0.659), vec2(0.706, 0.949), vec2(-0.687, 0.922), vec2(-1.94, 0.796), vec2(-2.656, 0.528), vec2(-3.577, 0.308), vec2(-3.808, 0), vec2(-3.551, -0.306), vec2(-2.525, -0.315), vec2(-1.803, -0.315), vec2(-0.619, -0.315), vec2(0.684, -0.315), vec2(2.125, -0.315), vec2(3.216, -0.315), vec2(3.511, -0.303))
+color = vec4(1, 0.6, 0.5, 0.22)
+sorting_layer = "Background"
+order = 0
+antialiased = true
+
+[entity uuid="1c9ee7c6-58ae-5ff4-93f5-b49d0eb10ff9" name="Hills"]
+
+[component type="Transform"]
+position = vec3(0, -3.6, -14)
+rotation = quat(0, 0, 0, 1)
+scale = vec3(1, 1, 1)
+
+[component type="Polygon2D"]
+points = list(vec2(-15, -9), vec2(15, -9), vec2(15, 1.692), vec2(13.5, 2.471), vec2(12, 1.766), vec2(10.5, 1.098), vec2(9, 1.312), vec2(7.5, 1.176), vec2(6, 2.135), vec2(4.5, 1.674), vec2(3, 2.099), vec2(1.5, 1.551), vec2(0, 0.979), vec2(-1.5, 1.952), vec2(-3, 1.847), vec2(-4.5, 1.047), vec2(-6, 2.428), vec2(-7.5, 1.76), vec2(-9, 0.921), vec2(-10.5, 2.374), vec2(-12, 1.144), vec2(-13.5, 1.541), vec2(-15, 1.692))
+color = vec4(0.035, 0.03, 0.085, 1)
+sorting_layer = "Background"
+order = 0
+
+[component type="Parallax2D"]
+scroll_scale = vec2(0.65, 0.75)
+autoscroll = vec2(0, 0)
+repeat_size = vec2(30, 0)
 
 [entity uuid="92709f9d-28a4-55d8-a4eb-dd715690d166" name="Level"]
 

@@ -914,6 +914,7 @@ core::Result<VulkanRenderer::GpuShader> VulkanRenderer::buildShader(const asset:
         .castsShadows = shader.castsShadows,
         .readsScreen = std::ranges::contains(shader.parameters, asset::ShaderHint::Screen, &asset::ShaderParameter::hint),
         .parameterCount = static_cast<std::uint32_t>(shader.parameters.size()),
+        .blend = shader.blend,
     };
     // Each pipeline the kind needs, in turn; the first that fails fails the shader.
     std::optional<core::Error> failure;
@@ -1009,18 +1010,24 @@ core::Result<VulkanRenderer::GpuShader> VulkanRenderer::buildShader(const asset:
         break;
     }
     case asset::ShaderKind::CanvasItem:
-        make(built.scene, {
-                              .code = shader.code,
-                              .vertexEntry = "spriteVertex",
-                              .fragmentEntry = "spriteFragment",
-                              .setLayouts = bothSets,
-                              .pushConstantSize = sizeof(SpritePushConstants),
-                              .colorFormat = sceneFormat,
-                              .depthFormat = depthFormat,
-                              .premultipliedBlend = true,
-                              .cullMode = VK_CULL_MODE_NONE,
-                              .depthWrite = false,
-                          });
+        for (std::size_t equation = 0; equation < spriteEquationCount; ++equation)
+        {
+            make(equation == 0 ? built.scene : built.blends[equation - 1],
+                 {
+                     .code = shader.code,
+                     .vertexEntry = "spriteVertex",
+                     .fragmentEntry = "spriteFragment",
+                     .setLayouts = bothSets,
+                     .pushConstantSize = sizeof(SpritePushConstants),
+                     .colorFormat = sceneFormat,
+                     .depthFormat = depthFormat,
+                     .premultipliedBlend = equation == static_cast<std::size_t>(SpriteEquation::Cover),
+                     .subtractiveBlend = equation == static_cast<std::size_t>(SpriteEquation::Subtract),
+                     .multipliedBlend = equation == static_cast<std::size_t>(SpriteEquation::Multiply),
+                     .cullMode = VK_CULL_MODE_NONE,
+                     .depthWrite = false,
+                 });
+        }
         make(built.pick, {
                              .code = shader.code,
                              .vertexEntry = "spritePickVertex",
@@ -1249,7 +1256,8 @@ core::Result<void> VulkanRenderer::endFrame()
     const bool overlaid = !m_world.sceneLines.empty() || !m_world.overlayLines.empty() || !m_world.overlayTriangles.empty() ||
                           std::ranges::any_of(m_world.meshes, &MeshInstance::outlined) ||
                           std::ranges::any_of(m_world.sprites, &RenderSprite::outlined) ||
-                          std::ranges::any_of(m_world.tilemaps, &RenderTilemap::outlined);
+                          std::ranges::any_of(m_world.tilemaps, &RenderTilemap::outlined) ||
+                          std::ranges::any_of(m_world.shapes, &RenderShape::outlined);
     // The scene fits the window as the stretch of the game asks, or fills it.
     const math::Extent2D stretched = stretchedSceneExtent(m_swapchain->extent(), m_world.stretch, overlaid ? 1.0f : m_world.renderScale);
     m_sceneExtent = viewport.width > 0 && viewport.height > 0
@@ -2183,6 +2191,12 @@ core::Result<void> VulkanRenderer::createScenePipelines()
     spriteConfig.fragmentEntry = "spriteFragment";
     spriteConfig.pushConstantSize = sizeof(SpritePushConstants);
     core::Result<Pipeline> sprite = createGraphicsPipeline(device, spriteConfig);
+    spriteConfig.premultipliedBlend = false;
+    spriteConfig.subtractiveBlend = true;
+    core::Result<Pipeline> subtractiveSprite = createGraphicsPipeline(device, spriteConfig);
+    spriteConfig.subtractiveBlend = false;
+    spriteConfig.multipliedBlend = true;
+    core::Result<Pipeline> multipliedSprite = createGraphicsPipeline(device, spriteConfig);
 
     // The prepass writes the depth, the motion and the normals; the shading pass then keeps only
     // what it left, which it tests against without writing depth again.
@@ -2415,6 +2429,8 @@ core::Result<void> VulkanRenderer::createScenePipelines()
                                            &particle,
                                            &ribbon,
                                            &sprite,
+                                           &subtractiveSprite,
+                                           &multipliedSprite,
                                            &spritePick,
                                            &spriteMask,
                                            &prepass,
@@ -2461,7 +2477,9 @@ core::Result<void> VulkanRenderer::createScenePipelines()
     m_transparentDoubleSidedPipeline = std::move(*transparentDoubleSided);
     m_particlePipeline = std::move(*particle);
     m_ribbonPipeline = std::move(*ribbon);
-    m_spritePipeline = std::move(*sprite);
+    m_spritePipelines[static_cast<std::size_t>(SpriteEquation::Cover)] = std::move(*sprite);
+    m_spritePipelines[static_cast<std::size_t>(SpriteEquation::Subtract)] = std::move(*subtractiveSprite);
+    m_spritePipelines[static_cast<std::size_t>(SpriteEquation::Multiply)] = std::move(*multipliedSprite);
     m_spritePickPipeline = std::move(*spritePick);
     m_spriteMaskPipeline = std::move(*spriteMask);
     m_prepassPipeline = std::move(*prepass);
@@ -4877,6 +4895,11 @@ core::Result<void> VulkanRenderer::uploadSprites(FrameContext& frame) const
                 const MaterialDesc* const description = m_materials.find(material);
                 return shaderOf(description, asset::ShaderKind::CanvasItem) != nullptr ? description->shader : ShaderHandle{};
             },
+        .shaderBlend =
+            [this](ShaderHandle handle) {
+                const GpuShader* const shader = m_shaders.find(handle);
+                return shader != nullptr ? shader->blend : asset::ShaderBlend::Mix;
+            },
         .sortDistance = [this](math::Vec3 point) { return sortDistance(point, m_cameraPosition); },
     };
     gatherSprites(m_world, m_cameraFrustum, resources, m_spriteFrame);
@@ -4931,17 +4954,21 @@ std::uint32_t VulkanRenderer::drawSprites(VkCommandBuffer commandBuffer, VkDevic
     const std::uint32_t end = std::min(first + count, static_cast<std::uint32_t>(m_spriteFrame.shaders.size()));
     for (std::uint32_t position = first; position < end;)
     {
+        // One pipeline for a run of sprites: the same shader, and in the image the same way to blend.
+        const SpriteEquation equation = pass == SpritePass::Scene ? m_spriteFrame.equations[position] : SpriteEquation::Cover;
+        const auto way = static_cast<std::size_t>(equation);
         std::uint32_t next = position + 1;
-        while (next < end && m_spriteFrame.shaders[next] == m_spriteFrame.shaders[position])
+        while (next < end && m_spriteFrame.shaders[next] == m_spriteFrame.shaders[position] &&
+               (pass != SpritePass::Scene || m_spriteFrame.equations[next] == equation))
         {
             ++next;
         }
-        const Pipeline* pipeline = pass == SpritePass::Scene  ? &*m_spritePipeline
+        const Pipeline* pipeline = pass == SpritePass::Scene  ? &*m_spritePipelines[way]
                                    : pass == SpritePass::Pick ? &*m_spritePickPipeline
                                                               : &*m_spriteMaskPipeline;
         if (const GpuShader* const shader = m_spriteFrame.shaders[position].isValid() ? m_shaders.find(m_spriteFrame.shaders[position]) : nullptr)
         {
-            const std::optional<Pipeline>& own = pass == SpritePass::Scene  ? shader->scene
+            const std::optional<Pipeline>& own = pass == SpritePass::Scene  ? (way == 0 ? shader->scene : shader->blends[way - 1])
                                                  : pass == SpritePass::Pick ? shader->pick
                                                                             : shader->mask;
             pipeline = own ? &*own : pipeline;

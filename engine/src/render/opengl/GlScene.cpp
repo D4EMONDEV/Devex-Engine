@@ -2023,12 +2023,17 @@ void GlRenderer::orderTransparent(const ViewMatrices& matrices)
             // A canvas_item shader of the project draws a run of one material.
             const ShaderHandle shader = index < m_spriteFrame.shaders.size() ? m_spriteFrame.shaders[index] : ShaderHandle{};
             const std::uint32_t material = shader.isValid() ? sprite.material : 0;
+            const SpriteEquation equation = m_spriteFrame.equations[index];
             if (m_spriteRuns.size() == draw.firstRun || m_spriteRuns.back().texture != sprite.texture ||
                 m_spriteRuns.back().normalTexture != sprite.normalTexture || m_spriteRuns.back().shader != shader ||
-                m_spriteRuns.back().material != material)
+                m_spriteRuns.back().material != material || m_spriteRuns.back().equation != equation)
             {
-                m_spriteRuns.push_back(
-                    {.first = index, .texture = sprite.texture, .normalTexture = sprite.normalTexture, .shader = shader, .material = material});
+                m_spriteRuns.push_back({.first = index,
+                                        .texture = sprite.texture,
+                                        .normalTexture = sprite.normalTexture,
+                                        .shader = shader,
+                                        .material = material,
+                                        .equation = equation});
             }
             ++m_spriteRuns.back().count;
         }

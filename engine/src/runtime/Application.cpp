@@ -43,6 +43,7 @@
 #include <devex/scene/ComponentRegistry.hpp>
 #include <devex/scene/Prefab.hpp>
 #include <devex/scene/SceneSerializer.hpp>
+#include <devex/runtime/Cameras2D.hpp>
 #include <devex/runtime/SceneExtraction.hpp>
 #include <devex/scene/UiComponents.hpp>
 #include <devex/tools/ToolsOverlay.hpp>
@@ -446,6 +447,8 @@ private:
     // How the game fits its window, or the view of the game the editor plays, this frame.
     void updateStretch();
     [[nodiscard]] DisplayStretch stretchFor(math::Extent2D shown) const;
+    // The shape of the image the game is shown in, for its 2D cameras.
+    [[nodiscard]] GameView2D gameView2D() const;
     void updateUi(std::chrono::nanoseconds frameTime);
     // Appends the canvases of the scene to the frame, over the game.
     void buildUi(render::RenderWorld& world);
@@ -1364,6 +1367,15 @@ void ApplicationRunner::updateFrameWorlds(std::chrono::nanoseconds frameTime, bo
         // Publish the changed local transforms, preserving interpolation of physics parents.
         updateRenderTransforms(interpolate);
     }
+    // The cameras of 2D games look at what stands where the frame shows it, and the backgrounds scroll with them. A paused
+    // game holds them where they were.
+    if (interpolate)
+    {
+        DEVEX_PROFILE_SCOPE("2D cameras");
+        const float seconds = gameplayTime ? std::chrono::duration<float>(*gameplayTime).count() : 0.0f;
+        updateCameras2D(*m_application.m_scene, seconds, gameView2D());
+        updateParallax2D(*m_application.m_scene, seconds);
+    }
     // Once the emitters stand where the frame shows them.
     {
         DEVEX_PROFILE_SCOPE("Particles");
@@ -1508,6 +1520,9 @@ void ApplicationRunner::render(bool gameplay)
         const asset::SortingSettings sorting = source != nullptr ? source->project().sorting : asset::SortingSettings{};
         extractSprites(scene, m_services.assets, sorting, world);
         m_animatedTiles = extractTilemaps(scene, m_services.assets, sorting, m_tileClock, world);
+        extractShapes(scene, m_services.assets, sorting, world);
+        sortByHeight(scene, world);
+        repeatParallax2D(scene, gameView2D(), world);
         extractLights2D(scene, m_services.assets, world);
         extractParticles(*m_particles, m_services.assets, world);
         // The antialiasing and the clear colour of the project, before the game changes what it draws.
@@ -2500,6 +2515,7 @@ void ApplicationRunner::runSystems(SystemPhase phase, core::Duration delta,
     {
         return;
     }
+    const GameView2D view = gameView2D();
     SystemContext context{
         .scene = *m_application.m_scene,
         .input = m_services.platform.input(),
@@ -2527,6 +2543,7 @@ void ApplicationRunner::runSystems(SystemPhase phase, core::Duration delta,
         .loadingScene = m_backgroundScene ? m_backgroundScene->asset : asset::AssetId{},
         .loadingProgress = m_backgroundScene ? m_backgroundScene->progress : 0.0f,
         .display = isEditor() ? nullptr : &m_stretch,
+        .view = &view,
     };
     if (m_game)
     {
@@ -2566,6 +2583,7 @@ void ApplicationRunner::runSystems(SystemPhase phase, core::Duration delta,
             .assets = m_services.assets.source(),
             .assetManager = &m_services.assets,
             .display = context.display,
+            .view = view,
             .loadingScene = context.loadingScene,
             .loadingProgress = context.loadingScene.isValid() ? context.loadingProgress : -1.0f,
             .keepInstances = keepManagedInstances,
@@ -3235,6 +3253,14 @@ DisplayStretch ApplicationRunner::stretchFor(math::Extent2D shown) const
     const asset::AssetSource* const source = assetSource();
     return source != nullptr ? computeStretch(shown, source->project().window, source->project().rendering.nearestTextures)
                              : computeStretch(shown, asset::WindowSettings{}, false);
+}
+
+GameView2D ApplicationRunner::gameView2D() const
+{
+    GameView2D view = gameViewOf(m_stretch);
+    // A scene being edited is drawn as it is written, without the stretch of the game.
+    view.heightFactor = isEditor() && !m_playScene ? 1.0f : view.heightFactor;
+    return view;
 }
 
 void ApplicationRunner::updateStretch()

@@ -1,6 +1,7 @@
 // The WebGPU renderer, on a computer with Dawn: it draws a 2D scene as Vulkan does, and decodes the blocks of BC
 // textures for a device without them as basisu does.
 #include "RenderComparison.hpp"
+#include "ShapeScene.hpp"
 #include "SurfaceScene.hpp"
 #include "render/BlockDecoding.hpp"
 
@@ -341,6 +342,24 @@ TEST_CASE("WebGPU lights sprites with the 2D lights and their shadows as Vulkan 
     const Difference difference = compare(vulkan, webgpu, 6);
     INFO(std::format("{} channels differ, {:.2f} on average", difference.channels, difference.mean));
     CHECK(difference.channels < vulkan.rgba.size() / 200);
+    CHECK(difference.mean < 1.0);
+    for (const std::string& error : capture.errors())
+    {
+        UNSCOPED_INFO(error);
+    }
+    CHECK(capture.errors().empty());
+}
+
+TEST_CASE("WebGPU draws lines, polygons and the blends of sprites as Vulkan does", "[render][gpu][webgpu][shapes]")
+{
+    const devex::asset::ShaderData shader = compiledForEveryApi(shapeShader, "multiplied.dvxshader");
+    const ErrorCapture capture;
+    const devex::render::CapturedImage vulkan = drawShapes(devex::render::RenderApi::Vulkan, shader);
+    const devex::render::CapturedImage webgpu = drawShapes(devex::render::RenderApi::WebGpu, shader);
+    REQUIRE(webgpu.rgba.size() == vulkan.rgba.size());
+    const Difference difference = compare(vulkan, webgpu, 6);
+    INFO(std::format("{} channels differ, {:.2f} on average", difference.channels, difference.mean));
+    CHECK(difference.channels < vulkan.rgba.size() / 100);
     CHECK(difference.mean < 1.0);
     for (const std::string& error : capture.errors())
     {

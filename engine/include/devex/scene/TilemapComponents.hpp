@@ -5,6 +5,7 @@
 #include <devex/asset/AssetId.hpp>
 #include <devex/math/Math.hpp>
 #include <devex/reflection/Reflection.hpp>
+#include <devex/scene/SpriteComponents.hpp>
 
 #include <array>
 #include <cstdint>
@@ -39,6 +40,11 @@ struct DEVEX_API Tilemap
     math::Vec4 color{1.0f};
     std::string sortingLayer = "Default";
     std::int32_t order = 0;
+    // Under a YSort, each row of tiles stands on its own among what is around, at its bottom edge plus this many meters:
+    // the hero goes behind a wall, then in front of it. Otherwise the whole map stands at the Y of its entity.
+    bool ySort = false;
+    float ySortOrigin = 0.0f;
+    SpriteBlend blend = SpriteBlend::Alpha;
     // Lit as matte surfaces by the sun, the sky and the lights; otherwise shows its colors as they
     // are.
     bool lit = false;

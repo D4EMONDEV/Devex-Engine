@@ -4,6 +4,7 @@
 #include <devex/scene/ComponentRegistry.hpp>
 #include <devex/scene/Components.hpp>
 #include <devex/scene/Scene.hpp>
+#include <devex/scene/Shape2DComponents.hpp>
 #include <devex/scene/SpriteComponents.hpp>
 #include <devex/scene/TilemapComponents.hpp>
 
@@ -31,7 +32,8 @@ template <typename Renderer>
         return found;
     }
     for (const InstanceShaderValues values : {valuesOf(scene.tryGet<MeshRenderer>(entity)), valuesOf(scene.tryGet<SkinnedMeshRenderer>(entity)),
-                                              valuesOf(scene.tryGet<SpriteRenderer>(entity)), valuesOf(scene.tryGet<Tilemap>(entity))})
+                                              valuesOf(scene.tryGet<SpriteRenderer>(entity)), valuesOf(scene.tryGet<Tilemap>(entity)),
+                                              valuesOf(scene.tryGet<Line2D>(entity)), valuesOf(scene.tryGet<Polygon2D>(entity))})
     {
         if (values.isValid())
         {

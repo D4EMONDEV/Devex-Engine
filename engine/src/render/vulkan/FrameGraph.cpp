@@ -381,7 +381,8 @@ core::Result<void> VulkanRenderer::prepareFrameGraph(FrameGraph& view, bool draw
     view.outlines = view.extraView == nullptr &&
                     (std::ranges::any_of(m_world.meshes, &MeshInstance::outlined) ||
                      std::ranges::any_of(m_world.sprites, &RenderSprite::outlined) ||
-                     std::ranges::any_of(m_world.tilemaps, &RenderTilemap::outlined));
+                     std::ranges::any_of(m_world.tilemaps, &RenderTilemap::outlined) ||
+                     std::ranges::any_of(m_world.shapes, &RenderShape::outlined));
     view.drawOverlay = view.extraView == nullptr &&
                        (view.outlines || !m_world.sceneLines.empty() ||
                         !m_world.overlayLines.empty() || !m_world.overlayTriangles.empty());

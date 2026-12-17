@@ -206,7 +206,7 @@ ajoute une caméra orthographique avec les effets d'image adaptés aux sprites.
 L'objectif est cette hiérarchie :
 
 ```text
-Camera                  Transform, Camera, CameraFollow
+Camera                  Transform, Camera, Camera2D
 Player                  Transform, CharacterController2D, PlayerMovement2D
 └── Visual              Transform, SpriteRenderer [puis SpriteAnimator]
 Ground                  Transform, SpriteRenderer, BoxCollider2D
@@ -349,26 +349,27 @@ La caméra doit rester **à la racine**, sans parent. Régler :
 
 `Orthographic size = 5` représente une demi-hauteur : la vue couvre environ 10 unités verticales. Plus la valeur est petite, plus le personnage paraît grand. La caméra regarde suivant son axe local **-Z** : à Z = 10 sans rotation, elle voit les objets proches de Z = 0.
 
-Créer `code/CameraFollow.cs`, compiler et l'ajouter à **Camera** :
+Le préréglage **2D camera** vient avec le composant **Camera2D**, qui suit le joueur sans une ligne de code, comme celui de
+Godot. Le régler :
 
-```csharp
-using Devex;
+| Propriété | Valeur |
+| --- | --- |
+| Target | Player |
+| Offset | (0, 2) : la caméra regarde un peu au-dessus de lui |
+| Position smoothing | Activé : elle le rattrape au lieu de lui coller |
+| Position speed | 5 ; plus grand, elle le rattrape plus vite |
+| Limited | Activé une fois le niveau dessiné |
+| Limit left, right, bottom, top | Les bords du niveau, en mètres : un cadre rose dans la vue quand la caméra est sélectionnée |
 
-// À ajouter à une Camera à la racine de la scène, sans parent.
-public class CameraFollow : Component
-{
-    public Entity Target;
-    public Vec3 Offset = new(0.0f, 2.0f, 10.0f);
+- **Drag horizontal** et **Drag vertical** laissent le joueur bouger dans une zone au milieu de l'écran avant que la caméra ne
+  le suive ; les marges disent la taille de cette zone.
+- `Cameras.Shake(0.5f)` secoue la vue en C#, de 0 à 1 : un pas lourd, un choc, une explosion. Le groupe **Shake** dit jusqu'où et
+  pendant combien de temps.
+- `Cameras.Jump(camera)` la fait sauter d'un coup sur sa cible, après une porte ou un retour au départ.
+- `Cameras.ScreenToWorld(Input.MousePosition)` donne le point du monde sous la souris.
 
-    public override void LateUpdate(float delta)
-    {
-        if (Target.IsAlive && Target.HasTransform)
-            Transform.Position = Target.WorldPosition + Offset;
-    }
-}
-```
-
-Affecter **Target = Player** et **Offset = (0, 2, 10)**. Le suivi est volontairement direct, sans lissage supplémentaire. `LateUpdate` lit la position déjà interpolée par la physique pour éviter qu'une caméra ne suive une pose différente de celle qui est dessinée.
+La caméra ne bouge que pendant le jeu : son Transform garde la place donnée dans la scène. Elle passe après la physique et les
+scripts, donc sans trembler.
 
 Une caméra ajoutée avec le préréglage **2D camera** n'est pas nécessairement principale : vérifier **Primary**. Ne garder qu'une caméra principale dans cette scène.
 
@@ -497,6 +498,40 @@ Comme dans Godot, l'éclairage 2D ne dépend pas des lumières 3D :
 
 Un sprite marqué **Unshaded** garde ses couleurs, et les masques (boutons 1 à 8) choisissent quelles lumières éclairent quoi.
 
+#### Donner de la profondeur au décor
+
+Un fond qui défile moins vite que le sol paraît loin. Dans le **+** du panneau Scene, créer un **Parallax 2D**, puis glisser le
+décor dessous :
+
+- **Scroll scale** : 1 défile comme le monde, 0,25 comme une montagne au loin, 0 reste fixe à l'écran, plus de 1 passe devant.
+- **Repeat size** : la largeur et la hauteur après lesquelles le décor recommence, pour remplir l'écran aussi loin que l'on aille.
+  Une image de 256 pixels à 8 pixels par mètre fait 32 mètres.
+- **Autoscroll** : des mètres par seconde, pour des nuages ou des étoiles.
+
+Le décor se voit à sa place de la scène quand la caméra est à l'origine ; **Scroll offset** le décale.
+
+#### Passer devant et derrière
+
+Dans un jeu vu de dessus ou de trois quarts, le héros passe derrière un arbre, puis devant. Créer un **Y sort** et mettre
+dessous le héros, les arbres et les meubles : ce qui se tient plus bas à l'écran se dessine devant. Chaque enfant compte pour un
+seul objet, à la hauteur de son entité : placer l'origine du héros à ses pieds. Pour des murs en tiles, mettre la **Tilemap**
+dessous et activer son **Y sort** : chaque rangée se trie à son tour.
+
+#### Dessiner des lignes et des formes
+
+- **Line 2D** trace une corde, une route ou une rivière par des points ; **Polygon 2D** remplit un contour, creux ou non, d'une
+  couleur ou d'une texture qui se répète.
+- Dans l'Inspector, **Redraw** enlève les points ; chaque clic dans la vue en pose un nouveau, et un clic sur le premier termine le
+  contour. **Move** les déplace, **Add** en ajoute un sur un côté, **Remove** en enlève. Échap arrête. Les contours des
+  **Light occluder 2D** et des **Polygon collider 2D** se dessinent de la même façon.
+- En C#, `rope.Get<Line2D>().Points` est une liste que le jeu peut changer à chaque image.
+
+#### Mélanger les couleurs
+
+**Blend**, sur un sprite, une Tilemap, une ligne ou un polygone, dit comment il couvre ce qui est derrière : **Alpha** ; **Additive**
+pour une lueur ; **Subtract** pour retirer de la lumière ; **Multiply** pour une ombre ou une vitre teintée, que l'éclairage 2D ne change
+pas ; **Premultiplied** pour les images dont les couleurs sont déjà multipliées par leur alpha.
+
 ## 6. Construire le premier jeu 3D
 
 ![La scène arena de Sandbox dans l'éditeur 3D](images/guide-demarrage/06-editeur-3d.png)
@@ -603,7 +638,26 @@ Le rayon part près des pieds et cherche un sol sous le personnage, en ignorant 
 
 ### 6.5 Caméra 3D
 
-Réutiliser **CameraFollow.cs** : ne pas créer une deuxième classe du même nom si le script existe déjà dans le projet. Ajouter le composant à la caméra de la scène 3D.
+Ici, un script place la caméra. Créer `code/CameraFollow.cs`, compiler et l'ajouter à **Camera** :
+
+```csharp
+using Devex;
+
+// À ajouter à une Camera à la racine de la scène, sans parent.
+public class CameraFollow : Component
+{
+    public Entity Target;
+    public Vec3 Offset = new(0.0f, 2.0f, 10.0f);
+
+    public override void LateUpdate(float delta)
+    {
+        if (Target.IsAlive && Target.HasTransform)
+            Transform.Position = Target.WorldPosition + Offset;
+    }
+}
+```
+
+Le suivi est volontairement direct, sans lissage supplémentaire. `LateUpdate` lit la position déjà interpolée par la physique pour éviter qu'une caméra ne suive une pose différente de celle qui est dessinée.
 
 | Propriété | Valeur |
 | --- | --- |
@@ -795,7 +849,7 @@ L'export peut remplacer les fichiers de sa destination. Choisir un dossier consa
 | **La collision est mal alignée** | Le contrôleur 2D est aux pieds ; régler Radius/Height et le Transform de Visual. Pour les colliders ordinaires, régler Center. Ne pas confondre contour du dessin et forme physique. |
 | **Les tiles sont traversables** | Ajouter TilemapCollider2D à la Tilemap, Trigger désactivé. Définir leur Collision dans le Tileset : Full, Top ou Polygon. Pour un contour personnalisé, fermer le dessin puis cliquer Apply. None est décoratif. |
 | **L'animation reste immobile** | Vérifier Frames, les noms idle/run/jump, Playing et Animate. SpriteAnimator doit être sur la même entité que SpriteRenderer, donc Visual dans ce guide. |
-| **Caméra qui tremble malgré des FPS élevés** | Utiliser CameraFollow en LateUpdate avec Target.WorldPosition, garder la caméra sans parent et retirer les autres scripts qui modifient sa position. Ne pas suivre alternativement une pose physique et une pose interpolée. |
+| **Caméra qui tremble malgré des FPS élevés** | En 2D, laisser Camera2D suivre le joueur et retirer les scripts qui déplacent aussi la caméra. En 3D, utiliser CameraFollow en LateUpdate avec Target.WorldPosition et garder la caméra sans parent. Ne pas suivre alternativement une pose physique et une pose interpolée. |
 | **Image pixel art floue** | Vérifier Filter = Nearest et l'échelle. Pour des pixels tous de la même taille, quelle que soit la fenêtre : **Project Settings > Display > Window > Stretch**, Mode = **Viewport** et Scale Mode = **Integer**, comme dans Godot ; la taille de base est Viewport Width et Viewport Height. |
 | **Scene 3D trop sombre** | Vérifier lumière directionnelle, environnement, matériau et exposition de la caméra. Un changement de vue 2D/3D n'ajoute pas de lumière. |
 | **Rider ne reconnaît pas l'API Devex** | Ouvrir avec l'IDE configuré dans Script Editors et le contexte Game.csproj, pas seulement un fichier isolé. Compiler une fois dans Devex pour générer les références ; vérifier le SDK .NET. |
@@ -833,7 +887,7 @@ Pour isoler un problème, revenir à une caméra, un joueur et un sol. Valider c
 | Sol simple | BoxCollider2D | BoxCollider |
 | Détection sans obstacle | Collider avec Trigger | Collider avec Trigger |
 | Vue du jeu | Camera orthographique | Camera perspective |
-| Suivi de caméra | CameraFollow en LateUpdate | Le même CameraFollow, autre Offset |
+| Suivi de caméra | Camera2D, sans code | CameraFollow en LateUpdate |
 
 ### Ce que les scripts fournissent
 
@@ -850,7 +904,7 @@ Ils ne fournissent pas encore de caméra avec collision, de rotation de caméra 
 | --- | --- | --- |
 | [PlayerMovement2D.cs](examples/guide-demarrage/PlayerMovement2D.cs) | code/PlayerMovement2D.cs | Player de la scène 2D |
 | [PlayerMovement3D.cs](examples/guide-demarrage/PlayerMovement3D.cs) | code/PlayerMovement3D.cs | Player de la scène 3D |
-| [CameraFollow.cs](examples/guide-demarrage/CameraFollow.cs) | code/CameraFollow.cs | Chaque caméra principale, avec sa propre cible |
+| [CameraFollow.cs](examples/guide-demarrage/CameraFollow.cs) | code/CameraFollow.cs | La caméra principale de la scène 3D, avec sa cible |
 | [FinishZone.cs](examples/guide-demarrage/FinishZone.cs) | code/FinishZone.cs | Zone d'arrivée, facultative |
 
 Les exemples peuvent coexister dans le même dossier `code`. Ne pas créer de deuxième classe portant le même nom dans un autre fichier du projet.

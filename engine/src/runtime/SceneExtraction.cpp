@@ -1,10 +1,13 @@
 #include <devex/animation/SpriteAnimation.hpp>
 #include <devex/render/Photometry.hpp>
+#include <devex/render/Shapes2D.hpp>
 #include <devex/runtime/SceneExtraction.hpp>
 #include <devex/scene/AnimationComponents.hpp>
+#include <devex/scene/Camera2DComponents.hpp>
 #include <devex/scene/Components.hpp>
 #include <devex/scene/CsgComponents.hpp>
 #include <devex/scene/Light2DComponents.hpp>
+#include <devex/scene/Shape2DComponents.hpp>
 #include <devex/scene/SpriteComponents.hpp>
 #include <devex/scene/TilemapComponents.hpp>
 #include <devex/ui/Color.hpp>
@@ -133,6 +136,10 @@ void snapToPixels(render::RenderWorld& world, float pixelsHigh)
     {
         snap(tilemap.transform);
     }
+    for (render::RenderShape& shape : world.shapes)
+    {
+        snap(shape.transform);
+    }
 }
 
 void extractSprites(scene::Scene& scene, AssetManager& assets, const asset::SortingSettings& sorting,
@@ -179,7 +186,7 @@ void extractSprites(scene::Scene& scene, AssetManager& assets, const asset::Sort
             .mode = static_cast<render::SpriteMode>(sprite.drawMode),
             .flipX = sprite.flipX,
             .flipY = sprite.flipY,
-            .additive = sprite.blend == scene::SpriteBlend::Additive,
+            .blend = static_cast<render::SpriteBlend>(sprite.blend),
             .lit = sprite.lit,
             .unshaded = sprite.unshaded,
             .lightMask = sprite.lightMask,
@@ -265,18 +272,218 @@ bool extractTilemaps(scene::Scene& scene, AssetManager& assets, const asset::Sor
             .color = tilemap.color,
             .firstTile = first,
             .tileCount = count,
+            .blend = static_cast<render::SpriteBlend>(tilemap.blend),
             .lit = tilemap.lit,
             .unshaded = tilemap.unshaded,
             .lightMask = tilemap.lightMask,
             .material = tilemap.material.isValid() ? assets.material(tilemap.material) : render::MaterialHandle{},
             .layer = sorting.rank(tilemap.sortingLayer),
             .order = tilemap.order,
+            .sortRows = tilemap.ySort,
+            .rowOrigin = tilemap.ySortOrigin,
             .objectId = entity.index + 1,
             .instanceParameters = instanceValues(assets, tilemap.material, tilemap.instanceShaderParameters,
                                                  tilemap.instanceShaderValues, world),
         });
     }
     return animated;
+}
+
+void extractShapes(scene::Scene& scene, AssetManager& assets, const asset::SortingSettings& sorting, render::RenderWorld& world)
+{
+    // Its patches, from `first` on, as a shape with the colours and the place of its component.
+    const auto add = [&](scene::Entity entity, const scene::WorldTransform& transform, const auto& component, render::TextureHandle texture,
+                         std::size_t first) -> render::RenderShape* {
+        const std::size_t count = world.shapePatches.size() - first;
+        if (count == 0)
+        {
+            return nullptr;
+        }
+        math::Vec2 low{std::numeric_limits<float>::max()};
+        math::Vec2 high{std::numeric_limits<float>::lowest()};
+        for (std::size_t patch = first; patch < world.shapePatches.size(); ++patch)
+        {
+            for (const math::Vec2 point : world.shapePatches[patch].points)
+            {
+                low = math::min(low, point);
+                high = math::max(high, point);
+            }
+        }
+        const float intensity = component.lit ? 1.0f : std::max(component.intensity, 0.0f);
+        return &world.shapes.emplace_back(render::RenderShape{
+            .transform = transform.matrix,
+            .color = math::Vec4(math::Vec3(component.color) * intensity, component.color.a),
+            .firstPatch = static_cast<std::uint32_t>(first),
+            .patchCount = static_cast<std::uint32_t>(count),
+            .low = low,
+            .high = high,
+            .texture = texture,
+            .blend = static_cast<render::SpriteBlend>(component.blend),
+            .lit = component.lit,
+            .unshaded = component.unshaded,
+            .lightMask = component.lightMask,
+            .material = component.material.isValid() ? assets.material(component.material) : render::MaterialHandle{},
+            .layer = sorting.rank(component.sortingLayer),
+            .order = component.order,
+            .objectId = entity.index + 1,
+            .instanceParameters = instanceValues(assets, component.material, component.instanceShaderParameters,
+                                                 component.instanceShaderValues, world),
+        });
+    };
+    for (auto [entity, transform, line] : scene.view<scene::WorldTransform, scene::Line2D>())
+    {
+        const render::TextureHandle texture = line.texture.isValid() ? assets.texture(line.texture) : render::TextureHandle{};
+        // Drawn once its texture is.
+        if (line.texture.isValid() && !texture.isValid())
+        {
+            continue;
+        }
+        render::LineShape shape{
+            .closed = line.closed,
+            .width = line.width,
+            .gradient = line.gradient,
+            .joint = static_cast<render::ShapeJoint>(line.jointMode),
+            .beginCap = static_cast<render::ShapeCap>(line.beginCap),
+            .endCap = static_cast<render::ShapeCap>(line.endCap),
+            .sharpLimit = line.sharpLimit,
+            .roundPrecision = line.roundPrecision,
+            .faded = line.antialiased,
+        };
+        if (const std::shared_ptr<const asset::CurveData> curve = line.widthCurve.isValid() ? assets.curve(line.widthCurve) : nullptr)
+        {
+            shape.widthAt = [curve](float share) { return curve->evaluate(share); };
+        }
+        if (texture.isValid() && line.textureMode == scene::LineTexture::Tile)
+        {
+            const math::Extent2D size = assets.textureSize(line.texture);
+            shape.tileLength = line.width * static_cast<float>(std::max(size.width, 1U)) / static_cast<float>(std::max(size.height, 1U));
+        }
+        const std::size_t first = world.shapePatches.size();
+        render::buildLine(line.points, shape, world.shapePatches);
+        if (render::RenderShape* const added = add(entity, transform, line, texture, first))
+        {
+            added->clampAcross = true;
+        }
+    }
+    for (auto [entity, transform, polygon] : scene.view<scene::WorldTransform, scene::Polygon2D>())
+    {
+        const render::TextureHandle texture = polygon.texture.isValid() ? assets.texture(polygon.texture) : render::TextureHandle{};
+        if (polygon.texture.isValid() && !texture.isValid())
+        {
+            continue;
+        }
+        if (polygon.cutPoints != polygon.points)
+        {
+            polygon.triangles = render::triangulate(polygon.points);
+            polygon.cutPoints = polygon.points;
+        }
+        const std::size_t count = polygon.points.size();
+        const bool mapped = polygon.uvs.size() == count;
+        const bool colored = polygon.vertexColors.size() == count;
+        const float cosine = std::cos(polygon.textureRotation);
+        const float sine = std::sin(polygon.textureRotation);
+        const math::Vec2 tile = math::max(math::abs(polygon.textureSize), math::Vec2{1.0e-4f});
+        const auto uvOf = [&](std::uint32_t index) {
+            if (mapped)
+            {
+                return polygon.uvs[index];
+            }
+            // The image turned by the angle and laid from its bottom left corner.
+            const math::Vec2 from = polygon.points[index] - polygon.textureOffset;
+            return math::Vec2{(from.x * cosine + from.y * sine) / tile.x, (from.x * sine - from.y * cosine) / tile.y};
+        };
+        const auto colorOf = [&](std::uint32_t index) { return colored ? polygon.vertexColors[index] : math::Vec4{1.0f}; };
+        // Whether two points follow each other around the outline: only its sides fade, not the cuts between triangles.
+        const auto side = [&](std::uint32_t from, std::uint32_t to) { return (from + 1) % count == to || (to + 1) % count == from; };
+        const std::size_t first = world.shapePatches.size();
+        for (std::size_t corner = 0; corner + 2 < polygon.triangles.size(); corner += 3)
+        {
+            const std::uint32_t a = polygon.triangles[corner];
+            const std::uint32_t b = polygon.triangles[corner + 1];
+            const std::uint32_t c = polygon.triangles[corner + 2];
+            unsigned faded = 0;
+            if (polygon.antialiased)
+            {
+                faded = (side(a, b) ? render::patchFirstEdge : 0U) | (side(b, c) ? render::patchSecondEdge : 0U) |
+                        (side(c, a) ? render::patchDiagonal : 0U);
+            }
+            world.shapePatches.push_back({.points = {polygon.points[a], polygon.points[b], polygon.points[c], polygon.points[c]},
+                                          .uvs = {uvOf(a), uvOf(b), uvOf(c)},
+                                          .colors = {colorOf(a), colorOf(b), colorOf(c)},
+                                          .fadedEdges = static_cast<std::uint8_t>(faded)});
+        }
+        static_cast<void>(add(entity, transform, polygon, texture, first));
+    }
+}
+
+void sortByHeight(scene::Scene& scene, render::RenderWorld& world)
+{
+    const auto sorters = scene.view<scene::YSort>();
+    if (sorters.begin() == sorters.end())
+    {
+        return;
+    }
+    const auto sorts = [&scene](scene::Entity entity) {
+        const scene::YSort* const sorter = scene.tryGet<scene::YSort>(entity);
+        return sorter != nullptr && sorter->enabled;
+    };
+    const auto standing = [&scene](scene::Entity entity) {
+        const scene::WorldTransform* const transform = scene.tryGet<scene::WorldTransform>(entity);
+        return transform != nullptr ? math::Vec3(transform->matrix[3]) : math::Vec3{0.0f};
+    };
+    std::unordered_map<std::uint32_t, render::RenderYSort> places;
+    std::vector<scene::Entity> chain;
+    const auto placeOf = [&](std::uint32_t objectId) {
+        if (objectId == 0)
+        {
+            return render::RenderYSort{};
+        }
+        const auto [found, added] = places.try_emplace(objectId);
+        const scene::Entity drawn = added ? scene.entityAtIndex(objectId - 1) : scene::Entity{};
+        if (!drawn.isValid())
+        {
+            return found->second;
+        }
+        chain.clear();
+        for (scene::Entity at = drawn; at.isValid(); at = scene.parent(at))
+        {
+            chain.push_back(at);
+        }
+        // From the root down to the first that sorts, then through those that sort below it, to the one that counts as one.
+        std::size_t at = chain.size();
+        while (at > 0 && !sorts(chain[at - 1]))
+        {
+            --at;
+        }
+        if (at == 0)
+        {
+            return found->second;
+        }
+        const scene::Entity group = chain[at - 1];
+        while (at > 1 && sorts(chain[at - 1]))
+        {
+            --at;
+        }
+        const scene::Entity block = chain[at - 1];
+        found->second = {.group = group.index + 1,
+                         .order = scene.get<scene::YSort>(group).order,
+                         .center = standing(group),
+                         .y = standing(block).y,
+                         .block = block.index + 1};
+        return found->second;
+    };
+    for (render::RenderSprite& sprite : world.sprites)
+    {
+        sprite.ySort = placeOf(sprite.objectId);
+    }
+    for (render::RenderTilemap& tilemap : world.tilemaps)
+    {
+        tilemap.ySort = placeOf(tilemap.objectId);
+    }
+    for (render::RenderShape& shape : world.shapes)
+    {
+        shape.ySort = placeOf(shape.objectId);
+    }
 }
 
 std::vector<std::pair<math::IVec2, math::IVec2>> tileOccluderOutline(const scene::TileGrid& grid, const asset::TilesetData& tileset)

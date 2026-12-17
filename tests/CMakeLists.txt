@@ -265,6 +265,7 @@ devex_add_tests(render
         render/CullingTests.cpp
         render/SkinBoundsTests.cpp
         render/Light2DTests.cpp
+        render/Shapes2DTests.cpp
         render/LightingTests.cpp
         render/PhotometryTests.cpp
         render/PostProcessTests.cpp
@@ -314,6 +315,7 @@ devex_add_tests(tools
         tools/SceneTabsTests.cpp
         tools/SelectionTests.cpp
         tools/TextDocumentTests.cpp
+        tools/PointsEditorTests.cpp
         tools/TerrainPainterTests.cpp
         tools/TextEditorTests.cpp
         tools/ThemeTests.cpp
@@ -397,6 +399,7 @@ devex_add_tests(runtime
         runtime/SaveGamesTests.cpp
         runtime/GameModuleTests.cpp
         runtime/SceneExtractionTests.cpp
+        runtime/Cameras2DTests.cpp
         runtime/TerrainQueriesTests.cpp
     LIBRARIES
         Devex::Engine

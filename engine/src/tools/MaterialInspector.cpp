@@ -117,11 +117,19 @@ using Button = PanelButton;
         {"unshaded", "Unshaded"},
         {"blend_add", "Additive"},
     }};
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 5> canvas{{
+        {"unshaded", "Unshaded"},
+        {"blend_add", "Additive"},
+        {"blend_sub", "Subtractive"},
+        {"blend_mul", "Multiplied"},
+        {"blend_premul_alpha", "Premultiplied Alpha"},
+    }};
     switch (kind)
     {
     case asset::ShaderKind::Spatial:
         return spatial;
     case asset::ShaderKind::CanvasItem:
+        return canvas;
     case asset::ShaderKind::Particles:
         return flat;
     case asset::ShaderKind::Sky:
@@ -293,6 +301,11 @@ public:
                 if (mode == "cull_front" || mode == "cull_disabled")
                 {
                     std::erase(modes, mode == "cull_front" ? "cull_disabled" : "cull_front");
+                }
+                // So is the way it blends.
+                if (mode.starts_with("blend_"))
+                {
+                    std::erase_if(modes, [](const std::string& other) { return other.starts_with("blend_"); });
                 }
                 modes.push_back(mode);
             }

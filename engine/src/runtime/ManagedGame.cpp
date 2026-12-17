@@ -1,6 +1,7 @@
 #include "ManagedGame.hpp"
 #include "GlobalScenes.hpp"
 #include <devex/runtime/Globals.hpp>
+#include <devex/runtime/Cameras2D.hpp>
 #include <devex/runtime/DisplayStretch.hpp>
 #include <devex/scene/GridMapComponents.hpp>
 #include <devex/runtime/NetworkReplication.hpp>
@@ -26,6 +27,7 @@
 #include <devex/scene/SceneSerializer.hpp>
 #include <devex/scene/SpriteComponents.hpp>
 #include <devex/scene/TileTerrain.hpp>
+#include <devex/scene/Shape2DComponents.hpp>
 #include <devex/scene/TilemapComponents.hpp>
 #include <devex/scene/UiComponents.hpp>
 #include <devex/serialization/Text.hpp>
@@ -396,6 +398,9 @@ struct NativeApi
     int (*setBusMute)(const char* bus, int mute);
     int (*busEffectEnabled)(const char* bus, int effect);
     int (*setBusEffectEnabled)(const char* bus, int effect, int enabled);
+    void (*primaryCamera)(void* scene, Entity* camera);
+    void (*screenToWorld)(void* scene, const math::Vec2* point, float z, math::Vec3* found);
+    int (*worldToScreen)(void* scene, const math::Vec3* point, math::Vec2* found);
 };
 
 // The functions the engine calls, in the order of Devex.Managed's ManagedApi.
@@ -411,7 +416,7 @@ struct ManagedApi
 };
 
 // Devex.Managed's Bootstrap.Version: both sides change it with the function tables.
-constexpr int bootstrapVersion = 41;
+constexpr int bootstrapVersion = 42;
 
 struct BootstrapArguments
 {
@@ -982,6 +987,48 @@ void apiWindowSize(float* values)
     const math::Extent2D size = window() != nullptr ? window()->pixelSize() : math::Extent2D{};
     values[0] = static_cast<float>(size.width);
     values[1] = static_cast<float>(size.height);
+}
+
+// The size of the image the pointer moves over, in what its position counts.
+[[nodiscard]] math::Vec2 pointerArea() noexcept
+{
+    if (const DisplayStretch* const display = stretched())
+    {
+        return display->logicalSize;
+    }
+    const math::Extent2D size = window() != nullptr ? window()->size() : math::Extent2D{};
+    return {static_cast<float>(std::max(size.width, 1U)), static_cast<float>(std::max(size.height, 1U))};
+}
+
+void apiPrimaryCamera(void* scene, Entity* camera)
+{
+    *camera = scene != nullptr ? primaryCamera(*toScene(scene)) : Entity{};
+}
+
+void apiScreenToWorld(void* scene, const math::Vec2* point, float z, math::Vec3* found)
+{
+    *found = math::Vec3{0.0f, 0.0f, z};
+    if (scene == nullptr || currentFrame() == nullptr)
+    {
+        return;
+    }
+    scene::Scene& shown = *toScene(scene);
+    if (const std::optional<math::Vec3> place = imageToWorld(shown, *point / pointerArea(), z, currentFrame()->view))
+    {
+        *found = *place;
+    }
+    else if (const Entity camera = primaryCamera(shown); camera.isValid())
+    {
+        *found = math::Vec3(shown.get<scene::WorldTransform>(camera).matrix[3]);
+    }
+}
+
+int apiWorldToScreen(void* scene, const math::Vec3* point, math::Vec2* found)
+{
+    const std::optional<math::Vec2> place =
+        scene != nullptr && currentFrame() != nullptr ? worldToImage(*toScene(scene), *point, currentFrame()->view) : std::nullopt;
+    *found = place ? *place * pointerArea() : math::Vec2{0.0f};
+    return place ? 1 : 0;
 }
 
 [[nodiscard]] physics::PhysicsWorld* physicsWorld() noexcept
@@ -2101,7 +2148,9 @@ int apiInstanceShaderParameter(void* scene, Entity entity, const char* name, mat
                                                                                          : asset::AssetId{},
                                           edited.has<scene::SpriteRenderer>(entity) ? edited.get<scene::SpriteRenderer>(entity).material
                                                                                     : asset::AssetId{},
-                                          edited.has<scene::Tilemap>(entity) ? edited.get<scene::Tilemap>(entity).material : asset::AssetId{}})
+                                          edited.has<scene::Tilemap>(entity) ? edited.get<scene::Tilemap>(entity).material : asset::AssetId{},
+                                          edited.has<scene::Line2D>(entity) ? edited.get<scene::Line2D>(entity).material : asset::AssetId{},
+                                          edited.has<scene::Polygon2D>(entity) ? edited.get<scene::Polygon2D>(entity).material : asset::AssetId{}})
     {
         const std::shared_ptr<const asset::ShaderData> shader = material.isValid() ? assetManager()->materialShader(material) : nullptr;
         if (const asset::ShaderParameter* const uniform = shader != nullptr ? shader->findParameter(name) : nullptr; uniform != nullptr && uniform->instance)
@@ -3523,6 +3572,9 @@ int apiRaycastSolid(const math::Vec3* origin, const math::Vec3* direction, float
         .setBusMute = &apiSetBusMute,
         .busEffectEnabled = &apiBusEffectEnabled,
         .setBusEffectEnabled = &apiSetBusEffectEnabled,
+        .primaryCamera = &apiPrimaryCamera,
+        .screenToWorld = &apiScreenToWorld,
+        .worldToScreen = &apiWorldToScreen,
     };
 }
 

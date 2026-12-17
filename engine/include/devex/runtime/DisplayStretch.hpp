@@ -40,6 +40,18 @@ struct DEVEX_API DisplayStretch
     bool operator==(const DisplayStretch&) const = default;
 };
 
+// The view a game shows, for the cameras that follow in it and for what finds a place of the image in the world.
+struct DEVEX_API GameView2D
+{
+    // Its width for a height of 1.
+    float aspect = 16.0f / 9.0f;
+    // How much more of the world an orthographic camera shows up and down than its size says.
+    float heightFactor = 1.0f;
+
+    bool operator==(const GameView2D&) const = default;
+};
+[[nodiscard]] DEVEX_API GameView2D gameViewOf(const DisplayStretch& stretch) noexcept;
+
 // The stretch of a game whose window is `window` pixels; `nearestTextures` stretches the image of the viewport mode with
 // its pixels as squares, as its textures are drawn.
 [[nodiscard]] DEVEX_API DisplayStretch computeStretch(math::Extent2D window, const asset::WindowSettings& settings,

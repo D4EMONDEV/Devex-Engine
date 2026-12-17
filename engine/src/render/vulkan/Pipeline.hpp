@@ -58,6 +58,10 @@ struct GraphicsPipelineConfig
     bool additiveBlend = false;
     // Blends a premultiplied colour: its alpha covers the target, and an alpha of zero adds to it.
     bool premultipliedBlend = false;
+    // Two other ways for a premultiplied colour: taken away from the target, or multiplying it as much as its alpha covers it.
+    // Both leave the alpha of the target.
+    bool subtractiveBlend = false;
+    bool multipliedBlend = false;
     VkCullModeFlags cullMode = VK_CULL_MODE_BACK_BIT;
     bool depthTest = true;
     bool depthWrite = true;

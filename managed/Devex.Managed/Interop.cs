@@ -282,6 +282,9 @@ internal unsafe struct NativeApi
     public delegate* unmanaged<byte*, int, int> SetBusMute;
     public delegate* unmanaged<byte*, int, int> BusEffectEnabled;
     public delegate* unmanaged<byte*, int, int, int> SetBusEffectEnabled;
+    public delegate* unmanaged<void*, Entity*, void> PrimaryCamera;
+    public delegate* unmanaged<void*, Vec2*, float, Vec3*, void> ScreenToWorld;
+    public delegate* unmanaged<void*, Vec3*, Vec2*, int> WorldToScreen;
 }
 
 /// <summary>An event an animation passed, as the engine gives it: its name lives until the next frame.</summary>
@@ -319,7 +322,7 @@ internal unsafe struct BootstrapArguments
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe class Bootstrap
 {
-    internal const int Version = 41;
+    internal const int Version = 42;
 
     internal static NativeApi Native;
     private static byte[]? _description;

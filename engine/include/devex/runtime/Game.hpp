@@ -44,6 +44,7 @@ namespace devex::runtime {
 class CoroutineScheduler;
 class GameRegistry;
 struct DisplayStretch;
+struct GameView2D;
 
 // Changes whenever game modules must be rebuilt to load: modules built for another version are
 // refused. 9: ComponentType gained findMutable, which modules fill in when they register a type.
@@ -87,7 +88,9 @@ struct DisplayStretch;
 // 71: ShaderData gained its GLSL for OpenGL.
 // 72: Project gained the settings it adds and their values by platform, WindowSettings the stretch of the game, RenderWorld
 // and RenderView how the scene fits its image, and SystemContext the stretch; AudioSettings its buses, RenderingSettings
-// the clear colour and the antialiasing, RenderWorld the clear colour and RenderCamera FXAA.
+// the clear colour and the antialiasing, RenderWorld the clear colour and RenderCamera FXAA; the materials their details;
+// the sprites and the tilemaps their blends and their Y sort, RenderWorld the shapes, the scene the Camera2D, Parallax2D,
+// YSort, Line2D and Polygon2D components, and SystemContext the view of the game.
 inline constexpr std::uint32_t gameApiVersion = 72;
 
 enum class SystemPhase : std::uint8_t
@@ -173,6 +176,8 @@ struct DEVEX_API SystemContext
     // interface is laid out in, and where a pixel of the window falls among them (runtime/DisplayStretch.hpp). Null in
     // the editor, which shows the game in a view of its own.
     const DisplayStretch* display = nullptr;
+    // The shape of the image the game is shown in, which runtime/Cameras2D.hpp finds places of the world under.
+    const GameView2D* view = nullptr;
 };
 
 using SystemFunction = void (*)(SystemContext& context);

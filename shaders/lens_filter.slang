@@ -99,7 +99,7 @@ public float4 lensPrefilter<I : ILensImages>(I images, LensSettings lens, float2
     for (uint index = 0; index < 4; ++index)
     {
         const float2 at = uv + offsets[index] * texel;
-        const float3 color = images.source(at).rgb;
+        const float3 color = max(images.source(at).rgb, float3(0.0));
         const float radius = images.chain(lensCircleOfConfusion, at).r;
         const float weight = abs(radius) / (max(color.r, max(color.g, color.b)) + 1.0);
         sum += color * weight;

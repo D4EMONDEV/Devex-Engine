@@ -137,6 +137,8 @@ private:
         std::array<wgpu::RenderPipeline, 2> meshes;
         std::array<wgpu::RenderPipeline, 4> shadows;
         wgpu::RenderPipeline draw;
+        // Sprites, by their SpriteEquation.
+        std::array<wgpu::RenderPipeline, spriteEquationCount> sprites;
         wgpu::RenderPipeline bake;
         std::uint64_t revision = 0;
     };
@@ -221,6 +223,7 @@ private:
         std::uint32_t normalTexture = 0;
         ShaderHandle shader;
         std::uint32_t material = 0;
+        SpriteEquation equation = SpriteEquation::Cover;
         wgpu::BindGroup group;
         wgpu::BindGroup custom;
     };
@@ -273,7 +276,7 @@ private:
     [[nodiscard]] wgpu::BindGroupLayout customMaterialLayout(std::uint32_t depthTextures) const;
     [[nodiscard]] const wgpu::RenderPipeline& customMeshPipeline(GpuShader& shader, bool skinned);
     [[nodiscard]] const wgpu::RenderPipeline& customShadowPipeline(GpuShader& shader, bool skinned, bool atlas);
-    [[nodiscard]] const wgpu::RenderPipeline& customSpritePipeline(GpuShader& shader);
+    [[nodiscard]] const wgpu::RenderPipeline& customSpritePipeline(GpuShader& shader, SpriteEquation equation);
     [[nodiscard]] const wgpu::RenderPipeline& customParticlePipeline(GpuShader& shader);
     [[nodiscard]] const wgpu::RenderPipeline& customSkyPipeline(GpuShader& shader, bool bake);
     [[nodiscard]] GpuShader gpuShaderOf(const asset::ShaderData& shader) const;
@@ -392,7 +395,8 @@ private:
     wgpu::BindGroupLayout m_uiLayout;
     wgpu::BindGroupLayout m_tonemapLayout;
     wgpu::BindGroupLayout m_luminanceLayout;
-    wgpu::RenderPipeline m_spritePipeline;
+    // By their SpriteEquation.
+    std::array<wgpu::RenderPipeline, spriteEquationCount> m_spritePipelines;
     wgpu::ComputePipeline m_luminancePipeline;
     wgpu::PipelineLayout m_uiPipelineLayout;
     wgpu::PipelineLayout m_tonemapPipelineLayout;

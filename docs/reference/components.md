@@ -8,7 +8,7 @@ The components of the engine, sorted as the **Add Component** window sorts them,
 
 - [General](#general): [Path](#path-path3d), [Path follower](#path-follower-pathfollower), [Transform](#transform-transform)
 - [3D](#3d): [Mesh](#mesh-meshrenderer), [Skinned mesh](#skinned-mesh-skinnedmeshrenderer), [Camera](#camera-camera), [Directional light](#directional-light-directionallight), [Point light](#point-light-pointlight), [Spot light](#spot-light-spotlight), [Environment](#environment-environment), [Atmosphere](#atmosphere-atmosphere), [Fog](#fog-fog), [Volumetric fog](#volumetric-fog-volumetricfog), [Fog volume](#fog-volume-fogvolume), [CSG box](#csg-box-csgbox), [CSG sphere](#csg-sphere-csgsphere), [CSG cylinder](#csg-cylinder-csgcylinder), [CSG path](#csg-path-csgpath), [CSG combiner](#csg-combiner-csgcombiner), [Grid map](#grid-map-gridmap), [Decal](#decal-decal), [Post-process volume](#post-process-volume-postprocessvolume), [Terrain](#terrain-terrain), [Reflection probe](#reflection-probe-reflectionprobe), [Light probe volume](#light-probe-volume-lightprobevolume)
-- [2D](#2d): [Sprite](#sprite-spriterenderer), [Sprite animator](#sprite-animator-spriteanimator), [Tilemap](#tilemap-tilemap), [Point light 2D](#point-light-2d-pointlight2d), [Directional light 2D](#directional-light-2d-directionallight2d), [Light occluder 2D](#light-occluder-2d-lightoccluder2d), [Canvas modulate](#canvas-modulate-canvasmodulate)
+- [2D](#2d): [Sprite](#sprite-spriterenderer), [Sprite animator](#sprite-animator-spriteanimator), [Tilemap](#tilemap-tilemap), [Line 2D](#line-2d-line2d), [Polygon 2D](#polygon-2d-polygon2d), [Camera follow 2D](#camera-follow-2d-camera2d), [Parallax 2D](#parallax-2d-parallax2d), [Y sort](#y-sort-ysort), [Point light 2D](#point-light-2d-pointlight2d), [Directional light 2D](#directional-light-2d-directionallight2d), [Light occluder 2D](#light-occluder-2d-lightoccluder2d), [Canvas modulate](#canvas-modulate-canvasmodulate)
 - [Interface](#interface): [Canvas](#canvas-canvas), [Element](#element-uirect), [Image](#image-uiimage), [Text](#text-uitext), [Button](#button-uibutton), [Text field](#text-field-uiinput), [Slider](#slider-uislider), [Toggle](#toggle-uitoggle), [Dropdown](#dropdown-uidropdown), [Layout](#layout-uilayout), [Scroll](#scroll-uiscroll), [Binding](#binding-uibinding), [Popup](#popup-uipopup), [Context menu](#context-menu-uicontextmenu), [Tooltip](#tooltip-uitooltip), [Splitter](#splitter-uisplitter), [Foldout](#foldout-uifoldout), [Virtual list](#virtual-list-uivirtuallist), [Table](#table-uitable), [Table row](#table-row-uitablerow), [Drag source](#drag-source-uidragsource), [Drop target](#drop-target-uidroptarget), [Number field](#number-field-uinumberfield), [Color picker](#color-picker-uicolorpicker), [Plot](#plot-uiplot), [Touch button](#touch-button-uitouchbutton), [Touch joystick](#touch-joystick-uitouchstick), [Text area](#text-area-uitextarea), [Line](#line-uiline)
 - [Physics](#physics): [Rigid body](#rigid-body-rigidbody), [Box collider](#box-collider-boxcollider), [Sphere collider](#sphere-collider-spherecollider), [Capsule collider](#capsule-collider-capsulecollider), [Cylinder collider](#cylinder-collider-cylindercollider), [Mesh collider](#mesh-collider-meshcollider), [Character](#character-charactercontroller), [Hinge joint](#hinge-joint-hingejoint), [Slider joint](#slider-joint-sliderjoint), [Distance joint](#distance-joint-distancejoint), [Fixed joint](#fixed-joint-fixedjoint)
 - [Physics 2D](#physics-2d): [Rigid body 2D](#rigid-body-2d-rigidbody2d), [Box collider 2D](#box-collider-2d-boxcollider2d), [Circle collider 2D](#circle-collider-2d-circlecollider2d), [Capsule collider 2D](#capsule-collider-2d-capsulecollider2d), [Polygon collider 2D](#polygon-collider-2d-polygoncollider2d), [Hinge joint 2D](#hinge-joint-2d-hingejoint2d), [Slider joint 2D](#slider-joint-2d-sliderjoint2d), [Distance joint 2D](#distance-joint-2d-distancejoint2d), [Fixed joint 2D](#fixed-joint-2d-fixedjoint2d), [Tilemap collider](#tilemap-collider-tilemapcollider2d), [Character 2D](#character-2d-charactercontroller2d)
@@ -537,7 +537,7 @@ Draws a sprite of a texture, flat in the XY plane.
 | **Ordering** | | |
 | Sorting layer | string | `"Default"` |
 | Order | int32 | `0` |
-| Blend | one of `alpha`, `additive` | `"alpha"` |
+| Blend | one of `alpha`, `additive`, `subtract`, `multiply`, `premultiplied` | `"alpha"` |
 | **Lighting** | | |
 | Lit | bool | `false` |
 | Unshaded | bool | `false` |
@@ -572,6 +572,9 @@ A grid of cells painted with the tiles of a tileset.
 | Color | vec4, color | `vec4(1, 1, 1, 1)` |
 | Sorting layer | string | `"Default"` |
 | Order | int32 | `0` |
+| Y sort | bool | `false` |
+| Y sort origin | float | `0` |
+| Blend | one of `alpha`, `additive`, `subtract`, `multiply`, `premultiplied` | `"alpha"` |
 | **Lighting** | | |
 | Lit | bool | `false` |
 | Unshaded | bool | `false` |
@@ -579,6 +582,133 @@ A grid of cells painted with the tiles of a tileset.
 | Occluder mask | uint32 | `1` |
 | **Material** | | |
 | Material | asset (material) | `asset("00000000-0000-0000-0000-000000000000")` |
+
+### Line 2D (`Line2D`)
+
+A line through points drawn in the view, with its colours, its texture, its corners and its ends: a rope, a road, a river.
+
+| Field | Kind | Default |
+| --- | --- | --- |
+| **Line** | | |
+| Points | list of vec2 | 2 elements |
+| Closed | bool | `false` |
+| Width | float | `0.2` |
+| Width curve | asset (curve) | `asset("00000000-0000-0000-0000-000000000000")` |
+| **Fill** | | |
+| Color | vec4, color | `vec4(1, 1, 1, 1)` |
+| Gradient | list of vec4, color | empty |
+| Intensity | float | `1` |
+| Texture | asset (texture) | `asset("00000000-0000-0000-0000-000000000000")` |
+| Texture mode | one of `tile`, `stretch` | `"tile"` |
+| **Joints and Caps** | | |
+| Joint mode | one of `sharp`, `bevel`, `round` | `"sharp"` |
+| Begin cap | one of `none`, `box`, `round` | `"none"` |
+| End cap | one of `none`, `box`, `round` | `"none"` |
+| Sharp limit | float | `2` |
+| Round precision | int32 | `8` |
+| Antialiased | bool | `false` |
+| **Ordering** | | |
+| Sorting layer | string | `"Default"` |
+| Order | int32 | `0` |
+| Blend | one of `alpha`, `additive`, `subtract`, `multiply`, `premultiplied` | `"alpha"` |
+| **Lighting** | | |
+| Lit | bool | `false` |
+| Unshaded | bool | `false` |
+| Light mask | uint32 | `1` |
+| **Material** | | |
+| Material | asset (material) | `asset("00000000-0000-0000-0000-000000000000")` |
+
+### Polygon 2D (`Polygon2D`)
+
+An outline drawn in the view and filled with a colour or a texture that repeats: ground, water, a flag.
+
+| Field | Kind | Default |
+| --- | --- | --- |
+| **Polygon** | | |
+| Points | list of vec2 | 4 elements |
+| **Fill** | | |
+| Color | vec4, color | `vec4(1, 1, 1, 1)` |
+| Vertex colors | list of vec4, color | empty |
+| Intensity | float | `1` |
+| Antialiased | bool | `false` |
+| **Texture** | | |
+| Texture | asset (texture) | `asset("00000000-0000-0000-0000-000000000000")` |
+| Texture size | vec2 | `vec2(1, 1)` |
+| Texture offset | vec2 | `vec2(0, 0)` |
+| Texture rotation | float, angle | `0` |
+| Uvs | list of vec2 | empty |
+| **Ordering** | | |
+| Sorting layer | string | `"Default"` |
+| Order | int32 | `0` |
+| Blend | one of `alpha`, `additive`, `subtract`, `multiply`, `premultiplied` | `"alpha"` |
+| **Lighting** | | |
+| Lit | bool | `false` |
+| Unshaded | bool | `false` |
+| Light mask | uint32 | `1` |
+| **Material** | | |
+| Material | asset (material) | `asset("00000000-0000-0000-0000-000000000000")` |
+
+### Camera follow 2D (`Camera2D`)
+
+Makes the camera beside it follow a target: smoothly, with margins, between the limits of the level, and shaken by hits.
+
+| Field | Kind | Default |
+| --- | --- | --- |
+| **Follow** | | |
+| Enabled | bool | `true` |
+| Target | entity | `entity()` |
+| Offset | vec2 | `vec2(0, 0)` |
+| Ignore rotation | bool | `true` |
+| **Smoothing** | | |
+| Position smoothing | bool | `false` |
+| Position speed | float | `5` |
+| Rotation smoothing | bool | `false` |
+| Rotation speed | float | `5` |
+| **Drag Margins** | | |
+| Drag horizontal | bool | `false` |
+| Drag vertical | bool | `false` |
+| Drag left | float | `0.2` |
+| Drag right | float | `0.2` |
+| Drag top | float | `0.2` |
+| Drag bottom | float | `0.2` |
+| **Limits** | | |
+| Limited | bool | `false` |
+| Limit left | float | `-20` |
+| Limit right | float | `20` |
+| Limit bottom | float | `-10` |
+| Limit top | float | `10` |
+| Limit smoothed | bool | `false` |
+| **Shake** | | |
+| Shake distance | vec2 | `vec2(0.4, 0.4)` |
+| Shake angle | float, angle | `0.03` |
+| Shake frequency | float | `14` |
+| Shake decay | float | `1.6` |
+| Shake (while playing) | float | `0` |
+| Center (while playing) | vec2 | `vec2(0, 0)` |
+| Settled (while playing) | bool | `false` |
+
+### Parallax 2D (`Parallax2D`)
+
+Scrolls what is under it slower or faster than the world as the camera moves, and repeats it to fill the view.
+
+| Field | Kind | Default |
+| --- | --- | --- |
+| **Scroll** | | |
+| Scroll scale | vec2 | `vec2(0.5, 1)` |
+| Scroll offset | vec2 | `vec2(0, 0)` |
+| Autoscroll | vec2 | `vec2(0, 0)` |
+| **Repeat** | | |
+| Repeat size | vec2 | `vec2(0, 0)` |
+
+### Y sort (`YSort`)
+
+Draws what is under it from the top of the screen to the bottom: who stands lower passes in front.
+
+| Field | Kind | Default |
+| --- | --- | --- |
+| **Ordering** | | |
+| Enabled | bool | `true` |
+| Order | int32 | `0` |
 
 ### Point light 2D (`PointLight2D`)
 

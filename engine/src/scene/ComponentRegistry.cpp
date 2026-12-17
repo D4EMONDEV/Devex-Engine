@@ -1,6 +1,7 @@
 #include <devex/scene/AnimationComponents.hpp>
 #include <devex/scene/ParticleComponents.hpp>
 #include <devex/scene/AudioComponents.hpp>
+#include <devex/scene/Camera2DComponents.hpp>
 #include <devex/scene/ComponentRegistry.hpp>
 #include <devex/scene/Components.hpp>
 #include <devex/scene/CsgComponents.hpp>
@@ -12,6 +13,7 @@
 #include <devex/scene/PhysicsComponents.hpp>
 #include <devex/scene/JointComponents.hpp>
 #include <devex/scene/Light2DComponents.hpp>
+#include <devex/scene/Shape2DComponents.hpp>
 #include <devex/scene/SpriteComponents.hpp>
 #include <devex/scene/TilemapComponents.hpp>
 #include <devex/scene/UiComponents.hpp>
@@ -125,11 +127,16 @@ ComponentRegistry& componentRegistry()
         builtins.add<SpriteRenderer>();
         builtins.add<SpriteAnimator>();
         builtins.add<Tilemap>();
+        builtins.add<Line2D>();
+        builtins.add<Polygon2D>();
+        builtins.add<YSort>();
+        builtins.add<Parallax2D>();
         builtins.add<PointLight2D>();
         builtins.add<DirectionalLight2D>();
         builtins.add<LightOccluder2D>();
         builtins.add<CanvasModulate>();
         builtins.add<Camera>();
+        builtins.add<Camera2D>();
         builtins.add<DirectionalLight>();
         builtins.add<PointLight>();
         builtins.add<SpotLight>();

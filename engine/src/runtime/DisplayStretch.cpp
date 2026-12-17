@@ -24,6 +24,17 @@ bool DisplayStretch::movesInterface() const noexcept
     return offset != math::Vec2{0.0f} || scale != math::Vec2{1.0f};
 }
 
+GameView2D gameViewOf(const DisplayStretch& stretch) noexcept
+{
+    const bool drawn = stretch.sceneSize.width > 0 && stretch.sceneSize.height > 0;
+    const math::Vec2 size = drawn ? math::Vec2{static_cast<float>(stretch.sceneSize.width), static_cast<float>(stretch.sceneSize.height)}
+                                  : stretch.size;
+    GameView2D view;
+    view.aspect = size.x > 0.0f && size.y > 0.0f ? size.x / size.y : view.aspect;
+    view.heightFactor = stretch.enabled ? stretch.orthographicFactor : 1.0f;
+    return view;
+}
+
 DisplayStretch computeStretch(math::Extent2D window, const asset::WindowSettings& settings, bool nearestTextures) noexcept
 {
     DisplayStretch stretch;

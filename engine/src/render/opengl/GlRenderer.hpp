@@ -214,6 +214,7 @@ private:
         // A canvas_item shader of the project, and the material of the frame it draws with.
         ShaderHandle shader;
         std::uint32_t material = 0;
+        SpriteEquation equation = SpriteEquation::Cover;
     };
     // A batch of the interface as it is drawn.
     struct UiRun

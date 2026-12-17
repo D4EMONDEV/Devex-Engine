@@ -73,7 +73,7 @@ TEST_CASE("A tilemap is one batch, with the tiles the camera sees", "[render][sp
     devex::render::SpriteFrame frame;
     devex::render::gatherSprites(world, seeing(), resources(), frame);
     REQUIRE(frame.batches.size() == 1);
-    CHECK(frame.batches[0].tilemap);
+    CHECK(frame.batches[0].kind == devex::render::SpriteSource::Tilemap);
     CHECK(frame.batches[0].count == 2);
     CHECK(frame.sprites.size() == 2);
 }

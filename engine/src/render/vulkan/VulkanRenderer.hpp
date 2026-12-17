@@ -460,6 +460,9 @@ private:
         bool readsScreen = false;
         // The slots of four numbers its uniforms take.
         std::uint32_t parameterCount = 0;
+        // How its sprites blend, and the pipelines of the ways other than covering, from SpriteEquation::Subtract.
+        asset::ShaderBlend blend = asset::ShaderBlend::Mix;
+        std::array<std::optional<Pipeline>, spriteEquationCount - 1> blends;
         std::optional<Pipeline> scene;
         std::optional<Pipeline> prepass;
         std::optional<Pipeline> shadow;
@@ -745,7 +748,8 @@ private:
     std::optional<Pipeline> m_prepassDoubleSidedPipeline;
     std::optional<Pipeline> m_particlePipeline;
     std::optional<Pipeline> m_ribbonPipeline;
-    std::optional<Pipeline> m_spritePipeline;
+    // By their SpriteEquation.
+    std::array<std::optional<Pipeline>, spriteEquationCount> m_spritePipelines;
     std::optional<Pipeline> m_spritePickPipeline;
     std::optional<Pipeline> m_spriteMaskPipeline;
     // Something the blended pass draws, sorted by layer, order, then distance.

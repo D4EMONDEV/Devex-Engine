@@ -520,6 +520,11 @@ void InspectorUi::rebuild(ToolsState& state, EditorUiKit& kit, scene::Scene& edi
         Section& section = addComponentSection(kit, name, componentIcon(name), &type);
         // The fields of the game show as its code names them, those of the engine in the language of the editor.
         const bool written = isGameComponent(type.name());
+        // Before its points, whose list may be long.
+        if (!shared && hasEditablePoints(name))
+        {
+            addPointsEditor(*this, kit, section, name);
+        }
         int group = -1;
         for (const reflection::FieldInfo& field : type.type->fields)
         {
@@ -1194,7 +1199,7 @@ void InspectorUi::syncRow(const ToolsState& state, const scene::Scene& edited, s
         break;
     case ControlKind::ListHeader: {
         const std::size_t count = field.list->size(address);
-        scene().get<scene::UiText>(row.control).text = std::format("{} {}", count, count == 1 ? "element" : "elements");
+        scene().get<scene::UiText>(row.control).text = count == 1 ? std::string(editorText("1 element")) : editorFormat("{} elements", count);
         break;
     }
     case ControlKind::Bits: {
@@ -1476,6 +1481,10 @@ void InspectorUi::syncExtras(ToolsState& state, EditorUiKit& kit, scene::Scene& 
     if (section.pathEditor != nullptr)
     {
         syncPathEditor(*this, state, edited, active, section);
+    }
+    if (section.pointsEditor != nullptr)
+    {
+        syncPointsEditor(*this, state, edited, active, section);
     }
     if (section.gridEditor != nullptr)
     {
@@ -2031,6 +2040,10 @@ void InspectorUi::answer(ToolsState& state, EditorUiKit& kit, scene::Scene& edit
         if (section.pathEditor != nullptr)
         {
             answerPathEditor(*this, state, section);
+        }
+        if (section.pointsEditor != nullptr)
+        {
+            answerPointsEditor(*this, state, edited, section);
         }
         if (section.gridEditor != nullptr)
         {

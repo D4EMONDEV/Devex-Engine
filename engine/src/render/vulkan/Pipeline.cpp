@@ -251,7 +251,7 @@ core::Result<Pipeline> createGraphicsPipeline(VkDevice device, const GraphicsPip
         .depthWriteEnable = config.depthWrite ? VK_TRUE : VK_FALSE,
         .depthCompareOp = config.depthCompare,
     };
-    const VkPipelineColorBlendAttachmentState blended{
+    VkPipelineColorBlendAttachmentState blended{
         .blendEnable = config.alphaBlend || config.additiveBlend || config.premultipliedBlend ? VK_TRUE : VK_FALSE,
         .srcColorBlendFactor = config.additiveBlend || config.premultipliedBlend ? VK_BLEND_FACTOR_ONE
                                                                                   : VK_BLEND_FACTOR_SRC_ALPHA,
@@ -264,6 +264,15 @@ core::Result<Pipeline> createGraphicsPipeline(VkDevice device, const GraphicsPip
         .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
                           VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
     };
+    if (config.subtractiveBlend || config.multipliedBlend)
+    {
+        blended.blendEnable = VK_TRUE;
+        blended.srcColorBlendFactor = config.multipliedBlend ? VK_BLEND_FACTOR_DST_COLOR : VK_BLEND_FACTOR_ONE;
+        blended.dstColorBlendFactor = config.multipliedBlend ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA : VK_BLEND_FACTOR_ONE;
+        blended.colorBlendOp = config.multipliedBlend ? VK_BLEND_OP_ADD : VK_BLEND_OP_REVERSE_SUBTRACT;
+        blended.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        blended.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    }
     const std::span<const VkFormat> formats =
         !config.colorFormats.empty() ? config.colorFormats
                                      : std::span<const VkFormat>(&config.colorFormat, 1);

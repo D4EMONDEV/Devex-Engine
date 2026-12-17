@@ -40,6 +40,14 @@ DEVEX_API void extractSprites(scene::Scene& scene, AssetManager& assets, const a
 DEVEX_API bool extractTilemaps(scene::Scene& scene, AssetManager& assets, const asset::SortingSettings& sorting, double seconds,
                                render::RenderWorld& world);
 
+// Adds the Line2D and Polygon2D components that have enough points, once the texture they ask for is loaded. They are
+// identified for picking as mesh instances are.
+DEVEX_API void extractShapes(scene::Scene& scene, AssetManager& assets, const asset::SortingSettings& sorting,
+                             render::RenderWorld& world);
+
+// Gives the sprites, the tilemaps and the shapes of the frame that are under a YSort their place in it.
+DEVEX_API void sortByHeight(scene::Scene& scene, render::RenderWorld& world);
+
 // Adds the 2D lights, the first CanvasModulate, and when a light casts shadows the edges of the
 // LightOccluder2D components and the outlines of the tiles that occlude, as their tileset says.
 DEVEX_API void extractLights2D(scene::Scene& scene, AssetManager& assets, render::RenderWorld& world);
@@ -49,7 +57,7 @@ DEVEX_API void extractLights2D(scene::Scene& scene, AssetManager& assets, render
 [[nodiscard]] DEVEX_API std::vector<std::pair<math::IVec2, math::IVec2>> tileOccluderOutline(const scene::TileGrid& grid,
                                                                                          const asset::TilesetData& tileset);
 
-// Rounds the places of the orthographic camera, of the sprites and of the tilemaps to whole pixels of an image that many
+// Rounds the places of the orthographic camera, of the sprites, of the tilemaps and of the shapes to whole pixels of an image that many
 // pixels high, as Godot's snap_2d_transforms_to_pixel: pixel art that does not shimmer as it moves. A camera in
 // perspective leaves everything as it is.
 DEVEX_API void snapToPixels(render::RenderWorld& world, float pixelsHigh);

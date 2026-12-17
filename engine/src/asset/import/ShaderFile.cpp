@@ -163,11 +163,14 @@ struct Token
         "blend_add",     "shadows_disabled", "ambient_light_disabled", "world_vertex_coords", "depth_draw_opaque",
     };
     static constexpr std::array<std::string_view, 3> flat{"unshaded", "blend_mix", "blend_add"};
+    static constexpr std::array<std::string_view, 6> canvas{"unshaded",  "blend_mix", "blend_add",
+                                                            "blend_sub", "blend_mul", "blend_premul_alpha"};
     switch (kind)
     {
     case ShaderKind::Spatial:
         return spatial;
     case ShaderKind::CanvasItem:
+        return canvas;
     case ShaderKind::Particles:
         return flat;
     case ShaderKind::Sky:
@@ -415,6 +418,18 @@ private:
         else if (mode == "blend_add")
         {
             shader.blend = ShaderBlend::Add;
+        }
+        else if (mode == "blend_sub")
+        {
+            shader.blend = ShaderBlend::Subtract;
+        }
+        else if (mode == "blend_mul")
+        {
+            shader.blend = ShaderBlend::Multiply;
+        }
+        else if (mode == "blend_premul_alpha")
+        {
+            shader.blend = ShaderBlend::Premultiplied;
         }
         else if (mode == "shadows_disabled")
         {
@@ -1653,13 +1668,12 @@ DevexVertexOutput spriteVertex(uint vertexIndex : SV_VertexID, uint instanceInde
     const uint index = spriteDraw.first + instanceIndex;
     const Sprite sprite = sprites[index];
     devexBegin(sprite, index);
-    const float2 local = corners[vertexIndex] * sprite.size;
+    const float2 local = spriteLocal(sprite, vertexIndex);
     VERTEX = spritePlanePosition(sprite, local);
     // The rectangle of the sprite over its quad; the fragments of sliced and tiled ones map their own.
-    const float2 fraction = corners[vertexIndex];
-    const float2 uv = float2(lerp(sprite.uvRect.x, sprite.uvRect.z, fraction.x), lerp(sprite.uvRect.w, sprite.uvRect.y, fraction.y));
+    const float2 uv = spriteCornerUv(sprite, vertexIndex);
     UV = uv;
-    COLOR = sprite.color;
+    COLOR = spriteTint(sprite, local);
 @CALL_VERTEX@
     const float3 world = mul(sprite.world, float4(VERTEX, 0.0, 1.0)).xyz;
     DevexVertexOutput output;
@@ -1678,6 +1692,7 @@ DevexVertexOutput spriteVertex(uint vertexIndex : SV_VertexID, uint instanceInde
 Sprite devexShadeFragment(DevexVertexOutput input)
 {
     const Sprite sprite = sprites[input.sprite];
+    const float coverage = spriteCoverage(sprite, input.local);
     devexBegin(sprite, input.sprite);
     FRAGCOORD = input.position;
     SCREEN_UV = input.position.xy / VIEWPORT_SIZE;
@@ -1690,12 +1705,13 @@ Sprite devexShadeFragment(DevexVertexOutput input)
     }
     else
     {
-        UV = input.local / max(sprite.size, float2(1e-6)) + input.uvOffset;
+        UV = spritePlainUv(sprite, input.local) + input.uvOffset;
         COLOR = input.color;
     }
     NORMAL_MAP = float3(spriteNormalMap(sprite, at) * 0.5 + 0.5, 1.0);
     NORMAL_MAP_DEPTH = 1.0;
 @READ_VARYINGS@@CALL_FRAGMENT@
+    COLOR = spriteCovered(sprite, COLOR, coverage);
     return sprite;
 }
 
@@ -1706,7 +1722,7 @@ float4 spriteFragment(DevexVertexOutput input) : SV_Target
     const bool mapped = spriteMapped(sprite) || @NORMAL_MAPPED@;
     const float3 normal = mapped ? spriteNormalOf(sprite, (NORMAL_MAP.xy * 2.0 - 1.0) * NORMAL_MAP_DEPTH) : float3(0.0, 0.0, 1.0);
     return shadeSprite(sprite, COLOR, input.worldPosition, input.viewDepth, input.position.xy, normal, mapped, @UNSHADED@,
-                       @ADDITIVE@);
+                       false);
 }
 )";
 
@@ -2340,6 +2356,8 @@ struct DevexSpriteInput
     [[vk::location(10)]] uint2 maskAndNormal : LIGHTMASK;
     [[vk::location(11)]] uint2 lights : LIGHTS;
     [[vk::location(12)]] uint2 materialAndParameters : MATERIAL;
+    // The colours of a shape at its corners.
+    [[vk::location(13)]] uint3 cornerColors : CORNERS;
 };
 
 struct DevexVertexOutput
@@ -2383,9 +2401,9 @@ Sprite devexSprite(float4x4 world, float4 uvRect, float4 color, float4 border, f
     sprite.normalTexture = slots.w;
     sprite.material = 0;
     sprite.instanceParameters = instanceParameters;
-    sprite.padding0 = 0;
-    sprite.padding1 = 0;
-    sprite.padding2 = 0;
+    sprite.cornerColor0 = noTexture;
+    sprite.cornerColor1 = noTexture;
+    sprite.cornerColor2 = noTexture;
     return sprite;
 }
 
@@ -2396,14 +2414,16 @@ DevexVertexOutput spriteVertex(DevexSpriteInput input, uint vertexIndex : SV_Vul
     Sprite sprite = devexSprite(transpose(float4x4(input.world0, input.world1, input.world2, input.world3)), input.uvRect, input.color,
                                 input.border, float4(input.sizeAndPivot.xy, input.naturalSize), slots, input.materialAndParameters.y);
     sprite.pivot = input.sizeAndPivot.zw;
+    sprite.cornerColor0 = input.cornerColors.x;
+    sprite.cornerColor1 = input.cornerColors.y;
+    sprite.cornerColor2 = input.cornerColors.z;
     devexBegin(sprite, instanceIndex);
-    const float2 local = corners[vertexIndex] * sprite.size;
+    const float2 local = spriteLocal(sprite, vertexIndex);
     VERTEX = spritePlanePosition(sprite, local);
     // The rectangle of the sprite over its quad; the fragments of sliced and tiled ones map their own.
-    const float2 fraction = corners[vertexIndex];
-    const float2 uv = float2(lerp(sprite.uvRect.x, sprite.uvRect.z, fraction.x), lerp(sprite.uvRect.w, sprite.uvRect.y, fraction.y));
+    const float2 uv = spriteCornerUv(sprite, vertexIndex);
     UV = uv;
-    COLOR = sprite.color;
+    COLOR = spriteTint(sprite, local);
 @CALL_VERTEX@
     const float3 world = mul(sprite.world, float4(VERTEX, 0.0, 1.0)).xyz;
     DevexVertexOutput output;
@@ -2432,6 +2452,7 @@ Sprite devexShadeFragment(DevexVertexOutput input)
     FRAGCOORD = float4(input.position.x, VIEWPORT_SIZE.y - input.position.y, input.position.z, input.position.w);
     SCREEN_UV = FRAGCOORD.xy / VIEWPORT_SIZE;
     const float2 local = input.localAndOffset.xy;
+    const float coverage = spriteCoverage(sprite, local);
     const SpriteSample at = spriteSample(sprite, local);
     const float4 sampled = spriteTextureAt(at);
     if (sprite.texture != noTexture)
@@ -2441,12 +2462,13 @@ Sprite devexShadeFragment(DevexVertexOutput input)
     }
     else
     {
-        UV = local / max(sprite.size, float2(1e-6)) + input.localAndOffset.zw;
+        UV = spritePlainUv(sprite, local) + input.localAndOffset.zw;
         COLOR = input.color;
     }
     NORMAL_MAP = float3(spriteNormalMap(sprite, at) * 0.5 + 0.5, 1.0);
     NORMAL_MAP_DEPTH = 1.0;
 @READ_VARYINGS@@CALL_FRAGMENT@
+    COLOR = spriteCovered(sprite, COLOR, coverage);
     return sprite;
 }
 
@@ -2457,7 +2479,7 @@ float4 spriteFragment(DevexVertexOutput input) : SV_Target
     const bool mapped = spriteMapped(sprite) || @NORMAL_MAPPED@;
     const float3 normal = mapped ? spriteNormalOf(sprite, (NORMAL_MAP.xy * 2.0 - 1.0) * NORMAL_MAP_DEPTH) : float3(0.0, 0.0, 1.0);
     return shadeSprite(sprite, COLOR, input.worldPosition.xyz, input.worldPosition.w, input.position.xy, normal, mapped, @UNSHADED@,
-                       @ADDITIVE@, input.more.xy);
+                       false, input.more.xy);
 }
 )";
 
@@ -2712,13 +2734,12 @@ DevexVertexOutput devexTransform(float4x4 viewProjection, uint vertexIndex, uint
     const uint index = data.first + instanceIndex;
     const Sprite sprite = data.sprites[index];
     devexBegin(sprite, index);
-    const float2 local = corners[vertexIndex] * sprite.size;
+    const float2 local = spriteLocal(sprite, vertexIndex);
     VERTEX = spritePlanePosition(sprite, local);
     // The rectangle of the sprite over its quad; the fragments of sliced and tiled ones map their own.
-    const float2 fraction = corners[vertexIndex];
-    const float2 uv = float2(lerp(sprite.uvRect.x, sprite.uvRect.z, fraction.x), lerp(sprite.uvRect.w, sprite.uvRect.y, fraction.y));
+    const float2 uv = spriteCornerUv(sprite, vertexIndex);
     UV = uv;
-    COLOR = sprite.color;
+    COLOR = spriteTint(sprite, local);
 @CALL_VERTEX@
     const float3 world = mul(sprite.world, float4(VERTEX, 0.0, 1.0)).xyz;
     DevexVertexOutput output;
@@ -2737,6 +2758,7 @@ DevexVertexOutput devexTransform(float4x4 viewProjection, uint vertexIndex, uint
 Sprite devexShadeFragment(DevexVertexOutput input)
 {
     const Sprite sprite = data.sprites[input.sprite];
+    const float coverage = spriteCoverage(sprite, input.local);
     devexBegin(sprite, input.sprite);
     FRAGCOORD = input.position;
     SCREEN_UV = input.position.xy / VIEWPORT_SIZE;
@@ -2748,12 +2770,13 @@ Sprite devexShadeFragment(DevexVertexOutput input)
     }
     else
     {
-        UV = input.local / max(sprite.size, float2(1e-6)) + input.uvOffset;
+        UV = spritePlainUv(sprite, input.local) + input.uvOffset;
         COLOR = input.color;
     }
     NORMAL_MAP = float3(spriteNormalMap(sprite, input.local) * 0.5 + 0.5, 1.0);
     NORMAL_MAP_DEPTH = 1.0;
 @READ_VARYINGS@@CALL_FRAGMENT@
+    COLOR = spriteCovered(sprite, COLOR, coverage);
     return sprite;
 }
 
@@ -2770,7 +2793,7 @@ float4 spriteFragment(DevexVertexOutput input) : SV_Target
     const bool mapped = spriteMapped(sprite) || @NORMAL_MAPPED@;
     const float3 normal = mapped ? spriteNormalOf(sprite, (NORMAL_MAP.xy * 2.0 - 1.0) * NORMAL_MAP_DEPTH) : float3(0.0, 0.0, 1.0);
     return shadeSprite(sprite, COLOR, input.worldPosition, input.viewDepth, input.position.xy, normal, mapped, @UNSHADED@,
-                       @ADDITIVE@);
+                       false);
 }
 
 // Picking and the selection mask keep the pixels the shader covers.

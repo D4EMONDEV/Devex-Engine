@@ -3,8 +3,10 @@
 module temporal;
 
 // Bright pixels weigh less, so that a single spark cannot drag the whole neighborhood with it.
-public float3 weigh(float3 color)
+public float3 weigh(float3 input)
 {
+    // Subtractive sprites may take more light away than there was.
+    const float3 color = max(input, float3(0.0));
     return color / (1.0 + max(color.r, max(color.g, color.b)));
 }
 

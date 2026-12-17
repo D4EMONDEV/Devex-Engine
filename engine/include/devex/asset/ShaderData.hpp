@@ -90,13 +90,19 @@ struct DEVEX_API ShaderParameter
     bool operator==(const ShaderParameter&) const = default;
 };
 
-// How the blended pixels of a shader cover what is behind them.
+// How the blended pixels of a shader cover what is behind them. The last three are those of canvas_item shaders.
 enum class ShaderBlend : std::uint8_t
 {
     // blend_mix: by their alpha.
     Mix = 0,
     // blend_add: their light adds to it.
     Add = 1,
+    // blend_sub: their light is taken away from it.
+    Subtract = 2,
+    // blend_mul: they multiply it where they cover it.
+    Multiply = 3,
+    // blend_premul_alpha: by their alpha, their colour already multiplied by it.
+    Premultiplied = 4,
 };
 
 // Which faces of a spatial shader are drawn.

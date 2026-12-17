@@ -457,6 +457,114 @@ namespace {
     return bounds;
 }
 
+// How a sprite blends: its flags, and the equation of its pipeline.
+struct BlendChoice
+{
+    std::uint32_t flags = 0;
+    SpriteEquation equation = SpriteEquation::Cover;
+    bool premultiplied = false;
+};
+
+// Its own way comes first; a sprite that blends by its alpha follows its shader.
+[[nodiscard]] BlendChoice blendOf(SpriteBlend own, ShaderHandle shader, const SpriteResources& resources)
+{
+    SpriteBlend blend = own;
+    if (own == SpriteBlend::Alpha && shader.isValid() && resources.shaderBlend)
+    {
+        switch (resources.shaderBlend(shader))
+        {
+        case asset::ShaderBlend::Mix:
+            break;
+        case asset::ShaderBlend::Add:
+            blend = SpriteBlend::Additive;
+            break;
+        case asset::ShaderBlend::Subtract:
+            blend = SpriteBlend::Subtract;
+            break;
+        case asset::ShaderBlend::Multiply:
+            blend = SpriteBlend::Multiply;
+            break;
+        case asset::ShaderBlend::Premultiplied:
+            blend = SpriteBlend::Premultiplied;
+            break;
+        }
+    }
+    switch (blend)
+    {
+    case SpriteBlend::Alpha:
+        break;
+    case SpriteBlend::Additive:
+        return {.flags = spriteAdditive};
+    case SpriteBlend::Subtract:
+        return {.equation = SpriteEquation::Subtract};
+    case SpriteBlend::Multiply:
+        // A shadow stays as dark by night, and under a light.
+        return {.flags = spriteUnshaded, .equation = SpriteEquation::Multiply};
+    case SpriteBlend::Premultiplied:
+        return {.flags = spritePremultiplied, .premultiplied = true};
+    }
+    return {};
+}
+
+// A colour of a shape in four bytes, its light as its square root, which keeps dark ones apart.
+[[nodiscard]] std::uint32_t packCorner(math::Vec4 color, bool premultiplied) noexcept
+{
+    const float alpha = std::clamp(color.a, 0.0f, 1.0f);
+    const auto byte = [](float value) { return static_cast<std::uint32_t>(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f)); };
+    const auto light = [&](float value) { return byte(std::sqrt(std::max(premultiplied ? value * alpha : value, 0.0f))); };
+    return light(color.r) | (light(color.g) << 8) | (light(color.b) << 16) | (byte(alpha) << 24);
+}
+
+// The place of something among the sprites: its own, or that of its group and its block under a Y sort.
+[[nodiscard]] SpriteBatch placeOf(std::int32_t layer, std::int32_t order, const RenderYSort& ySort, float distance, const SpriteResources& resources)
+{
+    if (ySort.group == 0)
+    {
+        return {.layer = layer, .order = order, .distance = distance};
+    }
+    return {.layer = layer,
+            .order = ySort.order,
+            .distance = resources.sortDistance(ySort.center),
+            .group = ySort.group,
+            .y = ySort.y,
+            .block = ySort.block,
+            .blockOrder = order,
+            .blockDistance = distance};
+}
+
+[[nodiscard]] bool drawnBefore(const SpriteBatch& a, const SpriteBatch& b) noexcept
+{
+    if (a.layer != b.layer)
+    {
+        return a.layer < b.layer;
+    }
+    if (a.order != b.order)
+    {
+        return a.order < b.order;
+    }
+    if (a.distance != b.distance)
+    {
+        return a.distance > b.distance;
+    }
+    if (a.group != b.group)
+    {
+        return a.group < b.group;
+    }
+    if (a.y != b.y)
+    {
+        return a.y > b.y;
+    }
+    if (a.block != b.block)
+    {
+        return a.block < b.block;
+    }
+    if (a.blockOrder != b.blockOrder)
+    {
+        return a.blockOrder < b.blockOrder;
+    }
+    return a.blockDistance > b.blockDistance;
+}
+
 } // namespace
 
 void gatherSprites(const RenderWorld& world, const Frustum& camera, const SpriteResources& resources, SpriteFrame& frame)
@@ -465,6 +573,8 @@ void gatherSprites(const RenderWorld& world, const Frustum& camera, const Sprite
     frame.sprites.clear();
     frame.outlined.clear();
     frame.shaders.clear();
+    frame.equations.clear();
+    frame.rowTiles.clear();
     for (std::uint32_t index = 0; index < world.sprites.size(); ++index)
     {
         const RenderSprite& sprite = world.sprites[index];
@@ -478,9 +588,11 @@ void gatherSprites(const RenderWorld& world, const Frustum& camera, const Sprite
         }
         const math::Vec2 middle = (low + high) * 0.5f;
         const math::Vec3 center = math::Vec3(sprite.transform * math::Vec4(middle, 0.0f, 1.0f));
-        frame.batches.push_back({.layer = sprite.layer, .order = sprite.order, .distance = resources.sortDistance(center), .source = index, .count = 1});
+        SpriteBatch batch = placeOf(sprite.layer, sprite.order, sprite.ySort, resources.sortDistance(center), resources);
+        batch.source = index;
+        frame.batches.push_back(batch);
     }
-    // A tilemap sorts as a whole, from the middle of its tiles.
+    // A tilemap sorts as a whole, from the middle of its tiles, or row by row under a Y sort.
     for (std::uint32_t index = 0; index < world.tilemaps.size(); ++index)
     {
         const RenderTilemap& tilemap = world.tilemaps[index];
@@ -503,88 +615,190 @@ void gatherSprites(const RenderWorld& world, const Frustum& camera, const Sprite
             continue;
         }
         const math::Vec3 center = math::Vec3(tilemap.transform * math::Vec4((lowCorner + highCorner) * 0.5f, 0.0f, 1.0f));
-        frame.batches.push_back(
-            {.layer = tilemap.layer, .order = tilemap.order, .distance = resources.sortDistance(center), .tilemap = true, .source = index});
+        SpriteBatch batch = placeOf(tilemap.layer, tilemap.order, tilemap.ySort, resources.sortDistance(center), resources);
+        batch.kind = SpriteSource::Tilemap;
+        batch.source = index;
+        if (tilemap.ySort.group == 0 || !tilemap.sortRows)
+        {
+            frame.batches.push_back(batch);
+            continue;
+        }
+        const auto first = static_cast<std::uint32_t>(frame.rowTiles.size());
+        for (std::uint32_t tile = tilemap.firstTile; tile < end; ++tile)
+        {
+            frame.rowTiles.push_back(tile);
+        }
+        std::stable_sort(frame.rowTiles.begin() + first, frame.rowTiles.end(),
+                         [&world](std::uint32_t a, std::uint32_t b) { return world.tiles[a].cell.y < world.tiles[b].cell.y; });
+        for (std::uint32_t at = first; at < frame.rowTiles.size();)
+        {
+            const std::int32_t row = world.tiles[frame.rowTiles[at]].cell.y;
+            std::uint32_t next = at + 1;
+            while (next < frame.rowTiles.size() && world.tiles[frame.rowTiles[next]].cell.y == row)
+            {
+                ++next;
+            }
+            // Where the row meets the ground.
+            batch.kind = SpriteSource::TileRow;
+            batch.y = (tilemap.transform * math::Vec4(0.0f, static_cast<float>(row) * tilemap.cellSize.y + tilemap.rowOrigin, 0.0f, 1.0f)).y;
+            batch.firstTile = at;
+            batch.tileCount = next - at;
+            frame.batches.push_back(batch);
+            at = next;
+        }
     }
-    std::ranges::stable_sort(frame.batches, [](const SpriteBatch& a, const SpriteBatch& b) {
-        if (a.layer != b.layer)
+    for (std::uint32_t index = 0; index < world.shapes.size(); ++index)
+    {
+        const RenderShape& shape = world.shapes[index];
+        if (shape.patchCount == 0 || std::size_t{shape.firstPatch} + shape.patchCount > world.shapePatches.size() ||
+            !camera.intersects(boxOf(shape.transform, shape.low, shape.high)))
         {
-            return a.layer < b.layer;
+            continue;
         }
-        if (a.order != b.order)
-        {
-            return a.order < b.order;
-        }
-        return a.distance > b.distance;
-    });
+        const math::Vec3 center = math::Vec3(shape.transform * math::Vec4((shape.low + shape.high) * 0.5f, 0.0f, 1.0f));
+        SpriteBatch batch = placeOf(shape.layer, shape.order, shape.ySort, resources.sortDistance(center), resources);
+        batch.kind = SpriteSource::Shape;
+        batch.source = index;
+        frame.batches.push_back(batch);
+    }
+    std::ranges::stable_sort(frame.batches, drawnBefore);
 
+    const auto add = [&frame](const GpuSprite& sprite, bool waits, bool outlined, ShaderHandle shader, SpriteEquation equation) {
+        GpuSprite& gpu = frame.sprites.emplace_back(sprite);
+        // What waits for its texture shows nothing rather than a plain shape.
+        if (waits)
+        {
+            gpu.color = math::Vec4{0.0f};
+        }
+        frame.outlined.push_back(outlined ? 1 : 0);
+        frame.shaders.push_back(shader);
+        frame.equations.push_back(equation);
+    };
+    const auto colorOf = [](math::Vec4 color, const BlendChoice& blend) {
+        return blend.premultiplied ? math::Vec4(math::Vec3(color) * color.a, color.a) : color;
+    };
     for (SpriteBatch& batch : frame.batches)
     {
         batch.first = static_cast<std::uint32_t>(frame.sprites.size());
-        if (!batch.tilemap)
+        switch (batch.kind)
+        {
+        case SpriteSource::Sprite:
         {
             const RenderSprite& sprite = world.sprites[batch.source];
+            const ShaderHandle shader = resources.canvasShader(sprite.material);
+            const BlendChoice blend = blendOf(sprite.blend, shader, resources);
             std::uint32_t flags = static_cast<std::uint32_t>(sprite.mode) & 3U;
             flags |= (sprite.flipX ? spriteFlipX : 0U) | (sprite.flipY ? spriteFlipY : 0U);
-            flags |= (sprite.additive ? spriteAdditive : 0U) | (sprite.lit ? spriteLit : 0U);
+            flags |= blend.flags | (sprite.lit && blend.equation != SpriteEquation::Multiply ? spriteLit : 0U);
             flags |= sprite.unshaded ? spriteUnshaded : 0U;
-            GpuSprite& gpu = frame.sprites.emplace_back(GpuSprite{
-                .world = sprite.transform,
-                .uvRect = sprite.uvRect,
-                .color = sprite.color,
-                .border = sprite.border,
-                .size = sprite.size,
-                .pivot = sprite.pivot,
-                .naturalSize = sprite.naturalSize,
-                .texture = resources.textureSlot(sprite.texture),
-                .flags = flags,
-                .objectId = sprite.objectId,
-                .lightMask = sprite.lightMask,
-                .normalTexture = resources.textureSlot(sprite.normalTexture),
-                .material = resources.materialIndex(sprite.material),
-                .instanceParameters = instanceParametersOf(world, sprite.instanceParameters),
-            });
-            // A sprite whose texture is still loading waits for it rather than showing a plain rectangle.
-            if (sprite.texture.isValid() && gpu.texture == noParticleTexture)
-            {
-                gpu.color.a = 0.0f;
-            }
-            frame.outlined.push_back(sprite.outlined ? 1 : 0);
-            frame.shaders.push_back(resources.canvasShader(sprite.material));
-            continue;
+            const std::uint32_t texture = resources.textureSlot(sprite.texture);
+            add(
+                GpuSprite{
+                    .world = sprite.transform,
+                    .uvRect = sprite.uvRect,
+                    .color = colorOf(sprite.color, blend),
+                    .border = sprite.border,
+                    .size = sprite.size,
+                    .pivot = sprite.pivot,
+                    .naturalSize = sprite.naturalSize,
+                    .texture = texture,
+                    .flags = flags,
+                    .objectId = sprite.objectId,
+                    .lightMask = sprite.lightMask,
+                    .normalTexture = resources.textureSlot(sprite.normalTexture),
+                    .material = resources.materialIndex(sprite.material),
+                    .instanceParameters = instanceParametersOf(world, sprite.instanceParameters),
+                },
+                sprite.texture.isValid() && texture == noParticleTexture, sprite.outlined, shader, blend.equation);
+            break;
         }
-        // The tiles the camera sees, each filling its cell.
-        const RenderTilemap& tilemap = world.tilemaps[batch.source];
-        const std::uint32_t end = std::min<std::uint32_t>(tilemap.firstTile + tilemap.tileCount, static_cast<std::uint32_t>(world.tiles.size()));
-        for (std::uint32_t index = tilemap.firstTile; index < end; ++index)
+        case SpriteSource::Tilemap:
+        case SpriteSource::TileRow:
         {
-            const RenderTile& tile = world.tiles[index];
-            const math::Vec2 corner = math::Vec2(tile.cell) * tilemap.cellSize;
-            if (!camera.intersects(boxOf(tilemap.transform, corner, corner + tilemap.cellSize)))
+            // The tiles the camera sees, each filling its cell.
+            const RenderTilemap& tilemap = world.tilemaps[batch.source];
+            const ShaderHandle shader = resources.canvasShader(tilemap.material);
+            const BlendChoice blend = blendOf(tilemap.blend, shader, resources);
+            const std::uint32_t flags = blend.flags | (tilemap.lit && blend.equation != SpriteEquation::Multiply ? spriteLit : 0U) |
+                                        (tilemap.unshaded ? spriteUnshaded : 0U);
+            const std::uint32_t material = resources.materialIndex(tilemap.material);
+            const std::uint32_t parameters = instanceParametersOf(world, tilemap.instanceParameters);
+            const auto drawTile = [&](const RenderTile& tile) {
+                const math::Vec2 corner = math::Vec2(tile.cell) * tilemap.cellSize;
+                if (!camera.intersects(boxOf(tilemap.transform, corner, corner + tilemap.cellSize)))
+                {
+                    return;
+                }
+                const std::uint32_t texture = resources.textureSlot(tile.texture);
+                add(
+                    GpuSprite{
+                        .world = tilemap.transform * math::translate(math::Mat4{1.0f}, math::Vec3(corner, 0.0f)),
+                        .uvRect = tile.uvRect,
+                        .color = colorOf(tilemap.color, blend),
+                        .size = tilemap.cellSize,
+                        .pivot = math::Vec2{0.0f},
+                        .naturalSize = tilemap.cellSize,
+                        .texture = texture,
+                        .flags = flags,
+                        .objectId = tilemap.objectId,
+                        .lightMask = tilemap.lightMask,
+                        .normalTexture = resources.textureSlot(tile.normalTexture),
+                        .material = material,
+                        .instanceParameters = parameters,
+                    },
+                    tile.texture.isValid() && texture == noParticleTexture, tilemap.outlined, shader, blend.equation);
+            };
+            if (batch.kind == SpriteSource::TileRow)
             {
-                continue;
+                for (std::uint32_t at = batch.firstTile; at < batch.firstTile + batch.tileCount; ++at)
+                {
+                    drawTile(world.tiles[frame.rowTiles[at]]);
+                }
+                break;
             }
-            GpuSprite& gpu = frame.sprites.emplace_back(GpuSprite{
-                .world = tilemap.transform * math::translate(math::Mat4{1.0f}, math::Vec3(corner, 0.0f)),
-                .uvRect = tile.uvRect,
-                .color = tilemap.color,
-                .size = tilemap.cellSize,
-                .pivot = math::Vec2{0.0f},
-                .naturalSize = tilemap.cellSize,
-                .texture = resources.textureSlot(tile.texture),
-                .flags = (tilemap.lit ? spriteLit : 0U) | (tilemap.unshaded ? spriteUnshaded : 0U),
-                .objectId = tilemap.objectId,
-                .lightMask = tilemap.lightMask,
-                .normalTexture = resources.textureSlot(tile.normalTexture),
-                .material = resources.materialIndex(tilemap.material),
-                .instanceParameters = instanceParametersOf(world, tilemap.instanceParameters),
-            });
-            if (tile.texture.isValid() && gpu.texture == noParticleTexture)
+            const std::uint32_t end = std::min<std::uint32_t>(tilemap.firstTile + tilemap.tileCount, static_cast<std::uint32_t>(world.tiles.size()));
+            for (std::uint32_t index = tilemap.firstTile; index < end; ++index)
             {
-                gpu.color.a = 0.0f;
+                drawTile(world.tiles[index]);
             }
-            frame.outlined.push_back(tilemap.outlined ? 1 : 0);
-            frame.shaders.push_back(resources.canvasShader(tilemap.material));
+            break;
+        }
+        case SpriteSource::Shape:
+        {
+            const RenderShape& shape = world.shapes[batch.source];
+            const ShaderHandle shader = resources.canvasShader(shape.material);
+            const BlendChoice blend = blendOf(shape.blend, shader, resources);
+            const std::uint32_t flags = spriteShape | blend.flags | (shape.lit && blend.equation != SpriteEquation::Multiply ? spriteLit : 0U) |
+                                        (shape.unshaded ? spriteUnshaded : 0U) | (shape.clampAcross ? spriteClampAcross : 0U);
+            const std::uint32_t texture = resources.textureSlot(shape.texture);
+            const std::uint32_t material = resources.materialIndex(shape.material);
+            const std::uint32_t parameters = instanceParametersOf(world, shape.instanceParameters);
+            for (std::uint32_t index = shape.firstPatch; index < shape.firstPatch + shape.patchCount; ++index)
+            {
+                const RenderShapePatch& patch = world.shapePatches[index];
+                add(
+                    GpuSprite{
+                        .world = shape.transform,
+                        .uvRect = math::Vec4(patch.uvs[0], patch.uvs[1]),
+                        .color = colorOf(shape.color, blend),
+                        .border = math::Vec4(patch.points[0], patch.points[1]),
+                        .size = patch.points[3],
+                        .pivot = patch.points[2],
+                        .naturalSize = patch.uvs[2],
+                        .texture = texture,
+                        .flags = flags | (static_cast<std::uint32_t>(patch.fadedEdges & 31U) << spriteFadedEdgesShift),
+                        .objectId = shape.objectId,
+                        .lightMask = shape.lightMask,
+                        .normalTexture = noParticleTexture,
+                        .material = material,
+                        .instanceParameters = parameters,
+                        .cornerColors = {packCorner(patch.colors[0], blend.premultiplied), packCorner(patch.colors[1], blend.premultiplied),
+                                         packCorner(patch.colors[2], blend.premultiplied)},
+                    },
+                    shape.texture.isValid() && texture == noParticleTexture, shape.outlined, shader, blend.equation);
+            }
+            break;
+        }
         }
         batch.count = static_cast<std::uint32_t>(frame.sprites.size()) - batch.first;
     }

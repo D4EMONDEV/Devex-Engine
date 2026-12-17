@@ -202,6 +202,9 @@ void answerGridMapEditor(InspectorUi& ui, ToolsState& state, Section& section);
 void addPathEditor(InspectorUi& ui, EditorUiKit& kit, Section& section);
 void syncPathEditor(InspectorUi& ui, const ToolsState& state, const scene::Scene& edited, scene::Entity entity, Section& section);
 void answerPathEditor(InspectorUi& ui, ToolsState& state, Section& section);
+void addPointsEditor(InspectorUi& ui, EditorUiKit& kit, Section& section, std::string_view component);
+void syncPointsEditor(InspectorUi& ui, const ToolsState& state, const scene::Scene& edited, scene::Entity entity, Section& section);
+void answerPointsEditor(InspectorUi& ui, ToolsState& state, scene::Scene& scene, Section& section);
 
 struct NetworkFieldRow
 {

@@ -112,7 +112,7 @@ private:
         world.sprites.push_back({.transform = at(2.0f, -1.0f, 0.0f), .size = {1.5f, 0.8f}, .naturalSize = {0.25f, 0.25f},
                                  .texture = *texture, .mode = devex::render::SpriteMode::Tiled});
         world.sprites.push_back({.transform = at(-2.0f, -1.2f, 0.0f), .size = {1.0f, 1.0f}, .color = {0.5f, 0.5f, 0.5f, 1.0f},
-                                 .additive = true});
+                                 .blend = devex::render::SpriteBlend::Additive});
         world.sprites.push_back({.transform = at(2.0f, 1.2f, 0.0f), .size = {1.0f, 0.5f}, .color = {0.2f, 0.9f, 0.4f, 0.6f},
                                  .unshaded = true});
         // A rectangle, and a rounded one over it, of the interface.

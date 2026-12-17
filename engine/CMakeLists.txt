@@ -403,6 +403,7 @@ target_sources(devex_render
         src/render/CubeMaps.cpp
         src/render/SphericalHarmonics.cpp
         src/render/Light2D.cpp
+        src/render/Shapes2D.cpp
         src/render/Lighting.cpp
         src/render/Lighting.hpp
         src/render/Photometry.cpp
@@ -422,6 +423,7 @@ target_sources(devex_render
             include/devex/render/Atmosphere.hpp
             include/devex/render/SphericalHarmonics.hpp
             include/devex/render/Light2D.hpp
+            include/devex/render/Shapes2D.hpp
             include/devex/render/Gpu.hpp
             include/devex/render/Photometry.hpp
             include/devex/render/PostProcess.hpp
@@ -610,6 +612,8 @@ target_sources(devex_scene
         src/scene/ParticleComponents.cpp
         src/scene/SpriteComponents.cpp
         src/scene/Light2DComponents.cpp
+        src/scene/Camera2DComponents.cpp
+        src/scene/Shape2DComponents.cpp
         src/scene/JointComponents.cpp
         src/scene/TilemapComponents.cpp
         src/scene/TileTerrain.cpp
@@ -644,6 +648,8 @@ target_sources(devex_scene
             include/devex/scene/ParticleComponents.hpp
             include/devex/scene/SpriteComponents.hpp
             include/devex/scene/Light2DComponents.hpp
+            include/devex/scene/Camera2DComponents.hpp
+            include/devex/scene/Shape2DComponents.hpp
             include/devex/scene/JointComponents.hpp
             include/devex/scene/TilemapComponents.hpp
             include/devex/scene/TileTerrain.hpp
@@ -1128,6 +1134,7 @@ target_sources(devex_tools
         src/tools/NetworkFieldsUi.cpp
         src/tools/GridMapEditor.cpp
         src/tools/PathEditor.cpp
+        src/tools/PointsEditor.cpp
         src/tools/MaterialInspector.cpp
         src/tools/GraphEditor.cpp
         src/tools/ShaderGraphPanel.cpp
@@ -1228,6 +1235,7 @@ target_sources(devex_runtime
         src/runtime/GridWorld.cpp
         src/runtime/NetworkReplication.cpp
         src/runtime/PathFollowers.cpp
+        src/runtime/Cameras2D.cpp
         src/runtime/ComponentViews.cpp
         src/runtime/Coroutine.cpp
         src/runtime/InputActions.cpp
@@ -1255,6 +1263,7 @@ target_sources(devex_runtime
             include/devex/runtime/GridWorld.hpp
             include/devex/runtime/NetworkReplication.hpp
             include/devex/runtime/PathFollowers.hpp
+            include/devex/runtime/Cameras2D.hpp
             include/devex/runtime/GameExport.hpp
             include/devex/runtime/GameModule.hpp
             include/devex/runtime/InputActions.hpp

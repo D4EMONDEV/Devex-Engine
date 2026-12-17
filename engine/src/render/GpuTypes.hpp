@@ -316,12 +316,21 @@ inline constexpr std::uint32_t spriteFlipY = 8;
 inline constexpr std::uint32_t spriteAdditive = 16;
 inline constexpr std::uint32_t spriteLit = 32;
 inline constexpr std::uint32_t spriteUnshaded = 64;
+// A piece of a shape in place of a rectangle: its corners, its texture coordinates and its colors take the place of what
+// a rectangle keeps there. Its faded edges, a bit each, from the lowest of RenderShapePatch::fadedEdges.
+inline constexpr std::uint32_t spriteShape = 3;
+inline constexpr std::uint32_t spriteFadedEdgesShift = 7;
+inline constexpr std::uint32_t spriteClampAcross = 4096;
+// Its colors are already multiplied by its alpha.
+inline constexpr std::uint32_t spritePremultiplied = 8192;
 
 struct GpuSprite
 {
     math::Mat4 world{1.0f};
     math::Vec4 uvRect{0.0f, 0.0f, 1.0f, 1.0f};
     math::Vec4 color{1.0f};
+    // A shape keeps its first two corners in the border, the third in the pivot and the fourth in the size; its texture
+    // coordinates at the first two in uvRect and at the third in naturalSize.
     math::Vec4 border{0.0f};
     math::Vec2 size{1.0f};
     math::Vec2 pivot{0.5f};
@@ -339,9 +348,9 @@ struct GpuSprite
     std::uint32_t material = 0;
     // Where the values it gives the instance uniforms of that shader start, or 0xFFFFFFFF for none.
     std::uint32_t instanceParameters = 0xFFFFFFFFU;
-    std::uint32_t padding0 = 0;
-    std::uint32_t padding1 = 0;
-    std::uint32_t padding2 = 0;
+    // The colors of a shape at its first three corners, a byte for each channel, the light of red, green and blue as its
+    // square root.
+    std::array<std::uint32_t, 3> cornerColors{0xFFFFFFFFU, 0xFFFFFFFFU, 0xFFFFFFFFU};
 };
 
 // A light of the 2D plane as shaders/sprite.slang reads it.

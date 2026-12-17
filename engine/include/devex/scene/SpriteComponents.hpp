@@ -25,13 +25,20 @@ enum class SpriteDrawMode : std::uint8_t
     Tiled,
 };
 
-// How a sprite covers what is behind it.
+// How a sprite covers what is behind it, as the blend modes of Godot's CanvasItemMaterial.
 enum class SpriteBlend : std::uint8_t
 {
     // By its alpha.
     Alpha,
     // Adding its light: glows, lights, magic.
     Additive,
+    // Taking its light away: dark smoke, a hole in the light.
+    Subtract,
+    // Multiplying what is behind by its colors, where it covers it: shadows, stains, tinted glass. Neither the 2D lights
+    // nor the CanvasModulate change it.
+    Multiply,
+    // By its alpha, its colors already multiplied by it: images drawn that way, which glow and cover at once.
+    Premultiplied,
 };
 
 // Draws a sprite flat in the XY plane of its entity, facing +Z, towards a camera looking down -Z.
@@ -105,5 +112,5 @@ struct devex::reflection::EnumNames<devex::scene::SpriteDrawMode>
 template <>
 struct devex::reflection::EnumNames<devex::scene::SpriteBlend>
 {
-    static constexpr std::array<std::string_view, 2> names{"alpha", "additive"};
+    static constexpr std::array<std::string_view, 5> names{"alpha", "additive", "subtract", "multiply", "premultiplied"};
 };

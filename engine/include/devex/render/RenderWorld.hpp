@@ -508,6 +508,34 @@ enum class SpriteMode : std::uint8_t
     Tiled,
 };
 
+// How a sprite, a tilemap or a shape covers what is behind it, in the order of scene::SpriteBlend.
+enum class SpriteBlend : std::uint8_t
+{
+    Alpha,
+    // Adds its light.
+    Additive,
+    // Takes its light away.
+    Subtract,
+    // Multiplies what is behind by its colors, out of reach of the 2D lights and of the canvas modulation.
+    Multiply,
+    // By its alpha, its colors already multiplied by it.
+    Premultiplied,
+};
+
+// The place of something drawn under a Y sort: what is in a group draws from the highest to the lowest block, and the
+// group itself among the rest as one sprite would.
+struct DEVEX_API RenderYSort
+{
+    // The entity that sorts, plus one; 0 sorts as everything else does.
+    std::uint32_t group = 0;
+    // The order of the group within the layer, and where it stands, for its distance to the camera.
+    std::int32_t order = 0;
+    math::Vec3 center{0.0f};
+    // How high the block stands in the world, and which one it is: what stands as high keeps together.
+    float y = 0.0f;
+    std::uint32_t block = 0;
+};
+
 // A rectangle of a texture lying in the XY plane of its transform and facing +Z, drawn among the
 // blended surfaces: by layer, then by order, then from the farthest.
 struct DEVEX_API RenderSprite
@@ -531,7 +559,7 @@ struct DEVEX_API RenderSprite
     // Mirrors the sprite around its pivot.
     bool flipX = false;
     bool flipY = false;
-    bool additive = false;
+    SpriteBlend blend = SpriteBlend::Alpha;
     // Lit as a matte surface by the sun, the sky and the lights; otherwise shines alone.
     bool lit = false;
     // Out of reach of the 2D lights and of the canvas modulation; otherwise lit by the 2D lights whose
@@ -545,6 +573,7 @@ struct DEVEX_API RenderSprite
     // order within it: higher ones draw over lower ones, whatever their distance.
     std::int32_t layer = 0;
     std::int32_t order = 0;
+    RenderYSort ySort;
     // As for a mesh instance: reported by picking, and outlined for the selection.
     std::uint32_t objectId = 0;
     bool outlined = false;
@@ -573,6 +602,7 @@ struct DEVEX_API RenderTilemap
     // Its tiles, in RenderWorld::tiles.
     std::uint32_t firstTile = 0;
     std::uint32_t tileCount = 0;
+    SpriteBlend blend = SpriteBlend::Alpha;
     bool lit = false;
     bool unshaded = false;
     std::uint32_t lightMask = 1;
@@ -580,9 +610,56 @@ struct DEVEX_API RenderTilemap
     MaterialHandle material;
     std::int32_t layer = 0;
     std::int32_t order = 0;
+    // Under a Y sort: each row of tiles is a block of its own when it says so, as high as its bottom edge plus the origin,
+    // in meters of the tilemap; otherwise the whole of it is one, as ySort says.
+    RenderYSort ySort;
+    bool sortRows = false;
+    float rowOrigin = 0.0f;
     std::uint32_t objectId = 0;
     bool outlined = false;
     // The values its tiles give the instance uniforms of its shader.
+    std::uint32_t instanceParameters = noInstanceParameters;
+};
+
+// A piece of a shape: a quad of four corners that follow each other around it, or a triangle whose fourth corner is its
+// third one. Texture coordinates and colors are given at the first three; the fourth one has those of a parallelogram,
+// the first plus the third less the second.
+struct DEVEX_API RenderShapePatch
+{
+    std::array<math::Vec2, 4> points{};
+    std::array<math::Vec2, 3> uvs{};
+    // Linear, straight alpha, from 0 to 1.
+    std::array<math::Vec4, 3> colors{math::Vec4{1.0f}, math::Vec4{1.0f}, math::Vec4{1.0f}};
+    // The edges that fade out over a pixel, a bit each: from the first corner to the second, from the second to the third,
+    // from the third to the fourth, from the fourth to the first, and from the third to the first.
+    std::uint8_t fadedEdges = 0;
+};
+
+// A line or a filled outline in the XY plane of its transform, in patches. It sorts among the sprites as one of them.
+struct DEVEX_API RenderShape
+{
+    math::Mat4 transform{1.0f};
+    // Linear color with straight alpha, relative to the exposure unless lit.
+    math::Vec4 color{1.0f};
+    // Its patches, in RenderWorld::shapePatches, and the rectangle that holds them.
+    std::uint32_t firstPatch = 0;
+    std::uint32_t patchCount = 0;
+    math::Vec2 low{0.0f};
+    math::Vec2 high{0.0f};
+    // Invalid fills it with the color. It repeats, except across a line, whose edges keep to their own side of the image.
+    TextureHandle texture;
+    bool clampAcross = false;
+    SpriteBlend blend = SpriteBlend::Alpha;
+    bool lit = false;
+    bool unshaded = false;
+    std::uint32_t lightMask = 1;
+    // A material whose canvas_item shader draws it.
+    MaterialHandle material;
+    std::int32_t layer = 0;
+    std::int32_t order = 0;
+    RenderYSort ySort;
+    std::uint32_t objectId = 0;
+    bool outlined = false;
     std::uint32_t instanceParameters = noInstanceParameters;
 };
 
@@ -819,6 +896,8 @@ struct DEVEX_API RenderWorld
     std::vector<RenderSprite> sprites;
     std::vector<RenderTilemap> tilemaps;
     std::vector<RenderTile> tiles;
+    std::vector<RenderShape> shapes;
+    std::vector<RenderShapePatch> shapePatches;
     // The light of the 2D plane: its lights, the edges that hide them, and the tint of every sprite
     // and tilemap that is not unshaded.
     std::vector<RenderLight2D> lights2D;
@@ -977,6 +1056,10 @@ struct DEVEX_API RenderWorld
         std::vector<RenderSprite> spriteStorage = std::move(sprites);
         std::vector<RenderTilemap> tilemapStorage = std::move(tilemaps);
         std::vector<RenderTile> tileStorage = std::move(tiles);
+        std::vector<RenderShape> shapeStorage = std::move(shapes);
+        std::vector<RenderShapePatch> shapePatchStorage = std::move(shapePatches);
+        shapeStorage.clear();
+        shapePatchStorage.clear();
         spriteStorage.clear();
         tilemapStorage.clear();
         tileStorage.clear();
@@ -1021,6 +1104,8 @@ struct DEVEX_API RenderWorld
         sprites = std::move(spriteStorage);
         tilemaps = std::move(tilemapStorage);
         tiles = std::move(tileStorage);
+        shapes = std::move(shapeStorage);
+        shapePatches = std::move(shapePatchStorage);
         sceneLines = std::move(sceneLineStorage);
         overlayLines = std::move(overlayLineStorage);
         overlayTriangles = std::move(overlayTriangleStorage);

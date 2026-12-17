@@ -71,6 +71,17 @@ constexpr std::array engineComponents{
     ComponentInfo{"SpriteAnimator", "Sprite animator", Category::TwoD,
                   "Plays the animations of a sprite frames file on the sprite of its entity.", {"SpriteRenderer"}},
     ComponentInfo{"Tilemap", "Tilemap", Category::TwoD, "A grid of cells painted with the tiles of a tileset."},
+    ComponentInfo{"Line2D", "Line 2D", Category::TwoD,
+                  "A line through points drawn in the view, with its colours, its texture, its corners and its ends: a rope, a road, a river."},
+    ComponentInfo{"Polygon2D", "Polygon 2D", Category::TwoD,
+                  "An outline drawn in the view and filled with a colour or a texture that repeats: ground, water, a flag."},
+    ComponentInfo{"Camera2D", "Camera follow 2D", Category::TwoD,
+                  "Makes the camera beside it follow a target: smoothly, with margins, between the limits of the level, and shaken by hits.",
+                  {"Camera"}},
+    ComponentInfo{"Parallax2D", "Parallax 2D", Category::TwoD,
+                  "Scrolls what is under it slower or faster than the world as the camera moves, and repeats it to fill the view."},
+    ComponentInfo{"YSort", "Y sort", Category::TwoD,
+                  "Draws what is under it from the top of the screen to the bottom: who stands lower passes in front."},
     ComponentInfo{"PointLight2D", "Point light 2D", Category::TwoD,
                   "Light around a point of the 2D plane, on the sprites and tiles of its mask, with its shadows."},
     ComponentInfo{"DirectionalLight2D", "Directional light 2D", Category::TwoD,
@@ -220,6 +231,18 @@ void presetMesh(scene::Scene& scene, scene::Entity entity, asset::AssetId mesh)
     scene.get<scene::MeshRenderer>(entity).mesh = mesh;
 }
 
+// Facing the plane of the sprites, whose colours it keeps. It does not take over the camera the game already uses.
+void presetCamera2D(scene::Scene& scene, scene::Entity entity)
+{
+    scene.get<scene::Transform>(entity).position.z = 10.0f;
+    scene.get<scene::Camera>(entity) = scene::Camera{.projection = scene::Projection::Orthographic,
+                                                     .primary = false,
+                                                     .tonemapper = scene::Tonemapper::None,
+                                                     .antialiasing = scene::Antialiasing::None,
+                                                     .ambientOcclusion = 0.0f,
+                                                     .bloom = 0.0f};
+}
+
 } // namespace
 
 std::string_view categoryName(CreationCategory category) noexcept
@@ -271,16 +294,8 @@ std::vector<CreationEntry> creationCatalog(const scene::ComponentRegistry& regis
               {"Transform", "MeshRenderer"},
               [](scene::Scene& scene, scene::Entity entity) { presetMesh(scene, entity, asset::builtin::planeMesh); });
     addPreset(entries, "2D camera", Category::TwoD,
-              "An orthographic camera in front of the XY plane that keeps the colours of sprites as drawn.",
-              {"Transform", "Camera"}, [](scene::Scene& scene, scene::Entity entity) {
-                  scene.get<scene::Transform>(entity).position.z = 10.0f;
-                  scene.get<scene::Camera>(entity) = scene::Camera{.projection = scene::Projection::Orthographic,
-                                                                   .primary = false,
-                                                                   .tonemapper = scene::Tonemapper::None,
-                                                                   .antialiasing = scene::Antialiasing::None,
-                                                                   .ambientOcclusion = 0.0f,
-                                                                   .bloom = 0.0f};
-              });
+              "An orthographic camera in front of the XY plane that keeps the colours of sprites as drawn, and can follow a target.",
+              {"Transform", "Camera", "Camera2D"}, presetCamera2D);
     addPreset(entries, "Static box", Category::Physics, "A cube that stays where it is and that the physics collides with.",
               {"Transform", "MeshRenderer", "BoxCollider"},
               [](scene::Scene& scene, scene::Entity entity) { presetMesh(scene, entity, asset::builtin::cubeMesh); });
@@ -354,6 +369,10 @@ std::vector<CreationEntry> creationCatalog(const scene::ComponentRegistry& regis
                 const float size = scene.get<scene::Terrain>(entity).size;
                 scene.get<scene::Transform>(entity).position = {-size * 0.5f, 0.0f, -size * 0.5f};
             };
+        }
+        else if (info.type == "Camera2D")
+        {
+            entry.adjust = presetCamera2D;
         }
         else if (info.type == "Camera")
         {

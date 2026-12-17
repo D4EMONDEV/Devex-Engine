@@ -4,6 +4,7 @@
 // GpuTypes.hpp lays it out. Each backend then writes it to its buffers and records its own passes.
 #include "GpuTypes.hpp"
 
+#include <devex/asset/ShaderData.hpp>
 #include <devex/core/Export.hpp>
 #include <devex/math/Math.hpp>
 #include <devex/render/Culling.hpp>
@@ -102,37 +103,73 @@ struct PackedUi
 };
 DEVEX_API void packUi(const RenderWorld& world, bool tools, PackedUi& packed);
 
-// A sprite, or a whole tilemap, in the order the sprites are drawn: by layer, then by order, then the farthest first.
+// What a batch of sprites comes from: a sprite of RenderWorld::sprites, a tilemap of RenderWorld::tilemaps, one row of it
+// under a Y sort, or a shape of RenderWorld::shapes.
+enum class SpriteSource : std::uint8_t
+{
+    Sprite,
+    Tilemap,
+    TileRow,
+    Shape,
+};
+
+// A sprite, a whole tilemap, a row of one or a shape, in the order the sprites are drawn: by layer, then by order, then
+// the farthest first. What is under a Y sort has the order and the distance of its group, then goes from the highest
+// block to the lowest, and within a block by its own order and distance.
 struct SpriteBatch
 {
     std::int32_t layer = 0;
     std::int32_t order = 0;
     float distance = 0.0f;
-    // A sprite of RenderWorld::sprites, or a tilemap of RenderWorld::tilemaps.
-    bool tilemap = false;
+    std::uint32_t group = 0;
+    float y = 0.0f;
+    std::uint32_t block = 0;
+    std::int32_t blockOrder = 0;
+    float blockDistance = 0.0f;
+    SpriteSource kind = SpriteSource::Sprite;
     std::uint32_t source = 0;
+    // The tiles of a row, among those gatherSprites sorted by row.
+    std::uint32_t firstTile = 0;
+    std::uint32_t tileCount = 0;
     // Where it is among the sprites of the frame.
     std::uint32_t first = 0;
     std::uint32_t count = 0;
 };
 
-// The sprites and the tiles the camera sees, in drawing order, as the shaders read them, which of them are outlined, and
-// the canvas_item shader each is drawn with.
+// How the premultiplied colours of sprites meet what is behind them, which the fixed blending of a pipeline does.
+enum class SpriteEquation : std::uint8_t
+{
+    // They cover it by their alpha, or add to it with an alpha of zero.
+    Cover,
+    // They are taken away from it.
+    Subtract,
+    // They multiply it, by as much as their alpha covers it.
+    Multiply,
+};
+inline constexpr std::size_t spriteEquationCount = 3;
+
+// The sprites, the tiles and the pieces of shapes the camera sees, in drawing order, as the shaders read them, which of
+// them are outlined, and the canvas_item shader and the equation each is drawn with.
 struct SpriteFrame
 {
     std::vector<SpriteBatch> batches;
     std::vector<GpuSprite> sprites;
     std::vector<std::uint8_t> outlined;
     std::vector<ShaderHandle> shaders;
+    std::vector<SpriteEquation> equations;
+    // The tiles of the tilemaps whose rows sort by themselves, row after row.
+    std::vector<std::uint32_t> rowTiles;
 };
 
 // What the backend knows of its own resources: where a texture sits for the shaders (noParticleTexture until it is ready),
-// the index of a material, the canvas_item shader of a material, and how far a point is from the camera for sorting.
+// the index of a material, the canvas_item shader of a material and how it blends, for the sprites that blend by their alpha,
+// and how far a point is from the camera for sorting.
 struct SpriteResources
 {
     std::function<std::uint32_t(TextureHandle)> textureSlot;
     std::function<std::uint32_t(MaterialHandle)> materialIndex;
     std::function<ShaderHandle(MaterialHandle)> canvasShader;
+    std::function<asset::ShaderBlend(ShaderHandle)> shaderBlend;
     std::function<float(math::Vec3)> sortDistance;
 };
 DEVEX_API void gatherSprites(const RenderWorld& world, const Frustum& camera, const SpriteResources& resources, SpriteFrame& frame);

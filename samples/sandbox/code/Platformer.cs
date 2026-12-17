@@ -1,7 +1,8 @@
 using Devex;
 
 // The 2D scene of the sandbox: a knight runs and jumps through a level of tiles, picks up coins,
-// pushes crates and rides a platform, in front of a sunset that scrolls slower than the ground.
+// pushes crates and rides a platform, in front of a sunset, clouds and hills that scroll slower than
+// the ground (Parallax2D). The camera follows the knight without code (Camera2D).
 // Everything is a sprite or a tile seen through an orthographic camera, and moves with 2D physics:
 // the tiles collide as their tileset says, the hero is a CharacterController2D, the coins are
 // triggers.
@@ -60,6 +61,7 @@ public class Hero2D : Component
             Transform.Position = _start;
             controller.Velocity = default;
             Flash(1.0f, 0.6f);
+            Cameras.Shake(0.6f);
         }
 
         Animation.SetFloat(Entity, "Speed", MathF.Abs(run));
@@ -170,58 +172,5 @@ public class Shuttle2D : Component
         _time += delta;
         float offset = (1.0f - MathF.Cos(_time * 2.0f * MathF.PI / Period)) * 0.5f * Distance;
         Transform.Position = _start + new Vec3(offset, 0.0f, 0.0f);
-    }
-}
-
-// Keeps the camera on its target, a little ahead of where it runs, between two limits.
-public class Follow2D : Component
-{
-    public Entity Target;
-    // How fast the camera catches up, per second.
-    public float Smoothing = 4.0f;
-    public float MinX = -10.0f;
-    public float MaxX = 10.0f;
-    // The lowest the camera goes, and how far above its target it looks.
-    public float MinY = 1.0f;
-    public float Above = 1.5f;
-
-    public override void Update(float delta)
-    {
-        if (!Target.IsAlive)
-        {
-            return;
-        }
-        Vec3 target = Target.WorldPosition;
-        ref Transform transform = ref Transform;
-        float blend = 1.0f - MathF.Exp(-Smoothing * delta);
-        float x = Math.Clamp(target.X, MinX, MaxX);
-        float y = MathF.Max(MinY, target.Y + Above);
-        transform.Position = new Vec3(transform.Position.X + (x - transform.Position.X) * blend,
-                                      transform.Position.Y + (y - transform.Position.Y) * blend,
-                                      transform.Position.Z);
-    }
-}
-
-// Scrolls with the camera, slower than the world: the farther, the smaller the factor.
-public class Parallax2D : Component
-{
-    public Entity Camera;
-    // 1 follows the camera, as if infinitely far; 0 stays in the world.
-    public float Factor = 0.8f;
-
-    private Vec3 _origin;
-
-    public override void Start()
-    {
-        _origin = Transform.Position;
-    }
-
-    public override void Update(float delta)
-    {
-        if (Camera.IsAlive)
-        {
-            Vec3 camera = Camera.WorldPosition;
-            Transform.Position = new Vec3(_origin.X + camera.X * Factor, _origin.Y + camera.Y * Factor, _origin.Z);
-        }
     }
 }

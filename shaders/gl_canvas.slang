@@ -50,11 +50,10 @@ public SpriteSample spriteSample(Sprite sprite, float2 local)
     uint width;
     uint height;
     spriteTexture.GetDimensions(width, height);
-    const float2 uvPerMeter = spriteUvPerMeter(sprite);
     SpriteSample at;
     at.uv = spriteUv(sprite, local, float2(float(width), float(height)));
-    at.slopeX = ddx(local) * uvPerMeter;
-    at.slopeY = ddy(local) * uvPerMeter;
+    at.slopeX = spriteUvSlope(sprite, ddx(local));
+    at.slopeY = spriteUvSlope(sprite, ddy(local));
     return at;
 }
 
@@ -137,6 +136,5 @@ public float4 shadeSprite(Sprite sprite, float4 color, float3 worldPosition, flo
         luminance = luminance * spriteFrame.canvasModulate.rgb +
                     color.rgb * spriteLight2D(frameLights, worldPosition, normal, mapped, sprite.lightMask);
     }
-    const float alpha = saturate(color.a);
-    return float4(luminance * alpha, additive || (sprite.flags & flagAdditive) != 0 ? 0.0 : alpha);
+    return spritePremultiplied(sprite, luminance, color.a, additive);
 }

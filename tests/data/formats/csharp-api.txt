@@ -197,6 +197,66 @@ Devex.BoxCollider: public Devex.Vec3& get_Center()
 Devex.BoxCollider: public Devex.Vec3& get_Size()
 Devex.BoxCollider: public static System.String get_TypeName()
 Devex.BoxCollider: public static UInt64 get_LayoutHash()
+Devex.Camera2D: Boolean& DragHorizontal
+Devex.Camera2D: Boolean& DragVertical
+Devex.Camera2D: Boolean& Enabled
+Devex.Camera2D: Boolean& IgnoreRotation
+Devex.Camera2D: Boolean& LimitSmoothed
+Devex.Camera2D: Boolean& Limited
+Devex.Camera2D: Boolean& PositionSmoothing
+Devex.Camera2D: Boolean& RotationSmoothing
+Devex.Camera2D: Boolean& Settled
+Devex.Camera2D: Devex.Camera2D At(Void*)
+Devex.Camera2D: Devex.Entity Target
+Devex.Camera2D: Devex.Vec2& Center
+Devex.Camera2D: Devex.Vec2& Offset
+Devex.Camera2D: Devex.Vec2& ShakeDistance
+Devex.Camera2D: Single& DragBottom
+Devex.Camera2D: Single& DragLeft
+Devex.Camera2D: Single& DragRight
+Devex.Camera2D: Single& DragTop
+Devex.Camera2D: Single& LimitBottom
+Devex.Camera2D: Single& LimitLeft
+Devex.Camera2D: Single& LimitRight
+Devex.Camera2D: Single& LimitTop
+Devex.Camera2D: Single& PositionSpeed
+Devex.Camera2D: Single& RotationSpeed
+Devex.Camera2D: Single& Shake
+Devex.Camera2D: Single& ShakeAngle
+Devex.Camera2D: Single& ShakeDecay
+Devex.Camera2D: Single& ShakeFrequency
+Devex.Camera2D: System.String TypeName
+Devex.Camera2D: UInt64 LayoutHash
+Devex.Camera2D: public Boolean& get_DragHorizontal()
+Devex.Camera2D: public Boolean& get_DragVertical()
+Devex.Camera2D: public Boolean& get_Enabled()
+Devex.Camera2D: public Boolean& get_IgnoreRotation()
+Devex.Camera2D: public Boolean& get_LimitSmoothed()
+Devex.Camera2D: public Boolean& get_Limited()
+Devex.Camera2D: public Boolean& get_PositionSmoothing()
+Devex.Camera2D: public Boolean& get_RotationSmoothing()
+Devex.Camera2D: public Boolean& get_Settled()
+Devex.Camera2D: public Devex.Entity get_Target()
+Devex.Camera2D: public Devex.Vec2& get_Center()
+Devex.Camera2D: public Devex.Vec2& get_Offset()
+Devex.Camera2D: public Devex.Vec2& get_ShakeDistance()
+Devex.Camera2D: public Single& get_DragBottom()
+Devex.Camera2D: public Single& get_DragLeft()
+Devex.Camera2D: public Single& get_DragRight()
+Devex.Camera2D: public Single& get_DragTop()
+Devex.Camera2D: public Single& get_LimitBottom()
+Devex.Camera2D: public Single& get_LimitLeft()
+Devex.Camera2D: public Single& get_LimitRight()
+Devex.Camera2D: public Single& get_LimitTop()
+Devex.Camera2D: public Single& get_PositionSpeed()
+Devex.Camera2D: public Single& get_RotationSpeed()
+Devex.Camera2D: public Single& get_Shake()
+Devex.Camera2D: public Single& get_ShakeAngle()
+Devex.Camera2D: public Single& get_ShakeDecay()
+Devex.Camera2D: public Single& get_ShakeFrequency()
+Devex.Camera2D: public Void set_Target(Devex.Entity)
+Devex.Camera2D: public static System.String get_TypeName()
+Devex.Camera2D: public static UInt64 get_LayoutHash()
 Devex.Camera: Boolean& AutoExposure
 Devex.Camera: Boolean& AutoFocus
 Devex.Camera: Boolean& DepthOfField
@@ -285,6 +345,13 @@ Devex.CameraTonemapper: Devex.CameraTonemapper Aces
 Devex.CameraTonemapper: Devex.CameraTonemapper Agx
 Devex.CameraTonemapper: Devex.CameraTonemapper None
 Devex.CameraTonemapper: Devex.CameraTonemapper PbrNeutral
+Devex.Cameras: Boolean Jump(Devex.Entity)
+Devex.Cameras: Boolean Shake(Devex.Entity, Single)
+Devex.Cameras: Boolean Shake(Single)
+Devex.Cameras: Boolean WorldToScreen(Devex.Vec3, Devex.Vec2 ByRef)
+Devex.Cameras: Devex.Entity Primary
+Devex.Cameras: Devex.Vec3 ScreenToWorld(Devex.Vec2, Single)
+Devex.Cameras: public static Devex.Entity get_Primary()
 Devex.Canvas: Boolean& Interactive
 Devex.Canvas: Boolean& Visible
 Devex.Canvas: Devex.AssetId& Theme
@@ -1136,6 +1203,76 @@ Devex.LightProbeVolume: public Single& get_Intensity()
 Devex.LightProbeVolume: public Single& get_Spacing()
 Devex.LightProbeVolume: public static System.String get_TypeName()
 Devex.LightProbeVolume: public static UInt64 get_LayoutHash()
+Devex.Line2D: Boolean& Antialiased
+Devex.Line2D: Boolean& Closed
+Devex.Line2D: Boolean& Lit
+Devex.Line2D: Boolean& Unshaded
+Devex.Line2D: Devex.AssetId& Material
+Devex.Line2D: Devex.AssetId& Texture
+Devex.Line2D: Devex.AssetId& WidthCurve
+Devex.Line2D: Devex.Line2D At(Void*)
+Devex.Line2D: Devex.Line2DBeginCap& BeginCap
+Devex.Line2D: Devex.Line2DBlend& Blend
+Devex.Line2D: Devex.Line2DEndCap& EndCap
+Devex.Line2D: Devex.Line2DJointMode& JointMode
+Devex.Line2D: Devex.Line2DTextureMode& TextureMode
+Devex.Line2D: Devex.NativeList`1[Devex.Vec2] Points
+Devex.Line2D: Devex.NativeList`1[Devex.Vec4] Gradient
+Devex.Line2D: Devex.NativeList`1[Devex.Vec4] InstanceShaderValues
+Devex.Line2D: Devex.NativeStringList InstanceShaderParameters
+Devex.Line2D: Devex.Vec4& Color
+Devex.Line2D: Int32& Order
+Devex.Line2D: Int32& RoundPrecision
+Devex.Line2D: Single& Intensity
+Devex.Line2D: Single& SharpLimit
+Devex.Line2D: Single& Width
+Devex.Line2D: System.String SortingLayer
+Devex.Line2D: System.String TypeName
+Devex.Line2D: UInt32& LightMask
+Devex.Line2D: UInt64 LayoutHash
+Devex.Line2D: public Boolean& get_Antialiased()
+Devex.Line2D: public Boolean& get_Closed()
+Devex.Line2D: public Boolean& get_Lit()
+Devex.Line2D: public Boolean& get_Unshaded()
+Devex.Line2D: public Devex.AssetId& get_Material()
+Devex.Line2D: public Devex.AssetId& get_Texture()
+Devex.Line2D: public Devex.AssetId& get_WidthCurve()
+Devex.Line2D: public Devex.Line2DBeginCap& get_BeginCap()
+Devex.Line2D: public Devex.Line2DBlend& get_Blend()
+Devex.Line2D: public Devex.Line2DEndCap& get_EndCap()
+Devex.Line2D: public Devex.Line2DJointMode& get_JointMode()
+Devex.Line2D: public Devex.Line2DTextureMode& get_TextureMode()
+Devex.Line2D: public Devex.NativeList`1[Devex.Vec2] get_Points()
+Devex.Line2D: public Devex.NativeList`1[Devex.Vec4] get_Gradient()
+Devex.Line2D: public Devex.NativeList`1[Devex.Vec4] get_InstanceShaderValues()
+Devex.Line2D: public Devex.NativeStringList get_InstanceShaderParameters()
+Devex.Line2D: public Devex.Vec4& get_Color()
+Devex.Line2D: public Int32& get_Order()
+Devex.Line2D: public Int32& get_RoundPrecision()
+Devex.Line2D: public Single& get_Intensity()
+Devex.Line2D: public Single& get_SharpLimit()
+Devex.Line2D: public Single& get_Width()
+Devex.Line2D: public System.String get_SortingLayer()
+Devex.Line2D: public UInt32& get_LightMask()
+Devex.Line2D: public Void set_SortingLayer(System.String)
+Devex.Line2D: public static System.String get_TypeName()
+Devex.Line2D: public static UInt64 get_LayoutHash()
+Devex.Line2DBeginCap: Devex.Line2DBeginCap Box
+Devex.Line2DBeginCap: Devex.Line2DBeginCap None
+Devex.Line2DBeginCap: Devex.Line2DBeginCap Round
+Devex.Line2DBlend: Devex.Line2DBlend Additive
+Devex.Line2DBlend: Devex.Line2DBlend Alpha
+Devex.Line2DBlend: Devex.Line2DBlend Multiply
+Devex.Line2DBlend: Devex.Line2DBlend Premultiplied
+Devex.Line2DBlend: Devex.Line2DBlend Subtract
+Devex.Line2DEndCap: Devex.Line2DEndCap Box
+Devex.Line2DEndCap: Devex.Line2DEndCap None
+Devex.Line2DEndCap: Devex.Line2DEndCap Round
+Devex.Line2DJointMode: Devex.Line2DJointMode Bevel
+Devex.Line2DJointMode: Devex.Line2DJointMode Round
+Devex.Line2DJointMode: Devex.Line2DJointMode Sharp
+Devex.Line2DTextureMode: Devex.Line2DTextureMode Stretch
+Devex.Line2DTextureMode: Devex.Line2DTextureMode Tile
 Devex.Localization: System.String FallbackLanguage
 Devex.Localization: System.String Language
 Devex.Localization: System.String LanguageName(System.String)
@@ -1366,6 +1503,19 @@ Devex.NetworkSync: public Single& get_Rate()
 Devex.NetworkSync: public Single& get_Smoothing()
 Devex.NetworkSync: public static System.String get_TypeName()
 Devex.NetworkSync: public static UInt64 get_LayoutHash()
+Devex.Parallax2D: Devex.Parallax2D At(Void*)
+Devex.Parallax2D: Devex.Vec2& Autoscroll
+Devex.Parallax2D: Devex.Vec2& RepeatSize
+Devex.Parallax2D: Devex.Vec2& ScrollOffset
+Devex.Parallax2D: Devex.Vec2& ScrollScale
+Devex.Parallax2D: System.String TypeName
+Devex.Parallax2D: UInt64 LayoutHash
+Devex.Parallax2D: public Devex.Vec2& get_Autoscroll()
+Devex.Parallax2D: public Devex.Vec2& get_RepeatSize()
+Devex.Parallax2D: public Devex.Vec2& get_ScrollOffset()
+Devex.Parallax2D: public Devex.Vec2& get_ScrollScale()
+Devex.Parallax2D: public static System.String get_TypeName()
+Devex.Parallax2D: public static UInt64 get_LayoutHash()
 Devex.ParticleEmitter: Boolean& Collide
 Devex.ParticleEmitter: Boolean& FromShell
 Devex.ParticleEmitter: Boolean& Lit
@@ -1632,6 +1782,55 @@ Devex.PointLight: public Single& get_Range()
 Devex.PointLight: public Single& get_Temperature()
 Devex.PointLight: public static System.String get_TypeName()
 Devex.PointLight: public static UInt64 get_LayoutHash()
+Devex.Polygon2D: Boolean& Antialiased
+Devex.Polygon2D: Boolean& Lit
+Devex.Polygon2D: Boolean& Unshaded
+Devex.Polygon2D: Devex.AssetId& Material
+Devex.Polygon2D: Devex.AssetId& Texture
+Devex.Polygon2D: Devex.NativeList`1[Devex.Vec2] Points
+Devex.Polygon2D: Devex.NativeList`1[Devex.Vec2] Uvs
+Devex.Polygon2D: Devex.NativeList`1[Devex.Vec4] InstanceShaderValues
+Devex.Polygon2D: Devex.NativeList`1[Devex.Vec4] VertexColors
+Devex.Polygon2D: Devex.NativeStringList InstanceShaderParameters
+Devex.Polygon2D: Devex.Polygon2D At(Void*)
+Devex.Polygon2D: Devex.Polygon2DBlend& Blend
+Devex.Polygon2D: Devex.Vec2& TextureOffset
+Devex.Polygon2D: Devex.Vec2& TextureSize
+Devex.Polygon2D: Devex.Vec4& Color
+Devex.Polygon2D: Int32& Order
+Devex.Polygon2D: Single& Intensity
+Devex.Polygon2D: Single& TextureRotation
+Devex.Polygon2D: System.String SortingLayer
+Devex.Polygon2D: System.String TypeName
+Devex.Polygon2D: UInt32& LightMask
+Devex.Polygon2D: UInt64 LayoutHash
+Devex.Polygon2D: public Boolean& get_Antialiased()
+Devex.Polygon2D: public Boolean& get_Lit()
+Devex.Polygon2D: public Boolean& get_Unshaded()
+Devex.Polygon2D: public Devex.AssetId& get_Material()
+Devex.Polygon2D: public Devex.AssetId& get_Texture()
+Devex.Polygon2D: public Devex.NativeList`1[Devex.Vec2] get_Points()
+Devex.Polygon2D: public Devex.NativeList`1[Devex.Vec2] get_Uvs()
+Devex.Polygon2D: public Devex.NativeList`1[Devex.Vec4] get_InstanceShaderValues()
+Devex.Polygon2D: public Devex.NativeList`1[Devex.Vec4] get_VertexColors()
+Devex.Polygon2D: public Devex.NativeStringList get_InstanceShaderParameters()
+Devex.Polygon2D: public Devex.Polygon2DBlend& get_Blend()
+Devex.Polygon2D: public Devex.Vec2& get_TextureOffset()
+Devex.Polygon2D: public Devex.Vec2& get_TextureSize()
+Devex.Polygon2D: public Devex.Vec4& get_Color()
+Devex.Polygon2D: public Int32& get_Order()
+Devex.Polygon2D: public Single& get_Intensity()
+Devex.Polygon2D: public Single& get_TextureRotation()
+Devex.Polygon2D: public System.String get_SortingLayer()
+Devex.Polygon2D: public UInt32& get_LightMask()
+Devex.Polygon2D: public Void set_SortingLayer(System.String)
+Devex.Polygon2D: public static System.String get_TypeName()
+Devex.Polygon2D: public static UInt64 get_LayoutHash()
+Devex.Polygon2DBlend: Devex.Polygon2DBlend Additive
+Devex.Polygon2DBlend: Devex.Polygon2DBlend Alpha
+Devex.Polygon2DBlend: Devex.Polygon2DBlend Multiply
+Devex.Polygon2DBlend: Devex.Polygon2DBlend Premultiplied
+Devex.Polygon2DBlend: Devex.Polygon2DBlend Subtract
 Devex.PolygonCollider2D: Boolean& OneWay
 Devex.PolygonCollider2D: Boolean& Trigger
 Devex.PolygonCollider2D: Devex.NativeList`1[Devex.Vec2] Points
@@ -2108,6 +2307,9 @@ Devex.SpriteRenderer: public static System.String get_TypeName()
 Devex.SpriteRenderer: public static UInt64 get_LayoutHash()
 Devex.SpriteRendererBlend: Devex.SpriteRendererBlend Additive
 Devex.SpriteRendererBlend: Devex.SpriteRendererBlend Alpha
+Devex.SpriteRendererBlend: Devex.SpriteRendererBlend Multiply
+Devex.SpriteRendererBlend: Devex.SpriteRendererBlend Premultiplied
+Devex.SpriteRendererBlend: Devex.SpriteRendererBlend Subtract
 Devex.SpriteRendererDrawMode: Devex.SpriteRendererDrawMode Simple
 Devex.SpriteRendererDrawMode: Devex.SpriteRendererDrawMode Sliced
 Devex.SpriteRendererDrawMode: Devex.SpriteRendererDrawMode Tiled
@@ -2180,15 +2382,18 @@ Devex.TileCollision: Devex.TileCollision Polygon
 Devex.TileCollision: Devex.TileCollision Top
 Devex.Tilemap: Boolean& Lit
 Devex.Tilemap: Boolean& Unshaded
+Devex.Tilemap: Boolean& YSort
 Devex.Tilemap: Devex.AssetId& Material
 Devex.Tilemap: Devex.AssetId& Tileset
 Devex.Tilemap: Devex.NativeList`1[Devex.Vec4] InstanceShaderValues
 Devex.Tilemap: Devex.NativeStringList Blocks
 Devex.Tilemap: Devex.NativeStringList InstanceShaderParameters
 Devex.Tilemap: Devex.Tilemap At(Void*)
+Devex.Tilemap: Devex.TilemapBlend& Blend
 Devex.Tilemap: Devex.Vec2& CellSize
 Devex.Tilemap: Devex.Vec4& Color
 Devex.Tilemap: Int32& Order
+Devex.Tilemap: Single& YSortOrigin
 Devex.Tilemap: System.String SortingLayer
 Devex.Tilemap: System.String TypeName
 Devex.Tilemap: UInt32& LightMask
@@ -2196,20 +2401,28 @@ Devex.Tilemap: UInt32& OccluderMask
 Devex.Tilemap: UInt64 LayoutHash
 Devex.Tilemap: public Boolean& get_Lit()
 Devex.Tilemap: public Boolean& get_Unshaded()
+Devex.Tilemap: public Boolean& get_YSort()
 Devex.Tilemap: public Devex.AssetId& get_Material()
 Devex.Tilemap: public Devex.AssetId& get_Tileset()
 Devex.Tilemap: public Devex.NativeList`1[Devex.Vec4] get_InstanceShaderValues()
 Devex.Tilemap: public Devex.NativeStringList get_Blocks()
 Devex.Tilemap: public Devex.NativeStringList get_InstanceShaderParameters()
+Devex.Tilemap: public Devex.TilemapBlend& get_Blend()
 Devex.Tilemap: public Devex.Vec2& get_CellSize()
 Devex.Tilemap: public Devex.Vec4& get_Color()
 Devex.Tilemap: public Int32& get_Order()
+Devex.Tilemap: public Single& get_YSortOrigin()
 Devex.Tilemap: public System.String get_SortingLayer()
 Devex.Tilemap: public UInt32& get_LightMask()
 Devex.Tilemap: public UInt32& get_OccluderMask()
 Devex.Tilemap: public Void set_SortingLayer(System.String)
 Devex.Tilemap: public static System.String get_TypeName()
 Devex.Tilemap: public static UInt64 get_LayoutHash()
+Devex.TilemapBlend: Devex.TilemapBlend Additive
+Devex.TilemapBlend: Devex.TilemapBlend Alpha
+Devex.TilemapBlend: Devex.TilemapBlend Multiply
+Devex.TilemapBlend: Devex.TilemapBlend Premultiplied
+Devex.TilemapBlend: Devex.TilemapBlend Subtract
 Devex.TilemapCollider2D: Boolean& Trigger
 Devex.TilemapCollider2D: Devex.TilemapCollider2D At(Void*)
 Devex.TilemapCollider2D: System.String TypeName
@@ -3134,6 +3347,15 @@ Devex.WasNamedAttribute: public System.String[] get_Names()
 Devex.WindowMode: Devex.WindowMode Borderless
 Devex.WindowMode: Devex.WindowMode Fullscreen
 Devex.WindowMode: Devex.WindowMode Windowed
+Devex.YSort: Boolean& Enabled
+Devex.YSort: Devex.YSort At(Void*)
+Devex.YSort: Int32& Order
+Devex.YSort: System.String TypeName
+Devex.YSort: UInt64 LayoutHash
+Devex.YSort: public Boolean& get_Enabled()
+Devex.YSort: public Int32& get_Order()
+Devex.YSort: public static System.String get_TypeName()
+Devex.YSort: public static UInt64 get_LayoutHash()
 type Devex.AngleAttribute
 type Devex.Animation
 type Devex.AnimationEvent
@@ -3151,9 +3373,11 @@ type Devex.Bootstrap
 type Devex.BoxCollider
 type Devex.BoxCollider2D
 type Devex.Camera
+type Devex.Camera2D
 type Devex.CameraAntialiasing
 type Devex.CameraProjection
 type Devex.CameraTonemapper
+type Devex.Cameras
 type Devex.Canvas
 type Devex.CanvasModulate
 type Devex.CanvasScaleMode
@@ -3214,6 +3438,12 @@ type Devex.JointBreak
 type Devex.Key
 type Devex.LightOccluder2D
 type Devex.LightProbeVolume
+type Devex.Line2D
+type Devex.Line2DBeginCap
+type Devex.Line2DBlend
+type Devex.Line2DEndCap
+type Devex.Line2DJointMode
+type Devex.Line2DTextureMode
 type Devex.Localization
 type Devex.Log
 type Devex.ManagedComponentAccess
@@ -3238,6 +3468,7 @@ type Devex.NavMeshSurface
 type Devex.Navigation
 type Devex.NetworkSpawner
 type Devex.NetworkSync
+type Devex.Parallax2D
 type Devex.ParticleEmitter
 type Devex.ParticleEmitterBlend
 type Devex.ParticleEmitterRenderMode
@@ -3255,6 +3486,8 @@ type Devex.PhysicsLayerAttribute
 type Devex.PlayerSettings
 type Devex.PointLight
 type Devex.PointLight2D
+type Devex.Polygon2D
+type Devex.Polygon2DBlend
 type Devex.PolygonCollider2D
 type Devex.PostProcessVolume
 type Devex.Prefabs
@@ -3293,6 +3526,7 @@ type Devex.Terrains
 type Devex.Textures
 type Devex.TileCollision
 type Devex.Tilemap
+type Devex.TilemapBlend
 type Devex.TilemapCollider2D
 type Devex.Tilemaps
 type Devex.Time
@@ -3356,3 +3590,4 @@ type Devex.Wait
 type Devex.WaitAwaiter
 type Devex.WasNamedAttribute
 type Devex.WindowMode
+type Devex.YSort

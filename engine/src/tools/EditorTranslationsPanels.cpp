@@ -732,6 +732,9 @@ constexpr auto french = std::to_array<EditorText>({
     {"Back Faces Only", "Faces arrière seulement"},
     {"Both Faces", "Les deux faces"},
     {"No Shadows", "Sans ombres"},
+    {"Subtractive", "Soustractif"},
+    {"Multiplied", "Multiplié"},
+    {"Premultiplied Alpha", "Alpha prémultiplié"},
     {"No Ambient Light", "Sans lumière ambiante"},
     {"World Vertex Coordinates", "Coordonnées du monde dans le sommet"},
     {"Open Graph", "Ouvrir le graphe"},
@@ -833,6 +836,22 @@ constexpr auto french = std::to_array<EditorText>({
     {"Click on a point in the view to take it away", "Cliquez sur un point dans la vue pour l'enlever"},
     {"Edit Path", "Modifier le chemin"},
     {"{} points, {:.1f} m. Escape stops drawing.", "{} points, {:.1f} m. Échap arrête de dessiner."},
+
+    // The lists of the inspector.
+    {"1 element", "1 élément"},
+    {"{} elements", "{} éléments"},
+
+    // The points of the 2D plane.
+    {"Redraw", "Redessiner"},
+    {"Edit Points", "Modifier les points"},
+    {"{} points. Escape stops drawing.", "{} points. Échap arrête de dessiner."},
+    {"Drag a point in the view. Ctrl, or the snapping of the view, moves it by steps",
+     "Glissez un point dans la vue. Ctrl, ou l'aimantation de la vue, le déplace par pas"},
+    {"Click in the view to add a point at the end, or on a side to add one there. Clicking on the first point ends the outline",
+     "Cliquez dans la vue pour ajouter un point au bout, ou sur un côté pour en ajouter un là. Cliquer sur le premier point "
+     "termine le contour"},
+    {"Takes every point away, to draw them again with a click each",
+     "Enlève tous les points, pour les redessiner d'un clic chacun"},
 
     // The profiler.
     {"{:.1f} MB", "{:.1f} Mo"},

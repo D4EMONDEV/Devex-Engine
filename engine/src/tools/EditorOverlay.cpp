@@ -6,6 +6,7 @@
 #include <devex/scene/Components.hpp>
 #include <devex/scene/CsgComponents.hpp>
 #include <devex/scene/JointComponents.hpp>
+#include <devex/scene/Camera2DComponents.hpp>
 #include <devex/scene/Light2DComponents.hpp>
 #include <devex/scene/Physics2DComponents.hpp>
 #include <devex/scene/PhysicsComponents.hpp>
@@ -36,6 +37,9 @@ constexpr math::Vec4 colliderColor{0.35f, 0.95f, 0.5f, 0.95f};
 constexpr math::Vec4 triggerColor{0.35f, 0.7f, 1.0f, 0.95f};
 // The occluders of the 2D lights.
 constexpr math::Vec4 occluderColor{0.75f, 0.45f, 1.0f, 0.95f};
+// The limits of a 2D camera, and the margins its target moves in.
+constexpr math::Vec4 cameraLimitColor{1.0f, 0.4f, 0.75f, 0.95f};
+constexpr math::Vec4 cameraMarginColor{0.35f, 0.8f, 1.0f, 0.8f};
 // Joints, and the lines to the bodies they tie.
 constexpr math::Vec4 jointColor{1.0f, 0.75f, 0.2f, 0.95f};
 
@@ -748,6 +752,49 @@ void addOccluders2D(scene::Scene& scene, const std::unordered_set<std::uint32_t>
     }
 }
 
+// What the cameras of 2D games keep to, once selected: the limits of the level, the margins their target moves in, and
+// for a background that repeats, the rectangle it repeats after.
+void addCameras2D(scene::Scene& scene, const ViewportView& view, const std::unordered_set<std::uint32_t>& selected, std::vector<OverlayVertex>& lines)
+{
+    const auto rectangle = [&lines](math::Vec2 low, math::Vec2 high, float z, math::Vec4 color) {
+        const std::vector<math::Vec3> corners{{low, z}, {high.x, low.y, z}, {high, z}, {low.x, high.y, z}};
+        addLoop(lines, corners, color);
+    };
+    const float aspect = view.size.x / std::max(view.size.y, 1.0f);
+    for ([[maybe_unused]] auto [entity, transform, camera, follow] : scene.view<scene::WorldTransform, scene::Camera, scene::Camera2D>())
+    {
+        if (!selected.contains(entity.index))
+        {
+            continue;
+        }
+        if (follow.limited)
+        {
+            rectangle({follow.limitLeft, follow.limitBottom}, {follow.limitRight, follow.limitTop}, 0.0f, cameraLimitColor);
+        }
+        if (follow.dragHorizontal || follow.dragVertical)
+        {
+            const math::Vec2 center(transform.matrix[3]);
+            const bool orthographic = camera.projection == scene::Projection::Orthographic;
+            const float height = orthographic ? camera.orthographicSize : std::abs(transform.matrix[3].z) * std::tan(camera.verticalFov * 0.5f);
+            const math::Vec2 half{height * aspect, height};
+            // A way it does not drag holds the target in the middle: a line there.
+            const math::Vec2 low{follow.dragHorizontal ? half.x * follow.dragLeft : 0.0f, follow.dragVertical ? half.y * follow.dragBottom : 0.0f};
+            const math::Vec2 high{follow.dragHorizontal ? half.x * follow.dragRight : 0.0f, follow.dragVertical ? half.y * follow.dragTop : 0.0f};
+            rectangle(center - low, center + high, 0.0f, cameraMarginColor);
+        }
+    }
+    for ([[maybe_unused]] auto [entity, transform, parallax] : scene.view<scene::WorldTransform, scene::Parallax2D>())
+    {
+        if (!selected.contains(entity.index) || (parallax.repeatSize.x <= 0.0f && parallax.repeatSize.y <= 0.0f))
+        {
+            continue;
+        }
+        const math::Vec3 at(transform.matrix[3]);
+        const math::Vec2 half = math::max(parallax.repeatSize, math::Vec2{0.0f}) * 0.5f;
+        rectangle(math::Vec2(at) - half, math::Vec2(at) + half, at.z, cameraMarginColor);
+    }
+}
+
 // Joints, always shown, brighter when selected: where they tie the bodies, lines to the bodies, and
 // what they let them do: the axis and the limits of a hinge, the travel of a slider, the rod of a
 // distance joint, the square of a weld.
@@ -1047,6 +1094,9 @@ void addEditorOverlay(ToolsState& state, scene::Scene& scene, render::RenderWorl
         std::erase_if(world.tilemaps, [&hidden](const render::RenderTilemap& tilemap) {
             return tilemap.objectId > 0 && hidden.contains(tilemap.objectId - 1);
         });
+        std::erase_if(world.shapes, [&hidden](const render::RenderShape& shape) {
+            return shape.objectId > 0 && hidden.contains(shape.objectId - 1);
+        });
         std::erase_if(world.meshes, [&hidden](const render::MeshInstance& mesh) {
             return mesh.objectId > 0 && hidden.contains(mesh.objectId - 1);
         });
@@ -1082,6 +1132,11 @@ void addEditorOverlay(ToolsState& state, scene::Scene& scene, render::RenderWorl
     addPostVolumeLines(scene, selection, world.overlayLines);
     addDecalLines(scene, selection, world.overlayLines);
     addPathOverlay(state, scene, selection, world.overlayLines);
+    if (state.viewportSettings.showCameras)
+    {
+        addCameras2D(scene, view, selected, world.overlayLines);
+    }
+    addPointsOverlay(state, scene, view, world.overlayLines);
     addCsgLines(scene, selection, world.overlayLines);
     addGridMapOverlay(state, scene, world.overlayLines);
     addFogVolumeLines(scene, selection, world.overlayLines);
@@ -1101,11 +1156,16 @@ void addEditorOverlay(ToolsState& state, scene::Scene& scene, render::RenderWorl
     {
         tilemap.outlined = tilemap.objectId > 0 && selection.contains(tilemap.objectId - 1);
     }
+    for (render::RenderShape& shape : world.shapes)
+    {
+        shape.outlined = shape.objectId > 0 && selection.contains(shape.objectId - 1);
+    }
 
     // The gizmo sits on the active entity and moves the others with it.
     if (const scene::Entity active = scene.findEntity(state.selection.active()); active.isValid())
     {
-        const bool painting = state.tilePainter.tool != TileTool::None && scene.has<scene::Tilemap>(active);
+        const bool painting = (state.tilePainter.tool != TileTool::None && scene.has<scene::Tilemap>(active)) ||
+                              state.pointsEditor.tool != PointsTool::None;
         if (const scene::WorldTransform* const transform = scene.tryGet<scene::WorldTransform>(active);
             transform != nullptr && scene.has<scene::Transform>(active) && state.tool != EditorTool::Select && !painting)
         {

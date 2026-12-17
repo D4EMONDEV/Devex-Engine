@@ -924,7 +924,8 @@ std::span<const Importer> importers()
             // Increased whenever the generated code or the Slang modules it imports change. 2: the
             // reflection probes. 3: the atmosphere and the fog. 4: raster-depth reconstruction. 5: WGSL.
             // 6: WGSL for every kind. 7: GLSL. 8: the details of surfaces, the screen, the colours of vertices.
-            .version = 8,
+            // 9: the lines, the polygons and the blends of canvas items.
+            .version = 9,
             .mainType = AssetType::Shader,
             .extensions = {shaderExtension},
             .run = &importShaderFile,
@@ -935,7 +936,8 @@ std::span<const Importer> importers()
             // Increased whenever the code of the nodes or the Slang modules change. 2: the
             // reflection probes. 3: the atmosphere and the fog. 4: raster-depth reconstruction. 5: WGSL.
             // 6: WGSL for every kind. 7: GLSL. 8: the details of surfaces, the screen, the colours of vertices.
-            .version = 8,
+            // 9: the lines, the polygons and the blends of canvas items.
+            .version = 9,
             .mainType = AssetType::Shader,
             .extensions = {shaderGraphExtension},
             .run = &importShaderGraphFile,

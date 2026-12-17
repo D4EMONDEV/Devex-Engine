@@ -2,6 +2,7 @@
 // sprites under the 2D lights and the lit meshes drawn as Vulkan draws them, with OpenGL 3.3 and with OpenGL ES 3.0 where the driver of the computer
 // offers it.
 #include "RenderComparison.hpp"
+#include "ShapeScene.hpp"
 #include "SurfaceScene.hpp"
 #include "render/opengl/GlShaders.hpp"
 
@@ -507,6 +508,49 @@ void fragment()
     if (const std::optional<std::string> missing = withoutOpenGlEs(); !missing)
     {
         checkMeshesLikeVulkan(vulkan, drawShadedSprites(devex::render::RenderApi::OpenGl, shader, true));
+    }
+    for (const std::string& error : capture.errors())
+    {
+        UNSCOPED_INFO(error);
+    }
+    CHECK(capture.errors().empty());
+}
+
+TEST_CASE("OpenGL draws lines, polygons and the blends of sprites as Vulkan does", "[render][gpu][opengl][shapes]")
+{
+    if (!devex::asset::translatesGlsl())
+    {
+        SKIP("this build does not translate shaders into GLSL");
+    }
+    const devex::asset::ShaderData shader = compiledForEveryApi(shapeShader, "multiplied.dvxshader");
+    const ErrorCapture capture;
+    const devex::render::CapturedImage vulkan = drawShapes(devex::render::RenderApi::Vulkan, shader);
+    // What each way to blend leaves of the grey behind it, 0.5, for a colour of 0.4, 0.2, 0.1 that covers half of it, which
+    // the tint of the canvas takes to 0.36, 0.18, 0.09 except where it multiplies.
+    const auto shown = [&vulkan](int index, int channel) {
+        const std::size_t x = static_cast<std::size_t>(160 - 120 + 60 * index);
+        const float value = static_cast<float>(vulkan.rgba[(std::size_t{32} * vulkan.width + x) * 4 + static_cast<std::size_t>(channel)]) / 255.0f;
+        return value <= 0.04045f ? value / 12.92f : std::pow((value + 0.055f) / 1.055f, 2.4f);
+    };
+    const auto near = [](float value, float expected) { return std::abs(value - expected) < 0.012f; };
+    CHECK(near(shown(0, 0), 0.25f + 0.18f));
+    CHECK(near(shown(1, 0), 0.5f + 0.18f));
+    CHECK(near(shown(2, 0), 0.5f - 0.18f));
+    CHECK(near(shown(3, 0), 0.5f * (0.5f + 0.2f)));
+    CHECK(near(shown(3, 2), 0.5f * (0.5f + 0.05f)));
+    CHECK(near(shown(4, 1), 0.25f + 0.09f));
+
+    const auto check = [&vulkan](const devex::render::CapturedImage& openGl) {
+        REQUIRE(openGl.rgba.size() == vulkan.rgba.size());
+        const Difference difference = compare(vulkan, openGl, 6);
+        INFO(std::format("{} channels differ, {:.2f} on average", difference.channels, difference.mean));
+        CHECK(difference.channels < vulkan.rgba.size() / 100);
+        CHECK(difference.mean < 1.0);
+    };
+    check(drawShapes(devex::render::RenderApi::OpenGl, shader));
+    if (const std::optional<std::string> missing = withoutOpenGlEs(); !missing)
+    {
+        check(drawShapes(devex::render::RenderApi::OpenGl, shader, true));
     }
     for (const std::string& error : capture.errors())
     {

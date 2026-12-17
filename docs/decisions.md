@@ -41,7 +41,10 @@ mais seulement explicitement ici : le code suit ce document, pas l'inverse.
 | Rendu des particules     | Billboards, étirées, traînées en ruban, triées avec la transparence |
 | Sprites                  | Découpés à l'import de la texture, dessinés dans le rendu 3D       |
 | Animation des sprites    | Asset `.dvxframes` d'animations nommées, joué par `SpriteAnimator` |
-| Tri 2D                   | Couches de tri nommées du projet, ordre, puis distance             |
+| Tri 2D                   | Couches de tri nommées du projet, ordre, puis distance ; `YSort` par la hauteur |
+| Caméra 2D                | `Camera2D` de Godot à côté d'une `Camera` : suivi, marges, limites, secousses |
+| Parallaxe                | `Parallax2D` de Godot, répété d'après ce que voit la caméra        |
+| Lignes et polygones 2D   | `Line2D` et `Polygon2D`, en morceaux dessinés par le shader des sprites |
 | Type de scène            | 2D ou 3D, écrit dans le fichier (`kind`), comme la racine de Godot |
 | Écrans 2D et 3D          | Une scène se voit dans l'écran de son type, l'autre écran est vide |
 | Interfaces dans l'éditeur | Éditées dans l'écran 2D, montrées dans l'écran 3D d'une scène 3D  |
@@ -6481,8 +6484,8 @@ Demandé par l'utilisateur : « améliorer considérablement le moteur, surtout 
 avec lui, faits l'un après l'autre en alternant la 3D et la 2D, chacun testé et enregistré à part :
 
 1. **Les matériaux complets** (fait, ci-dessous).
-2. **Les bases 2D** : caméra qui suit, ses limites et ses secousses, parallaxe, tri en Y, lignes et polygones texturés, modes
-   de mélange des sprites.
+2. **Les bases 2D** (fait, ci-dessous) : caméra qui suit, ses limites et ses secousses, parallaxe, tri en Y, lignes et
+   polygones texturés, modes de mélange des sprites.
 3. **L'animation complète** : un AnimationPlayer dont les clés touchent n'importe quel champ, les morph targets de glTF et FBX,
    la cinématique inverse.
 4. **Aseprite et les sprites** : import des `.aseprite`, éditeur de découpage libre.
@@ -6530,6 +6533,54 @@ La surface standard sait désormais ce que sait le StandardMaterial3D de Godot, 
 - **Trouvé en chemin** : OpenGL ES calculait en demi-précision ce que la traduction ne précisait pas, et la lumière du ciel s'y
   effondrait sur les cartes récentes et les téléphones, avec des reflets nets sur les surfaces rugueuses. Tout y est désormais
   en 32 bits. `MODEL_MATRIX` était aussi indéfinie dans le `fragment()` d'OpenGL et de WebGPU.
+
+### Les bases 2D (2026-12-17)
+
+Cinq composants, et des modes de mélange, dans les trois moteurs de rendu. Partout où Godot a un équivalent direct, c'est lui
+qui donne les noms et le comportement.
+
+- **`Camera2D`**, à côté d'une `Camera`, fait ce que fait celle de Godot : suivi d'une cible, lissage, marges, limites, rotation
+  ignorée sous un héros qui roule. Trois différences :
+  - une cible se nomme, là où Godot demande de mettre la caméra sous le héros (ce qui marche aussi) ;
+  - le décalage s'ajoute avant les limites, pour qu'un regard vers l'avant ne montre pas l'extérieur du niveau ;
+  - la secousse est dans le moteur : une force de 0 à 1 que le code ajoute à chaque choc, au carré, qui s'éteint seule. Elle
+    passe par-dessus les limites : un niveau de la taille de l'écran ne tremblerait jamais sinon.
+- **Elle bouge la vue, pas la scène** : une fois la physique interpolée et les `LateUpdate` passés, elle change les transformations
+  du monde de la caméra et de ce qui est dessous, que l'image suivante recalcule. Le Transform garde ce que la scène ou le code
+  y met, comme dans Godot, et `center` dit où elle regarde vraiment. `Parallax2D` fait de même pour ce qu'il porte.
+- **`Parallax2D`** vient de Godot 4.3 : échelle de défilement, décalage, défilement automatique, répétition. Les copies se comptent
+  d'après ce que voit la caméra, au lieu du `repeat_times` de Godot : un écran large n'a rien à régler. Elles suivent leur
+  original dans la liste, pour se dessiner au même rang. Dans l'éditeur, rien ne défile, les copies remplissent le cadre de la
+  caméra de la scène.
+- **`YSort`**, sur un parent, trie ce qui est dessous par la hauteur de ses enfants, comme le `y_sort_enabled` de Godot ; les `YSort`
+  imbriqués se fondent, et une `Tilemap` peut trier ses rangées. Chaque enfant direct est un bloc, avec tout ce qu'il porte, et
+  l'ordre des sprites n'y vaut qu'à l'intérieur du bloc. Dans Godot, `z_index` casse le tri ; ici, l'épée d'un héros passe
+  devant son corps sans passer devant celui d'un autre. Écarté : un réglage par couche de tri, plus simple, mais qui sépare les
+  morceaux d'un même personnage.
+- **`Line2D` et `Polygon2D`** : angles vifs, coupés ou ronds, bouts, courbe de largeur, dégradé, texture répétée ou étirée ; contour
+  creux ou non, couleurs par point, texture tournée. Les angles d'une ligne ne se recouvrent pas, ce qu'une ligne translucide
+  montrerait.
+- **Des morceaux de sprites** : une forme se découpe en quadrilatères et en triangles, chacun rangé dans la place d'un sprite (mode 3
+  de `GpuSprite`). Les mêmes shaders, les mêmes lots, le même tri, la sélection au clic, le contour de sélection, l'éclairage 2D
+  et les shaders `canvas_item` marchent donc sans rien de plus, et en OpenGL ES sans tampon de stockage. Écarté : un tampon de
+  sommets et un pipeline à part, plus compacts, mais à refaire dans trois moteurs et dans chaque shader de projet. Les couleurs
+  des sommets y tiennent sur un octet par canal, en racine carrée.
+- **Bords lissés** : un fondu d'un pixel vers l'intérieur, calculé par le shader sur les côtés du contour seulement. Une ligne d'un
+  ou deux pixels y perd de sa force : l'option est éteinte par défaut, comme dans Godot.
+- **Mélanges** : soustraction, multiplication et alpha prémultiplié s'ajoutent à l'alpha et à l'addition, sur les sprites, les
+  tilemaps, les lignes et les polygones, et dans `render_mode` des `canvas_item` (`blend_sub`, `blend_mul`, `blend_premul_alpha`).
+  Celui du composant l'emporte sur celui du shader. Deux différences avec Godot : la multiplication suit l'alpha, donc un pixel
+  transparent ne noircit rien, et elle ignore la teinte et les lumières 2D, pour qu'une ombre reste la même la nuit. Aucun des deux
+  ne change la couleur de fond par défaut du projet, posée après la scène.
+- **Dans l'éditeur**, les points se dessinent dans la vue (*Move*, *Add*, *Remove*, *Redraw*) pour `Line2D`, `Polygon2D`,
+  `LightOccluder2D` et `PolygonCollider2D`. Les limites et les marges d'une caméra sélectionnée se voient dans la vue.
+- **En C#**, `Cameras` donne la caméra du jeu, le point du monde sous un point de l'écran et l'inverse, la secousse et le saut sur la
+  cible. En C++, `runtime/Cameras2D.hpp`, et `SystemContext::view` pour la forme de l'image.
+- **À dire à la prochaine version** : `Camera2D`, `Parallax2D`, `YSort`, `Line2D` et `Polygon2D` sont désormais des composants du
+  moteur. Un composant C# d'un projet qui porte un de ces noms est ignoré, avec une erreur dans la console, et ses scènes le
+  lisent comme celui du moteur : le renommer avec la version d'avant, avec `[WasNamed]`, et y réenregistrer ses scènes.
+- **Reste à faire** : lire l'écran dans un `canvas_item`, les normal maps sur les lignes et les polygones, et un tri en Y par tuile (avec
+  les tuiles avancées).
 
 ## Le web et Android comme Godot les exporte — décidé le 2026-11-29
 

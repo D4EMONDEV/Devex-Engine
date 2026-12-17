@@ -2462,7 +2462,7 @@ TEST_CASE("Sprites draw by layer and order through an orthographic camera, and a
                                      .naturalSize = {0.25f, 0.25f},
                                      .texture = *texture,
                                      .mode = devex::render::SpriteMode::Tiled,
-                                     .additive = true});
+                                     .blend = devex::render::SpriteBlend::Additive});
             world.sprites.push_back({.transform = at(50.0f, 0.0f, 0.0f), .texture = *texture});
             // An opaque cube beside them.
             world.meshes.push_back({.mesh = *cube, .transform = at(2.2f, 1.0f, 0.0f), .objectId = 13});

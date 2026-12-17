@@ -431,7 +431,7 @@ core::Result<void> GlRenderer::initialize()
     gl::VertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(GpuUiVertex), reinterpret_cast<const void*>(offsetof(GpuUiVertex, color)));
     // Each sprite is an instance: its attributes move on once per sprite, from where its run starts.
     gl::BindVertexArray(m_spriteArray);
-    for (GLuint location = 0; location < 13; ++location)
+    for (GLuint location = 0; location < 14; ++location)
     {
         gl::EnableVertexAttribArray(location);
         gl::VertexAttribDivisor(location, 1);
@@ -998,6 +998,11 @@ core::Result<void> GlRenderer::endFrame()
                 return shaderOf(material, asset::ShaderKind::CanvasItem) != nullptr ? m_materials.find(material)->description.shader
                                                                                      : ShaderHandle{};
             },
+        .shaderBlend =
+            [this](ShaderHandle handle) {
+                const GpuShader* const shader = m_shaders.find(handle);
+                return shader != nullptr ? shader->blend : asset::ShaderBlend::Mix;
+            },
         .sortDistance = [this, camera = matrices.cameraPosition](math::Vec3 point) { return sortDistance(point, camera); },
     };
     m_spriteMaterials.clear();
@@ -1193,11 +1198,26 @@ void GlRenderer::drawSprites(std::uint32_t firstRun, std::uint32_t runCount)
     {
         return;
     }
-    // Premultiplied: what is drawn adds to what it lets through. Behind what the meshes drew nearer, without hiding the
-    // others.
+    // Premultiplied: what is drawn adds to what it lets through, is taken away from it, or multiplies it. Behind what the
+    // meshes drew nearer, without hiding the others.
     gl::Enable(GL_BLEND);
-    gl::BlendEquation(GL_FUNC_ADD);
-    gl::BlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    const auto blend = [](SpriteEquation equation) {
+        switch (equation)
+        {
+        case SpriteEquation::Cover:
+            gl::BlendEquation(GL_FUNC_ADD);
+            gl::BlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            break;
+        case SpriteEquation::Subtract:
+            gl::BlendEquation(GL_FUNC_REVERSE_SUBTRACT);
+            gl::BlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);
+            break;
+        case SpriteEquation::Multiply:
+            gl::BlendEquation(GL_FUNC_ADD);
+            gl::BlendFuncSeparate(GL_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+            break;
+        }
+    };
     gl::Disable(GL_CULL_FACE);
     gl::DepthFunc(GL_GEQUAL);
     gl::UseProgram(m_spriteProgram.program);
@@ -1210,6 +1230,7 @@ void GlRenderer::drawSprites(std::uint32_t firstRun, std::uint32_t runCount)
     for (std::uint32_t index = firstRun; index < firstRun + runCount; ++index)
     {
         const SpriteRun& run = m_spriteRuns[index];
+        blend(run.equation);
         // OpenGL ES 3.0 has no first instance: the attributes start at the run.
         gl::BindBuffer(GL_ARRAY_BUFFER, m_spriteLightBuffer);
         gl::VertexAttribIPointer(11, 2, GL_UNSIGNED_INT, lightStride,
@@ -1229,6 +1250,7 @@ void GlRenderer::drawSprites(std::uint32_t firstRun, std::uint32_t runCount)
         gl::VertexAttribIPointer(9, 2, GL_UNSIGNED_INT, stride, at(offsetof(GpuSprite, texture)));
         gl::VertexAttribIPointer(10, 2, GL_UNSIGNED_INT, stride, at(offsetof(GpuSprite, lightMask)));
         gl::VertexAttribIPointer(12, 2, GL_UNSIGNED_INT, stride, at(offsetof(GpuSprite, material)));
+        gl::VertexAttribIPointer(13, 3, GL_UNSIGNED_INT, stride, at(offsetof(GpuSprite, cornerColors)));
         // A canvas_item shader of the project draws with its program and its material.
         GpuShader* const shader = run.shader.isValid() ? m_shaders.find(run.shader) : nullptr;
         GpuMaterial* const material =
@@ -1249,6 +1271,7 @@ void GlRenderer::drawSprites(std::uint32_t firstRun, std::uint32_t runCount)
         gl::DrawArraysInstanced(GL_TRIANGLES, 0, 6, static_cast<GLsizei>(run.count));
         ++m_drawCalls;
     }
+    gl::BlendEquation(GL_FUNC_ADD);
     gl::BindVertexArray(0);
     gl::Disable(GL_BLEND);
 }

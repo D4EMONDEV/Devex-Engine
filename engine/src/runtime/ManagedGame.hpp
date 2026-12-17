@@ -12,6 +12,7 @@
 #include <devex/physics2d/Physics2DWorld.hpp>
 #include <devex/platform/Input.hpp>
 #include <devex/platform/Window.hpp>
+#include <devex/runtime/DisplayStretch.hpp>
 #include <devex/runtime/Game.hpp>
 #include <devex/scene/Scene.hpp>
 #include <devex/ui/UiWorld.hpp>
@@ -68,6 +69,8 @@ public:
         // How the game fits its window: the pointer, the fingers and the size of the window are given in its units when
         // it stretches. Null in the editor and in tests.
         const DisplayStretch* display = nullptr;
+        // The shape of the image the game is shown in.
+        GameView2D view;
         // The scene loading in the background, and how far; -1 when none is.
         asset::AssetId loadingScene;
         float loadingProgress = -1.0f;

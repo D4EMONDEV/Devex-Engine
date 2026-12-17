@@ -6,7 +6,7 @@ What the C# code of a game calls in `Devex.Managed`, type by type. The views of 
 
 ## Contents
 
-- `Devex`: [AngleAttribute](#angleattribute), [Animation](#animation), [AnimationEvent](#animationevent), [Animator](#animator), [AssetId](#assetid), [AssetTypeAttribute](#assettypeattribute), [Assets](#assets), [Atmosphere](#atmosphere), [Audio](#audio), [AudioGroupAttribute](#audiogroupattribute), [AudioListener](#audiolistener), [AudioSource](#audiosource), [AudioSourceAttenuation](#audiosourceattenuation), [BoxCollider](#boxcollider), [BoxCollider2D](#boxcollider2d), [Camera](#camera), [CameraAntialiasing](#cameraantialiasing), [CameraProjection](#cameraprojection), [CameraTonemapper](#cameratonemapper), [Canvas](#canvas), [CanvasModulate](#canvasmodulate), [CanvasScaleMode](#canvasscalemode), [CapsuleCollider](#capsulecollider), [CapsuleCollider2D](#capsulecollider2d), [CharacterController](#charactercontroller), [CharacterController2D](#charactercontroller2d), [CircleCollider2D](#circlecollider2d), [ColorAttribute](#colorattribute), [Component](#component), [Contact](#contact), [ContactPhase](#contactphase), [Coroutine](#coroutine), [CoroutineAwaiter](#coroutineawaiter), [CsgBox](#csgbox), [CsgBoxOperation](#csgboxoperation), [CsgCombiner](#csgcombiner), [CsgCombinerOperation](#csgcombineroperation), [CsgCylinder](#csgcylinder), [CsgCylinderOperation](#csgcylinderoperation), [CsgPath](#csgpath), [CsgPathOperation](#csgpathoperation), [CsgSphere](#csgsphere), [CsgSphereOperation](#csgsphereoperation), [Curves](#curves), [CylinderCollider](#cylindercollider), [Decal](#decal), [DirectionalLight](#directionallight), [DirectionalLight2D](#directionallight2d), [DistanceJoint](#distancejoint), [DistanceJoint2D](#distancejoint2d), [Ease](#ease), [EditorCommandAttribute](#editorcommandattribute), [EditorContext](#editorcontext), [Entity](#entity), [Environment](#environment), [FixedJoint](#fixedjoint), [FixedJoint2D](#fixedjoint2d), [Fog](#fog), [FogVolume](#fogvolume), [FogVolumeShape](#fogvolumeshape), [Game](#game), [GameSystemAttribute](#gamesystemattribute), [Globals](#globals), [GridCoordinates](#gridcoordinates), [GridMap](#gridmap), [Grids](#grids), [GroupAttribute](#groupattribute), [HiddenAttribute](#hiddenattribute), [HingeJoint](#hingejoint), [HingeJoint2D](#hingejoint2d), [IComponentView<TSelf>](#icomponentviewtself), [Input](#input), [InstanceShaderParameters](#instanceshaderparameters), [JointBreak](#jointbreak), [Key](#key), [LightOccluder2D](#lightoccluder2d), [LightProbeVolume](#lightprobevolume), [Localization](#localization), [Log](#log), [ManagedComponentAccess](#managedcomponentaccess), [Materials](#materials), [MeshCollider](#meshcollider), [MeshRenderer](#meshrenderer), [MeshVertex](#meshvertex), [Meshes](#meshes), [MouseButton](#mousebutton), [MouseMode](#mousemode), [Multiplayer](#multiplayer), [MultiplayerState](#multiplayerstate), [NativeComponentAccess](#nativecomponentaccess), [NativeEntityList](#nativeentitylist), [NativeList<T>](#nativelistt), [NativeStringList](#nativestringlist), [NavMeshAgent](#navmeshagent), [NavMeshAgentAvoidance](#navmeshagentavoidance), [NavMeshObstacle](#navmeshobstacle), [NavMeshObstacleShape](#navmeshobstacleshape), [NavMeshSurface](#navmeshsurface), [Navigation](#navigation), [NetworkSpawner](#networkspawner), [NetworkSync](#networksync), [ParticleEmitter](#particleemitter), [ParticleEmitterBlend](#particleemitterblend), [ParticleEmitterRenderMode](#particleemitterrendermode), [ParticleEmitterShape](#particleemittershape), [ParticleEmitterSpace](#particleemitterspace), [ParticleEmitterSubEmitOn](#particleemittersubemiton), [Particles](#particles), [Path3D](#path3d), [PathFollower](#pathfollower), [PathFollowerEnd](#pathfollowerend), [Paths](#paths), [Physics](#physics), [Physics2D](#physics2d), [PhysicsLayerAttribute](#physicslayerattribute), [PlayerSettings](#playersettings), [PointLight](#pointlight), [PointLight2D](#pointlight2d), [PolygonCollider2D](#polygoncollider2d), [PostProcessVolume](#postprocessvolume), [Prefabs](#prefabs), [ProfileScope](#profilescope), [Profiler](#profiler), [ProjectSettings](#projectsettings), [Quat](#quat), [RayHit](#rayhit), [RayHit2D](#rayhit2d), [ReflectionProbe](#reflectionprobe), [ReflectionProbeResolution](#reflectionproberesolution), [RigidBody](#rigidbody), [RigidBody2D](#rigidbody2d), [RigidBody2DType](#rigidbody2dtype), [RigidBodyType](#rigidbodytype), [RpcAttribute](#rpcattribute), [SaveSlot](#saveslot), [Saves](#saves), [Scene](#scene), [Screen](#screen), [SkinnedMeshRenderer](#skinnedmeshrenderer), [SliderJoint](#sliderjoint), [SliderJoint2D](#sliderjoint2d), [SphereCollider](#spherecollider), [SpotLight](#spotlight), [SpriteAnimations](#spriteanimations), [SpriteAnimator](#spriteanimator), [SpriteRenderer](#spriterenderer), [SpriteRendererBlend](#spriterendererblend), [SpriteRendererDrawMode](#spriterendererdrawmode), [Sprites](#sprites), [SystemPhase](#systemphase), [Terrain](#terrain), [TerrainHit](#terrainhit), [Terrains](#terrains), [Textures](#textures), [TileCollision](#tilecollision), [Tilemap](#tilemap), [TilemapCollider2D](#tilemapcollider2d), [Tilemaps](#tilemaps), [Time](#time), [Touch](#touch), [TrailRenderer](#trailrenderer), [TrailRendererBlend](#trailrendererblend), [Transform](#transform), [Tween](#tween), [TweenHandle](#tweenhandle), [TweenLoop](#tweenloop), [TweenSequence](#tweensequence), [TweenSpec](#tweenspec), [Tweener](#tweener), [TweenerEase](#tweenerease), [TweenerLoop](#tweenerloop), [Ui](#ui), [UiBinding](#uibinding), [UiButton](#uibutton), [UiColorPicker](#uicolorpicker), [UiContextMenu](#uicontextmenu), [UiDragSource](#uidragsource), [UiDrop](#uidrop), [UiDropTarget](#uidroptarget), [UiDropdown](#uidropdown), [UiFoldout](#uifoldout), [UiImage](#uiimage), [UiInput](#uiinput), [UiLayout](#uilayout), [UiLayoutAlign](#uilayoutalign), [UiLayoutKind](#uilayoutkind), [UiLine](#uiline), [UiLineArrow](#uilinearrow), [UiNumberField](#uinumberfield), [UiPlot](#uiplot), [UiPlotKind](#uiplotkind), [UiPopup](#uipopup), [UiPopupKind](#uipopupkind), [UiRect](#uirect), [UiScroll](#uiscroll), [UiSlider](#uislider), [UiSplitter](#uisplitter), [UiTable](#uitable), [UiTableRow](#uitablerow), [UiText](#uitext), [UiTextAlign](#uitextalign), [UiTextArea](#uitextarea), [UiTextLineMark](#uitextlinemark), [UiTextSpan](#uitextspan), [UiTextVerticalAlign](#uitextverticalalign), [UiToggle](#uitoggle), [UiTooltip](#uitooltip), [UiTouchButton](#uitouchbutton), [UiTouchStick](#uitouchstick), [UiVirtualList](#uivirtuallist), [Uuid](#uuid), [Vec2](#vec2), [Vec3](#vec3), [Vec4](#vec4), [VolumetricFog](#volumetricfog), [Wait](#wait), [WaitAwaiter](#waitawaiter), [WasNamedAttribute](#wasnamedattribute), [WindowMode](#windowmode)
+- `Devex`: [AngleAttribute](#angleattribute), [Animation](#animation), [AnimationEvent](#animationevent), [Animator](#animator), [AssetId](#assetid), [AssetTypeAttribute](#assettypeattribute), [Assets](#assets), [Atmosphere](#atmosphere), [Audio](#audio), [AudioGroupAttribute](#audiogroupattribute), [AudioListener](#audiolistener), [AudioSource](#audiosource), [AudioSourceAttenuation](#audiosourceattenuation), [BoxCollider](#boxcollider), [BoxCollider2D](#boxcollider2d), [Camera](#camera), [Camera2D](#camera2d), [CameraAntialiasing](#cameraantialiasing), [CameraProjection](#cameraprojection), [CameraTonemapper](#cameratonemapper), [Cameras](#cameras), [Canvas](#canvas), [CanvasModulate](#canvasmodulate), [CanvasScaleMode](#canvasscalemode), [CapsuleCollider](#capsulecollider), [CapsuleCollider2D](#capsulecollider2d), [CharacterController](#charactercontroller), [CharacterController2D](#charactercontroller2d), [CircleCollider2D](#circlecollider2d), [ColorAttribute](#colorattribute), [Component](#component), [Contact](#contact), [ContactPhase](#contactphase), [Coroutine](#coroutine), [CoroutineAwaiter](#coroutineawaiter), [CsgBox](#csgbox), [CsgBoxOperation](#csgboxoperation), [CsgCombiner](#csgcombiner), [CsgCombinerOperation](#csgcombineroperation), [CsgCylinder](#csgcylinder), [CsgCylinderOperation](#csgcylinderoperation), [CsgPath](#csgpath), [CsgPathOperation](#csgpathoperation), [CsgSphere](#csgsphere), [CsgSphereOperation](#csgsphereoperation), [Curves](#curves), [CylinderCollider](#cylindercollider), [Decal](#decal), [DirectionalLight](#directionallight), [DirectionalLight2D](#directionallight2d), [DistanceJoint](#distancejoint), [DistanceJoint2D](#distancejoint2d), [Ease](#ease), [EditorCommandAttribute](#editorcommandattribute), [EditorContext](#editorcontext), [Entity](#entity), [Environment](#environment), [FixedJoint](#fixedjoint), [FixedJoint2D](#fixedjoint2d), [Fog](#fog), [FogVolume](#fogvolume), [FogVolumeShape](#fogvolumeshape), [Game](#game), [GameSystemAttribute](#gamesystemattribute), [Globals](#globals), [GridCoordinates](#gridcoordinates), [GridMap](#gridmap), [Grids](#grids), [GroupAttribute](#groupattribute), [HiddenAttribute](#hiddenattribute), [HingeJoint](#hingejoint), [HingeJoint2D](#hingejoint2d), [IComponentView<TSelf>](#icomponentviewtself), [Input](#input), [InstanceShaderParameters](#instanceshaderparameters), [JointBreak](#jointbreak), [Key](#key), [LightOccluder2D](#lightoccluder2d), [LightProbeVolume](#lightprobevolume), [Line2D](#line2d), [Line2DBeginCap](#line2dbegincap), [Line2DBlend](#line2dblend), [Line2DEndCap](#line2dendcap), [Line2DJointMode](#line2djointmode), [Line2DTextureMode](#line2dtexturemode), [Localization](#localization), [Log](#log), [ManagedComponentAccess](#managedcomponentaccess), [Materials](#materials), [MeshCollider](#meshcollider), [MeshRenderer](#meshrenderer), [MeshVertex](#meshvertex), [Meshes](#meshes), [MouseButton](#mousebutton), [MouseMode](#mousemode), [Multiplayer](#multiplayer), [MultiplayerState](#multiplayerstate), [NativeComponentAccess](#nativecomponentaccess), [NativeEntityList](#nativeentitylist), [NativeList<T>](#nativelistt), [NativeStringList](#nativestringlist), [NavMeshAgent](#navmeshagent), [NavMeshAgentAvoidance](#navmeshagentavoidance), [NavMeshObstacle](#navmeshobstacle), [NavMeshObstacleShape](#navmeshobstacleshape), [NavMeshSurface](#navmeshsurface), [Navigation](#navigation), [NetworkSpawner](#networkspawner), [NetworkSync](#networksync), [Parallax2D](#parallax2d), [ParticleEmitter](#particleemitter), [ParticleEmitterBlend](#particleemitterblend), [ParticleEmitterRenderMode](#particleemitterrendermode), [ParticleEmitterShape](#particleemittershape), [ParticleEmitterSpace](#particleemitterspace), [ParticleEmitterSubEmitOn](#particleemittersubemiton), [Particles](#particles), [Path3D](#path3d), [PathFollower](#pathfollower), [PathFollowerEnd](#pathfollowerend), [Paths](#paths), [Physics](#physics), [Physics2D](#physics2d), [PhysicsLayerAttribute](#physicslayerattribute), [PlayerSettings](#playersettings), [PointLight](#pointlight), [PointLight2D](#pointlight2d), [Polygon2D](#polygon2d), [Polygon2DBlend](#polygon2dblend), [PolygonCollider2D](#polygoncollider2d), [PostProcessVolume](#postprocessvolume), [Prefabs](#prefabs), [ProfileScope](#profilescope), [Profiler](#profiler), [ProjectSettings](#projectsettings), [Quat](#quat), [RayHit](#rayhit), [RayHit2D](#rayhit2d), [ReflectionProbe](#reflectionprobe), [ReflectionProbeResolution](#reflectionproberesolution), [RigidBody](#rigidbody), [RigidBody2D](#rigidbody2d), [RigidBody2DType](#rigidbody2dtype), [RigidBodyType](#rigidbodytype), [RpcAttribute](#rpcattribute), [SaveSlot](#saveslot), [Saves](#saves), [Scene](#scene), [Screen](#screen), [SkinnedMeshRenderer](#skinnedmeshrenderer), [SliderJoint](#sliderjoint), [SliderJoint2D](#sliderjoint2d), [SphereCollider](#spherecollider), [SpotLight](#spotlight), [SpriteAnimations](#spriteanimations), [SpriteAnimator](#spriteanimator), [SpriteRenderer](#spriterenderer), [SpriteRendererBlend](#spriterendererblend), [SpriteRendererDrawMode](#spriterendererdrawmode), [Sprites](#sprites), [SystemPhase](#systemphase), [Terrain](#terrain), [TerrainHit](#terrainhit), [Terrains](#terrains), [Textures](#textures), [TileCollision](#tilecollision), [Tilemap](#tilemap), [TilemapBlend](#tilemapblend), [TilemapCollider2D](#tilemapcollider2d), [Tilemaps](#tilemaps), [Time](#time), [Touch](#touch), [TrailRenderer](#trailrenderer), [TrailRendererBlend](#trailrendererblend), [Transform](#transform), [Tween](#tween), [TweenHandle](#tweenhandle), [TweenLoop](#tweenloop), [TweenSequence](#tweensequence), [TweenSpec](#tweenspec), [Tweener](#tweener), [TweenerEase](#tweenerease), [TweenerLoop](#tweenerloop), [Ui](#ui), [UiBinding](#uibinding), [UiButton](#uibutton), [UiColorPicker](#uicolorpicker), [UiContextMenu](#uicontextmenu), [UiDragSource](#uidragsource), [UiDrop](#uidrop), [UiDropTarget](#uidroptarget), [UiDropdown](#uidropdown), [UiFoldout](#uifoldout), [UiImage](#uiimage), [UiInput](#uiinput), [UiLayout](#uilayout), [UiLayoutAlign](#uilayoutalign), [UiLayoutKind](#uilayoutkind), [UiLine](#uiline), [UiLineArrow](#uilinearrow), [UiNumberField](#uinumberfield), [UiPlot](#uiplot), [UiPlotKind](#uiplotkind), [UiPopup](#uipopup), [UiPopupKind](#uipopupkind), [UiRect](#uirect), [UiScroll](#uiscroll), [UiSlider](#uislider), [UiSplitter](#uisplitter), [UiTable](#uitable), [UiTableRow](#uitablerow), [UiText](#uitext), [UiTextAlign](#uitextalign), [UiTextArea](#uitextarea), [UiTextLineMark](#uitextlinemark), [UiTextSpan](#uitextspan), [UiTextVerticalAlign](#uitextverticalalign), [UiToggle](#uitoggle), [UiTooltip](#uitooltip), [UiTouchButton](#uitouchbutton), [UiTouchStick](#uitouchstick), [UiVirtualList](#uivirtuallist), [Uuid](#uuid), [Vec2](#vec2), [Vec3](#vec3), [Vec4](#vec4), [VolumetricFog](#volumetricfog), [Wait](#wait), [WaitAwaiter](#waitawaiter), [WasNamedAttribute](#wasnamedattribute), [WindowMode](#windowmode), [YSort](#ysort)
 
 ## AngleAttribute
 
@@ -293,6 +293,42 @@ The Camera component of an entity, read and written in place: `entity.Get<Camera
 | `ref float VerticalFov { get; }` | The vertical_fov field. |
 | `ref float Vignette { get; }` | The vignette field. |
 
+## Camera2D
+
+`ref struct Camera2D : IComponentView<Camera2D>` in `Devex`
+
+The Camera2D component of an entity, read and written in place: `entity.Get<Camera2D>()`.
+
+| Member | Description |
+| --- | --- |
+| `ref Vec2 Center { get; }` | The center field. |
+| `ref float DragBottom { get; }` | The drag_bottom field. |
+| `ref bool DragHorizontal { get; }` | The drag_horizontal field. |
+| `ref float DragLeft { get; }` | The drag_left field. |
+| `ref float DragRight { get; }` | The drag_right field. |
+| `ref float DragTop { get; }` | The drag_top field. |
+| `ref bool DragVertical { get; }` | The drag_vertical field. |
+| `ref bool Enabled { get; }` | The enabled field. |
+| `ref bool IgnoreRotation { get; }` | The ignore_rotation field. |
+| `ref float LimitBottom { get; }` | The limit_bottom field. |
+| `ref float LimitLeft { get; }` | The limit_left field. |
+| `ref float LimitRight { get; }` | The limit_right field. |
+| `ref bool LimitSmoothed { get; }` | The limit_smoothed field. |
+| `ref float LimitTop { get; }` | The limit_top field. |
+| `ref bool Limited { get; }` | The limited field. |
+| `ref Vec2 Offset { get; }` | The offset field. |
+| `ref bool PositionSmoothing { get; }` | The position_smoothing field. |
+| `ref float PositionSpeed { get; }` | The position_speed field. |
+| `ref bool RotationSmoothing { get; }` | The rotation_smoothing field. |
+| `ref float RotationSpeed { get; }` | The rotation_speed field. |
+| `ref bool Settled { get; }` | The settled field. |
+| `ref float Shake { get; }` | The shake field. |
+| `ref float ShakeAngle { get; }` | The shake_angle field. |
+| `ref float ShakeDecay { get; }` | The shake_decay field. |
+| `ref Vec2 ShakeDistance { get; }` | The shake_distance field. |
+| `ref float ShakeFrequency { get; }` | The shake_frequency field. |
+| `Entity Target { get; set; }` | The target field. |
+
 ## CameraAntialiasing
 
 `enum CameraAntialiasing` in `Devex`
@@ -328,6 +364,21 @@ The values of Camera.tonemapper.
 | `PbrNeutral` |  |
 | `Aces` |  |
 | `None` |  |
+
+## Cameras
+
+`static class Cameras` in `Devex`
+
+The camera the game is drawn from: where what it shows is in the world, and what its Camera2D component does beyond following. The places are those of the last frame shown, with its smoothing, its limits and its shake.
+
+| Member | Description |
+| --- | --- |
+| `static bool Jump(Entity camera)` | Makes a Camera2D show its target at once rather than catch up with it: after a door, or a hero brought back to the start. False when the entity has none. |
+| `static Entity Primary { get; }` | The first camera of the scene that is Primary, which the game is drawn from; None without one. |
+| `static Vec3 ScreenToWorld(Vec2 point, float z = 0f)` | The point of the world under a point of the screen, such as `Input.MousePosition`, on the plane at that Z: the plane of a 2D game by default. The place of the camera when it does not look at that plane. |
+| `static bool Shake(Entity camera, float strength)` | Shakes a camera that has a Camera2D; false when it has none. |
+| `static bool Shake(float strength)` | Shakes the camera the game is drawn from, from 0 to 1, over the shake already under way: a footstep 0.2, a hit 0.5, an explosion 1. How far and for how long is up to its Camera2D. False when it has none. |
+| `static bool WorldToScreen(Vec3 point, out Vec2 screen)` | Where a point of the world shows on the screen, as `Input.MousePosition` counts; false behind the camera. |
 
 ## Canvas
 
@@ -1311,6 +1362,100 @@ The LightProbeVolume component of an entity, read and written in place: `entity.
 | `ref Vec3 Size { get; }` | The size field. |
 | `ref float Spacing { get; }` | The spacing field. |
 
+## Line2D
+
+`ref struct Line2D : IComponentView<Line2D>` in `Devex`
+
+The Line2D component of an entity, read and written in place: `entity.Get<Line2D>()`.
+
+| Member | Description |
+| --- | --- |
+| `ref bool Antialiased { get; }` | The antialiased field. |
+| `ref Line2DBeginCap BeginCap { get; }` | The begin_cap field. |
+| `ref Line2DBlend Blend { get; }` | The blend field. |
+| `ref bool Closed { get; }` | The closed field. |
+| `ref Vec4 Color { get; }` | The color field. |
+| `ref Line2DEndCap EndCap { get; }` | The end_cap field. |
+| `NativeList<Vec4> Gradient { get; }` | The gradient field. |
+| `NativeStringList InstanceShaderParameters { get; }` | The instance_shader_parameters field. |
+| `NativeList<Vec4> InstanceShaderValues { get; }` | The instance_shader_values field. |
+| `ref float Intensity { get; }` | The intensity field. |
+| `ref Line2DJointMode JointMode { get; }` | The joint_mode field. |
+| `ref uint LightMask { get; }` | The light_mask field. |
+| `ref bool Lit { get; }` | The lit field. |
+| `ref AssetId Material { get; }` | The material field. |
+| `ref int Order { get; }` | The order field. |
+| `NativeList<Vec2> Points { get; }` | The points field. |
+| `ref int RoundPrecision { get; }` | The round_precision field. |
+| `ref float SharpLimit { get; }` | The sharp_limit field. |
+| `string SortingLayer { get; set; }` | The sorting_layer field. |
+| `ref AssetId Texture { get; }` | The texture field. |
+| `ref Line2DTextureMode TextureMode { get; }` | The texture_mode field. |
+| `ref bool Unshaded { get; }` | The unshaded field. |
+| `ref float Width { get; }` | The width field. |
+| `ref AssetId WidthCurve { get; }` | The width_curve field. |
+
+## Line2DBeginCap
+
+`enum Line2DBeginCap` in `Devex`
+
+The values of Line2D.begin_cap.
+
+| Value | Description |
+| --- | --- |
+| `None` |  |
+| `Box` |  |
+| `Round` |  |
+
+## Line2DBlend
+
+`enum Line2DBlend` in `Devex`
+
+The values of Line2D.blend.
+
+| Value | Description |
+| --- | --- |
+| `Alpha` |  |
+| `Additive` |  |
+| `Subtract` |  |
+| `Multiply` |  |
+| `Premultiplied` |  |
+
+## Line2DEndCap
+
+`enum Line2DEndCap` in `Devex`
+
+The values of Line2D.end_cap.
+
+| Value | Description |
+| --- | --- |
+| `None` |  |
+| `Box` |  |
+| `Round` |  |
+
+## Line2DJointMode
+
+`enum Line2DJointMode` in `Devex`
+
+The values of Line2D.joint_mode.
+
+| Value | Description |
+| --- | --- |
+| `Sharp` |  |
+| `Bevel` |  |
+| `Round` |  |
+
+## Line2DTextureMode
+
+`enum Line2DTextureMode` in `Devex`
+
+The values of Line2D.texture_mode.
+
+| Value | Description |
+| --- | --- |
+| `Tile` |  |
+| `Stretch` |  |
+
 ## Localization
 
 `static class Localization` in `Devex`
@@ -1658,6 +1803,19 @@ The NetworkSync component of an entity, read and written in place: `entity.Get<N
 | `ref float Rate { get; }` | The rate field. |
 | `ref float Smoothing { get; }` | The smoothing field. |
 
+## Parallax2D
+
+`ref struct Parallax2D : IComponentView<Parallax2D>` in `Devex`
+
+The Parallax2D component of an entity, read and written in place: `entity.Get<Parallax2D>()`.
+
+| Member | Description |
+| --- | --- |
+| `ref Vec2 Autoscroll { get; }` | The autoscroll field. |
+| `ref Vec2 RepeatSize { get; }` | The repeat_size field. |
+| `ref Vec2 ScrollOffset { get; }` | The scroll_offset field. |
+| `ref Vec2 ScrollScale { get; }` | The scroll_scale field. |
+
 ## ParticleEmitter
 
 `ref struct ParticleEmitter : IComponentView<ParticleEmitter>` in `Devex`
@@ -1954,6 +2112,48 @@ The PointLight2D component of an entity, read and written in place: `entity.Get<
 | `ref uint ShadowMask { get; }` | The shadow_mask field. |
 | `ref float ShadowSoftness { get; }` | The shadow_softness field. |
 | `ref bool Shadows { get; }` | The shadows field. |
+
+## Polygon2D
+
+`ref struct Polygon2D : IComponentView<Polygon2D>` in `Devex`
+
+The Polygon2D component of an entity, read and written in place: `entity.Get<Polygon2D>()`.
+
+| Member | Description |
+| --- | --- |
+| `ref bool Antialiased { get; }` | The antialiased field. |
+| `ref Polygon2DBlend Blend { get; }` | The blend field. |
+| `ref Vec4 Color { get; }` | The color field. |
+| `NativeStringList InstanceShaderParameters { get; }` | The instance_shader_parameters field. |
+| `NativeList<Vec4> InstanceShaderValues { get; }` | The instance_shader_values field. |
+| `ref float Intensity { get; }` | The intensity field. |
+| `ref uint LightMask { get; }` | The light_mask field. |
+| `ref bool Lit { get; }` | The lit field. |
+| `ref AssetId Material { get; }` | The material field. |
+| `ref int Order { get; }` | The order field. |
+| `NativeList<Vec2> Points { get; }` | The points field. |
+| `string SortingLayer { get; set; }` | The sorting_layer field. |
+| `ref AssetId Texture { get; }` | The texture field. |
+| `ref Vec2 TextureOffset { get; }` | The texture_offset field. |
+| `ref float TextureRotation { get; }` | The texture_rotation field. |
+| `ref Vec2 TextureSize { get; }` | The texture_size field. |
+| `ref bool Unshaded { get; }` | The unshaded field. |
+| `NativeList<Vec2> Uvs { get; }` | The uvs field. |
+| `NativeList<Vec4> VertexColors { get; }` | The vertex_colors field. |
+
+## Polygon2DBlend
+
+`enum Polygon2DBlend` in `Devex`
+
+The values of Polygon2D.blend.
+
+| Value | Description |
+| --- | --- |
+| `Alpha` |  |
+| `Additive` |  |
+| `Subtract` |  |
+| `Multiply` |  |
+| `Premultiplied` |  |
 
 ## PolygonCollider2D
 
@@ -2453,6 +2653,9 @@ The values of SpriteRenderer.blend.
 | --- | --- |
 | `Alpha` |  |
 | `Additive` |  |
+| `Subtract` |  |
+| `Multiply` |  |
+| `Premultiplied` |  |
 
 ## SpriteRendererDrawMode
 
@@ -2577,6 +2780,7 @@ The Tilemap component of an entity, read and written in place: `entity.Get<Tilem
 
 | Member | Description |
 | --- | --- |
+| `ref TilemapBlend Blend { get; }` | The blend field. |
 | `NativeStringList Blocks { get; }` | The blocks field. |
 | `ref Vec2 CellSize { get; }` | The cell_size field. |
 | `ref Vec4 Color { get; }` | The color field. |
@@ -2590,6 +2794,22 @@ The Tilemap component of an entity, read and written in place: `entity.Get<Tilem
 | `string SortingLayer { get; set; }` | The sorting_layer field. |
 | `ref AssetId Tileset { get; }` | The tileset field. |
 | `ref bool Unshaded { get; }` | The unshaded field. |
+| `ref bool YSort { get; }` | The y_sort field. |
+| `ref float YSortOrigin { get; }` | The y_sort_origin field. |
+
+## TilemapBlend
+
+`enum TilemapBlend` in `Devex`
+
+The values of Tilemap.blend.
+
+| Value | Description |
+| --- | --- |
+| `Alpha` |  |
+| `Additive` |  |
+| `Subtract` |  |
+| `Multiply` |  |
+| `Premultiplied` |  |
 
 ## TilemapCollider2D
 
@@ -3599,3 +3819,14 @@ What the player chose, kept from one game to the next in the folder of the playe
 | `Windowed` | With its frame, at its size. |
 | `Borderless` | No frame, over the whole display at the resolution of the desktop: other windows are a click away. |
 | `Fullscreen` | The display to itself. Going back to the desktop takes a moment. |
+
+## YSort
+
+`ref struct YSort : IComponentView<YSort>` in `Devex`
+
+The YSort component of an entity, read and written in place: `entity.Get<YSort>()`.
+
+| Member | Description |
+| --- | --- |
+| `ref bool Enabled { get; }` | The enabled field. |
+| `ref int Order { get; }` | The order field. |

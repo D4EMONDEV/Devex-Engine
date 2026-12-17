@@ -1,5 +1,5 @@
 // Draws sprites among the blended surfaces of the scene: rectangles of a texture lying in the XY
-// plane of their entity, facing +Z. A simple sprite stretches its rectangle over its quad; a sliced
+// plane of their entity, facing +Z, and the pieces of lines and polygons among them. A simple sprite stretches its rectangle over its quad; a sliced
 // one keeps its borders at their size and stretches its middle, a tiled one repeats its middle.
 // Colours are relative to the exposure, as the emission of materials, unless the sprite is lit as a
 // matte surface. Unless it is unshaded, the canvas modulation tints it and the 2D lights add their
@@ -14,7 +14,7 @@ struct VertexOutput
 {
     float4 position : SV_Position;
     float3 worldPosition : POSITION;
-    // Meters from the bottom-left corner of the rectangle, before any flip.
+    // Meters from the bottom-left corner of the rectangle, before any flip; a place in a shape.
     float2 local : TEXCOORD0;
     float viewDepth : TEXCOORD1;
     nointerpolation uint sprite : TEXCOORD2;
@@ -25,7 +25,7 @@ VertexOutput transform(float4x4 viewProjection, uint vertexIndex, uint instanceI
     let scene = data.scene;
     const uint index = data.first + instanceIndex;
     const Sprite sprite = data.sprites[index];
-    const float2 local = corners[vertexIndex] * sprite.size;
+    const float2 local = spriteLocal(sprite, vertexIndex);
     const float3 world = mul(sprite.world, float4(spritePlanePosition(sprite, local), 0.0, 1.0)).xyz;
     VertexOutput output;
     output.position = mul(viewProjection, float4(world, 1.0));

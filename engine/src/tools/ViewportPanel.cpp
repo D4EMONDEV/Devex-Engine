@@ -11,6 +11,7 @@
 #include <devex/platform/Input.hpp>
 #include <devex/scene/ComponentRegistry.hpp>
 #include <devex/scene/Components.hpp>
+#include <devex/scene/Shape2DComponents.hpp>
 #include <devex/scene/FieldValue.hpp>
 #include <devex/scene/Prefab.hpp>
 #include <devex/scene/UiComponents.hpp>
@@ -704,8 +705,23 @@ void frameSelection(ToolsState& state, const scene::Scene& scene)
         const float radius = scene.has<scene::MeshRenderer>(entity) ? largest * 0.87f
                              : scene.firstChild(entity).isValid() ? std::max(largest, 1.0f) * 2.0f
                                                                   : 1.0f;
-        const math::Vec3 low = world.translation - math::Vec3{radius};
-        const math::Vec3 high = world.translation + math::Vec3{radius};
+        math::Vec3 low = world.translation - math::Vec3{radius};
+        math::Vec3 high = world.translation + math::Vec3{radius};
+        // Lines and polygons reach as far as their points, wherever their entity stands.
+        const scene::Line2D* const line = scene.tryGet<scene::Line2D>(entity);
+        const scene::Polygon2D* const polygon = scene.tryGet<scene::Polygon2D>(entity);
+        if (const std::vector<math::Vec2>* const points = line != nullptr ? &line->points : polygon != nullptr ? &polygon->points : nullptr;
+            points != nullptr && !points->empty())
+        {
+            low = math::Vec3{std::numeric_limits<float>::max()};
+            high = math::Vec3{std::numeric_limits<float>::lowest()};
+            for (const math::Vec2 point : *points)
+            {
+                const auto at = math::Vec3(worldMatrixOf(scene, entity) * math::Vec4(point, 0.0f, 1.0f));
+                low = math::min(low, at - math::Vec3{0.5f});
+                high = math::max(high, at + math::Vec3{0.5f});
+            }
+        }
         bounds = bounds ? std::pair{math::min(bounds->first, low), math::max(bounds->second, high)} : std::pair{low, high};
     }
     if (bounds)
@@ -833,7 +849,8 @@ void drawViewportPanel(ToolsState& state, scene::Scene& scene)
         handleCamera(state, hovered, size, mouse);
         // A tile or terrain tool takes the left button from the selection and the gizmo, and the
         // elements of the interfaces take it from the world under them.
-        if (!handleTilePainting(state, scene, view, mouse, hovered) && !handlePathEditing(state, scene, view, mouse, hovered) && !handleGridPainting(state, scene, view, mouse, hovered) &&
+        if (!handleTilePainting(state, scene, view, mouse, hovered) && !handlePathEditing(state, scene, view, mouse, hovered) &&
+            !handlePointsEditing(state, scene, view, mouse, hovered) && !handleGridPainting(state, scene, view, mouse, hovered) &&
             !handleTerrainPainting(state, scene, view, mouse, hovered) &&
             !handleInterfaceEditing(state, scene, hovered))
         {

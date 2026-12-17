@@ -1407,6 +1407,11 @@ core::Result<void> WebGpuRenderer::endFrame()
                 return shaderOf(material, asset::ShaderKind::CanvasItem) != nullptr ? m_materials.find(material)->description.shader
                                                                                      : ShaderHandle{};
             },
+        .shaderBlend =
+            [this](ShaderHandle handle) {
+                const GpuShader* const shader = m_shaders.find(handle);
+                return shader != nullptr ? shader->blend : asset::ShaderBlend::Mix;
+            },
         .sortDistance =
             [this, camera = matrices.cameraPosition](math::Vec3 point) {
                 if (m_world.camera.projection == Projection::Orthographic)

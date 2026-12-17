@@ -765,6 +765,28 @@ struct DEVEX_API PathEditor
     serialization::TextValue closed;
 };
 
+enum class PointsTool : std::uint8_t
+{
+    None,
+    Move,
+    Add,
+    Remove,
+    // Takes them all away, then adds.
+    Redraw,
+};
+
+// Drawing the points of a component of the 2D plane in the view: the tool the Inspector chose and for which component, the
+// point in hand, and what the lists of the component were before the change.
+struct DEVEX_API PointsEditor
+{
+    PointsTool tool = PointsTool::None;
+    std::string component;
+    std::optional<std::size_t> selected;
+    bool dragging = false;
+    core::Uuid target;
+    std::vector<serialization::TextValue> before;
+};
+
 struct DEVEX_API TerrainPainter
 {
     TerrainBrushTool tool = TerrainBrushTool::None;
@@ -994,6 +1016,7 @@ struct DEVEX_API ToolsState
     TilePainter tilePainter;
     TerrainPainter terrainPainter;
     PathEditor pathEditor;
+    PointsEditor pointsEditor;
     GridEditor gridEditor;
     std::shared_ptr<TerrainAccess> terrains;
     // A file just created, selected once it is imported, as a res:// path.
@@ -1457,6 +1480,13 @@ DEVEX_API void addGridMapOverlay(ToolsState& state, scene::Scene& scene, std::ve
 DEVEX_API bool handlePathEditing(ToolsState& state, scene::Scene& scene, const ViewportView& view, math::Vec2 mouse, bool hovered);
 // The curves of a scene, faint unless selected, with the points and handles of those selected.
 DEVEX_API void addPathOverlay(const ToolsState& state, scene::Scene& scene, const std::unordered_set<std::uint32_t>& shown, std::vector<render::OverlayVertex>& lines);
+// Whether a component has points to draw in the view: Line2D, Polygon2D, LightOccluder2D and PolygonCollider2D.
+[[nodiscard]] DEVEX_API bool hasEditablePoints(std::string_view component) noexcept;
+// The left button in the view while a tool for the points of a component is chosen; true when it takes it from the
+// selection.
+DEVEX_API bool handlePointsEditing(ToolsState& state, scene::Scene& scene, const ViewportView& view, math::Vec2 mouse, bool hovered);
+// The outline and the points being drawn.
+DEVEX_API void addPointsOverlay(const ToolsState& state, scene::Scene& scene, const ViewportView& view, std::vector<render::OverlayVertex>& lines);
 // The circle of the brush on the ground.
 DEVEX_API void addTerrainPainterOverlay(ToolsState& state, scene::Scene& scene, render::RenderWorld& world);
 // Copies what is unsaved when it is time, and drops the copies of what no longer is. Called at the end of each frame.

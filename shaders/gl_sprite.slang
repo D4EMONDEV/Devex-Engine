@@ -27,6 +27,10 @@ struct SpriteInstance
     // The 2D lights it takes, then the slot of its normal map.
     uint2 maskAndNormal : LIGHTMASK;
     uint2 lights : LIGHTS;
+    // The material of a shader of the project, which draws with its own program: unread here.
+    uint2 materialAndParameters : MATERIAL;
+    // The colours of a shape at its corners.
+    uint3 cornerColors : CORNERS;
 };
 
 struct VertexOutput
@@ -34,10 +38,11 @@ struct VertexOutput
     float4 position : SV_Position;
     // Where it lies in the world, and how far in front of the camera.
     float4 worldPosition : POSITION;
-    // Meters from the bottom-left corner of the rectangle, before any flip.
+    // Meters from the bottom-left corner of the rectangle, before any flip; a place in a shape.
     float2 local : TEXCOORD0;
     nointerpolation float4 uvRect : TEXCOORD1;
-    nointerpolation float4 color : TEXCOORD2;
+    // Its colour, which changes across a shape.
+    float4 color : TEXCOORD2;
     nointerpolation float4 border : TEXCOORD3;
     // The size of the rectangle, then its natural size.
     nointerpolation float4 sizes : TEXCOORD4;
@@ -68,9 +73,9 @@ Sprite spriteOf(float4 uvRect, float4 color, float4 border, float4 sizes, uint4 
     sprite.normalTexture = slots.w;
     sprite.material = 0;
     sprite.instanceParameters = noTexture;
-    sprite.padding0 = 0;
-    sprite.padding1 = 0;
-    sprite.padding2 = 0;
+    sprite.cornerColor0 = noTexture;
+    sprite.cornerColor1 = noTexture;
+    sprite.cornerColor2 = noTexture;
     return sprite;
 }
 
@@ -80,16 +85,19 @@ VertexOutput spriteVertex(SpriteInstance instance, uint vertexIndex : SV_VulkanV
     const uint4 slots = uint4(instance.textureAndFlags, instance.maskAndNormal);
     Sprite sprite = spriteOf(instance.uvRect, instance.color, instance.border, float4(instance.sizeAndPivot.xy, instance.naturalSize), slots);
     sprite.pivot = instance.sizeAndPivot.zw;
+    sprite.cornerColor0 = instance.cornerColors.x;
+    sprite.cornerColor1 = instance.cornerColors.y;
+    sprite.cornerColor2 = instance.cornerColors.z;
     // The attributes are the columns of the matrix, as glm keeps them: a row vector times the matrix whose rows they are.
     const float4x4 columns = float4x4(instance.world0, instance.world1, instance.world2, instance.world3);
-    const float2 local = corners[vertexIndex] * sprite.size;
+    const float2 local = spriteLocal(sprite, vertexIndex);
     const float3 position = mul(float4(spritePlanePosition(sprite, local), 0.0, 1.0), columns).xyz;
     VertexOutput output;
     output.position = mul(spriteFrame.viewProjection, float4(position, 1.0));
     output.worldPosition = float4(position, -mul(scene.view, float4(position, 1.0)).z);
     output.local = local;
     output.uvRect = instance.uvRect;
-    output.color = instance.color;
+    output.color = spriteTint(sprite, local);
     output.border = instance.border;
     output.sizes = float4(instance.sizeAndPivot.xy, instance.naturalSize);
     output.slots = slots;
@@ -108,7 +116,8 @@ float4 spriteFragment(VertexOutput input) : SV_Target
     sprite.world = transpose(float4x4(float4(input.axisX, 0.0), float4(input.axisY, 0.0), float4(input.axisZ, 0.0), float4(0.0, 0.0, 0.0, 1.0)));
     const SpriteSample at = spriteSample(sprite, input.local);
     const float4 sampled = spriteTextureAt(at);
-    const float4 color = sprite.texture != noTexture ? sprite.color * sampled : sprite.color;
+    const float4 tint = spriteCovered(sprite, input.color, spriteCoverage(sprite, input.local));
+    const float4 color = sprite.texture != noTexture ? tint * sampled : tint;
     // Its normal map, where it has one, read where its texture is.
     const bool mapped = spriteMapped(sprite);
     const float3 normal = mapped ? spriteNormalOf(sprite, spriteNormalMap(sprite, at)) : float3(0.0, 0.0, 1.0);

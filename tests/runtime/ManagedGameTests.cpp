@@ -50,7 +50,10 @@
 #include <devex/runtime/NetworkReplication.hpp>
 #include <devex/scene/GridMapComponents.hpp>
 #include <devex/scene/NetworkComponents.hpp>
+#include <devex/runtime/Cameras2D.hpp>
+#include <devex/scene/Camera2DComponents.hpp>
 #include <devex/scene/PathComponents.hpp>
+#include <devex/scene/Shape2DComponents.hpp>
 
 #include <chrono>
 #include <functional>
@@ -296,7 +299,7 @@ TEST_CASE("C# addon commands edit a scene without running the game and reload cl
 TEST_CASE("The C# runtime registers components and runs them", "[runtime][managed]")
 {
     const std::unique_ptr<ManagedGame> game = startRuntime();
-    CHECK(game->componentTypes().size() == 33);
+    CHECK(game->componentTypes().size() == 34);
 
     devex::scene::ComponentRegistry& registry = devex::scene::componentRegistry();
     const devex::scene::ComponentType* const mover = registry.find("Mover");
@@ -2109,6 +2112,47 @@ TEST_CASE("C# code reads a path and changes what follows it", "[runtime][managed
     CHECK(number("closest") == Catch::Approx(3.0f));
     CHECK(number("no_path") == 0.0f);
     CHECK(follower.speed == 7.0f);
+}
+
+TEST_CASE("C# code finds places through the camera, shakes it, and draws lines", "[runtime][managed][camera2d]")
+{
+    const auto game = startRuntime();
+    Scene scene;
+    const auto camera = scene.createEntity("Camera");
+    scene.add<devex::scene::Transform>(camera).position = {4.0f, 2.0f, 10.0f};
+    scene.add<devex::scene::Camera>(camera, devex::scene::Camera{.projection = devex::scene::Projection::Orthographic, .orthographicSize = 5.0f});
+    const auto& follow = scene.add<devex::scene::Camera2D>(camera);
+    const auto entity = scene.createEntity("Rope");
+    scene.add<devex::scene::Transform>(entity);
+    const auto& line = scene.add<devex::scene::Line2D>(entity);
+    const auto* const probe = devex::scene::componentRegistry().find("CameraProbe");
+    REQUIRE(probe != nullptr);
+    REQUIRE(probe->emplace(scene, entity) != nullptr);
+    scene.updateTransforms();
+    devex::runtime::updateCameras2D(scene, 0.016f, {.aspect = 1.6f});
+    scene.updateTransforms();
+
+    ManagedGame::Frame frame{.scene = &scene, .delta = devex::core::Duration(0.016), .view = {.aspect = 1.6f}};
+    game->runPhase(frame, SystemPhase::Start);
+    void* const component = const_cast<void*>(probe->find(scene, entity));
+    CHECK(field<bool>(*probe, component, "is_primary"));
+    // 8 meters to the right of the middle of the view, 5 below it.
+    const auto pointed = field<devex::math::Vec3>(*probe, component, "pointed");
+    CHECK(pointed.x == Catch::Approx(12.0f));
+    CHECK(pointed.y == Catch::Approx(-3.0f));
+    CHECK(pointed.z == 0.0f);
+    CHECK(field<bool>(*probe, component, "seen"));
+    CHECK(field<devex::math::Vec2>(*probe, component, "shown").x == Catch::Approx(1.0f));
+    CHECK(field<bool>(*probe, component, "shaken"));
+    CHECK(follow.shake == 1.0f);
+    CHECK_FALSE(field<bool>(*probe, component, "shaken_without"));
+    CHECK(field<bool>(*probe, component, "jumped"));
+    CHECK_FALSE(follow.settled);
+
+    CHECK(field<std::int32_t>(*probe, component, "points") == 3);
+    REQUIRE(line.points.size() == 3);
+    CHECK(line.points[2] == devex::math::Vec2{5.0f, 6.0f});
+    CHECK(line.jointMode == devex::scene::LineJoint::Round);
 }
 
 TEST_CASE("C# code builds on a grid while it runs", "[runtime][managed]")

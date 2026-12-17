@@ -11,7 +11,7 @@ struct VertexOutput
 {
     float4 position : SV_Position;
     float3 worldPosition : POSITION;
-    // Meters from the bottom-left corner of the rectangle, before any flip.
+    // Meters from the bottom-left corner of the rectangle, before any flip; a place in a shape.
     float2 local : TEXCOORD0;
     float viewDepth : TEXCOORD1;
     nointerpolation uint sprite : TEXCOORD2;
@@ -22,7 +22,7 @@ VertexOutput spriteVertex(uint vertexIndex : SV_VertexID, uint instanceIndex : S
 {
     const uint index = spriteDraw.first + instanceIndex;
     const Sprite sprite = sprites[index];
-    const float2 local = corners[vertexIndex] * sprite.size;
+    const float2 local = spriteLocal(sprite, vertexIndex);
     const float3 world = mul(sprite.world, float4(spritePlanePosition(sprite, local), 0.0, 1.0)).xyz;
     VertexOutput output;
     output.position = mul(spriteFrame.viewProjection, float4(world, 1.0));
@@ -39,7 +39,8 @@ float4 spriteFragment(VertexOutput input) : SV_Target
     const Sprite sprite = sprites[input.sprite];
     const SpriteSample at = spriteSample(sprite, input.local);
     const float4 sampled = spriteTextureAt(at);
-    const float4 color = sprite.texture != noTexture ? sprite.color * sampled : sprite.color;
+    const float4 tint = spriteCovered(sprite, spriteTint(sprite, input.local), spriteCoverage(sprite, input.local));
+    const float4 color = sprite.texture != noTexture ? tint * sampled : tint;
     // Its normal map, where it has one, read where its texture is.
     const bool mapped = spriteMapped(sprite);
     const float3 normal = mapped ? spriteNormalOf(sprite, spriteNormalMap(sprite, at)) : float3(0.0, 0.0, 1.0);

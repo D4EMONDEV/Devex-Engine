@@ -1404,7 +1404,7 @@ core::Result<ShaderData> decodeShader(std::span<const std::byte> bytes)
     shader.castsShadows = (flags & 2) != 0;
     shader.discards = (flags & 4) != 0;
     bool valid = toString(shader.kind) != "unknown" && static_cast<std::uint8_t>(shader.cull) <= 2 &&
-                 static_cast<std::uint8_t>(shader.blend) <= 1 && flags < 8;
+                 shader.blend <= ShaderBlend::Premultiplied && flags < 8;
     const auto parameterCount = reader.read<std::uint32_t>();
     for (std::uint32_t index = 0; index < parameterCount && !reader.failed(); ++index)
     {

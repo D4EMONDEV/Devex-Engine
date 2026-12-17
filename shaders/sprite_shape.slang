@@ -1,5 +1,6 @@
 // What a sprite is and where its rectangle samples its texture, shared by the sprites of Vulkan
-// (canvas.slang) and of WebGPU (webgpu_sprite.slang): plain arithmetic, without resources.
+// (canvas.slang) and of WebGPU (webgpu_sprite.slang): plain arithmetic, without resources. A piece of
+// a line or of a polygon goes the same way, its own corners in place of those of a rectangle.
 module sprite_shape;
 
 static const float pi = 3.14159265358979;
@@ -28,20 +29,32 @@ public struct Sprite
     public uint material;
     // Where the values it gives the instance uniforms of that shader start, or 0xFFFFFFFF for none.
     public uint instanceParameters;
-    public uint padding0;
-    public uint padding1;
-    public uint padding2;
+    // A shape: its colours at its first three corners, as shapeColor reads them.
+    public uint cornerColor0;
+    public uint cornerColor1;
+    public uint cornerColor2;
 };
 
 public static const uint modeMask = 3;
 public static const uint modeSimple = 0;
 public static const uint modeSliced = 1;
 public static const uint modeTiled = 2;
+// A piece of a shape: four corners that follow each other around it, the first two in the border, the
+// third in the pivot and the fourth in the size, with texture coordinates at the first three, in uvRect
+// and naturalSize. A triangle has its fourth corner on the third.
+public static const uint modeShape = 3;
 public static const uint flagFlipX = 4;
 public static const uint flagFlipY = 8;
 public static const uint flagAdditive = 16;
 public static const uint flagLit = 32;
 public static const uint flagUnshaded = 64;
+// The edges of a shape that fade out: from its first corner to the second, from the second to the third,
+// from the third to the fourth, from the fourth to the first, and from the third to the first.
+public static const uint flagFadedEdges = 128;
+// The texture repeats along the shape, not across it.
+public static const uint flagClampAcross = 4096;
+// The colours are already multiplied by the alpha.
+public static const uint flagPremultiplied = 8192;
 public static const uint noTexture = 0xFFFFFFFF;
 
 // The two triangles of the rectangle, from its bottom-left corner.
@@ -78,11 +91,122 @@ public float spriteFraction(float position, float size, float natural, float low
     return (low + into / drawnMiddle * middle) / natural;
 }
 
+public bool spriteIsShape(Sprite sprite)
+{
+    return (sprite.flags & modeMask) == modeShape;
+}
+
+// Where a vertex stands in the sprite: meters from the bottom-left corner of its rectangle, or where it
+// is between the corners of a shape, from 0 to 1 each way.
+public float2 spriteLocal(Sprite sprite, uint vertexIndex)
+{
+    return spriteIsShape(sprite) ? corners[vertexIndex] : corners[vertexIndex] * sprite.size;
+}
+
+// The texture coordinates of a shape between its corners.
+float2 shapeUv(Sprite sprite, float2 local)
+{
+    return sprite.uvRect.xy + local.x * (sprite.uvRect.zw - sprite.uvRect.xy) + local.y * (sprite.naturalSize - sprite.uvRect.zw);
+}
+
+float4 shapeColor(uint packed)
+{
+    const float4 color = float4(float(packed & 255u), float((packed >> 8) & 255u), float((packed >> 16) & 255u), float(packed >> 24)) / 255.0;
+    return float4(color.rgb * color.rgb, color.a);
+}
+
+// The colour the sprite multiplies its texture by, at a point of it.
+public float4 spriteTint(Sprite sprite, float2 local)
+{
+    if (!spriteIsShape(sprite))
+    {
+        return sprite.color;
+    }
+    const float4 first = shapeColor(sprite.cornerColor0);
+    const float4 second = shapeColor(sprite.cornerColor1);
+    const float4 third = shapeColor(sprite.cornerColor2);
+    return sprite.color * (first + local.x * (second - first) + local.y * (third - second));
+}
+
+// The texture coordinates of a corner of the sprite; the fragments of sliced and tiled ones map their own.
+public float2 spriteCornerUv(Sprite sprite, uint vertexIndex)
+{
+    const float2 fraction = corners[vertexIndex];
+    if (spriteIsShape(sprite))
+    {
+        return shapeUv(sprite, fraction);
+    }
+    return float2(lerp(sprite.uvRect.x, sprite.uvRect.z, fraction.x), lerp(sprite.uvRect.w, sprite.uvRect.y, fraction.y));
+}
+
+// The texture coordinates of a fragment of a sprite without a texture, for the shaders of projects.
+public float2 spritePlainUv(Sprite sprite, float2 local)
+{
+    return spriteIsShape(sprite) ? shapeUv(sprite, local) : local / max(sprite.size, float2(1e-6));
+}
+
+// How much of a fragment the sprite covers: less than 1 on the last pixel before an edge of a shape that fades. It takes
+// slopes, so that it is called where every fragment goes the same way.
+public float spriteCoverage(Sprite sprite, float2 local)
+{
+    const float3 perPixel = max(fwidth(float3(local, local.x - local.y)), float3(1e-6));
+    if (!spriteIsShape(sprite))
+    {
+        return 1.0;
+    }
+    float covered = 1.0;
+    if ((sprite.flags & flagFadedEdges) != 0)
+    {
+        covered = min(covered, local.y / perPixel.y);
+    }
+    if ((sprite.flags & (flagFadedEdges << 1)) != 0)
+    {
+        covered = min(covered, (1.0 - local.x) / perPixel.x);
+    }
+    if ((sprite.flags & (flagFadedEdges << 2)) != 0)
+    {
+        covered = min(covered, (1.0 - local.y) / perPixel.y);
+    }
+    if ((sprite.flags & (flagFadedEdges << 3)) != 0)
+    {
+        covered = min(covered, local.x / perPixel.x);
+    }
+    if ((sprite.flags & (flagFadedEdges << 4)) != 0)
+    {
+        covered = min(covered, (local.x - local.y) / perPixel.z);
+    }
+    return saturate(covered);
+}
+
+// A colour of the sprite where it covers `coverage` of a fragment.
+public float4 spriteCovered(Sprite sprite, float4 color, float coverage)
+{
+    return (sprite.flags & flagPremultiplied) != 0 ? color * coverage : float4(color.rgb, color.a * coverage);
+}
+
+// What leaves a fragment of a sprite, premultiplied, from its light and its alpha.
+public float4 spritePremultiplied(Sprite sprite, float3 luminance, float alpha, bool additive)
+{
+    const float covered = saturate(alpha);
+    return float4((sprite.flags & flagPremultiplied) != 0 ? luminance : luminance * covered,
+                  additive || (sprite.flags & flagAdditive) != 0 ? 0.0 : covered);
+}
+
 // Where a fragment of the rectangle samples a texture of `textureSize` texels, at `local` meters from
 // its bottom-left corner. Texture rows run from the top.
 public float2 spriteUv(Sprite sprite, float2 local, float2 textureSize)
 {
     const uint mode = sprite.flags & modeMask;
+    if (mode == modeShape)
+    {
+        float2 uv = shapeUv(sprite, local);
+        if ((sprite.flags & flagClampAcross) != 0)
+        {
+            const float halfRow = min(0.5 / textureSize.y, 0.5);
+            uv.y = clamp(uv.y, halfRow, 1.0 - halfRow);
+        }
+        return uv;
+    }
     const float2 fraction = float2(
         spriteFraction(local.x, sprite.size.x, sprite.naturalSize.x, sprite.border.x, sprite.border.z, mode),
         spriteFraction(local.y, sprite.size.y, sprite.naturalSize.y, sprite.border.y, sprite.border.w, mode));
@@ -99,18 +223,26 @@ public float2 spriteUv(Sprite sprite, float2 local, float2 textureSize)
     return clamp(uv, low + inset, high - inset);
 }
 
-// The slope of an unbroken mapping, so that the seams of the borders and of the tiles pick the
-// same mip level as the rest.
-public float2 spriteUvPerMeter(Sprite sprite)
+// How the texture coordinates change from a pixel to the next, from how `local` does: the slope of an
+// unbroken mapping, so that the seams of the borders and of the tiles pick the same mip level as the rest.
+public float2 spriteUvSlope(Sprite sprite, float2 slope)
 {
-    return float2(sprite.uvRect.z - sprite.uvRect.x, sprite.uvRect.y - sprite.uvRect.w) /
+    if (spriteIsShape(sprite))
+    {
+        return slope.x * (sprite.uvRect.zw - sprite.uvRect.xy) + slope.y * (sprite.naturalSize - sprite.uvRect.zw);
+    }
+    return slope * float2(sprite.uvRect.z - sprite.uvRect.x, sprite.uvRect.y - sprite.uvRect.w) /
            max(sprite.naturalSize, float2(1e-6));
 }
 
 // Where a point of the rectangle of a sprite lies in the plane of its entity, from the meters from
-// its bottom-left corner: flipping mirrors the sprite around its pivot.
+// its bottom-left corner: flipping mirrors the sprite around its pivot. A shape has its corners.
 public float2 spritePlanePosition(Sprite sprite, float2 local)
 {
+    if (spriteIsShape(sprite))
+    {
+        return local.y < 0.5 ? (local.x < 0.5 ? sprite.border.xy : sprite.border.zw) : (local.x < 0.5 ? sprite.size : sprite.pivot);
+    }
     float2 position = local - sprite.pivot * sprite.size;
     if ((sprite.flags & flagFlipX) != 0)
     {
@@ -158,6 +290,10 @@ public interface ILights2D
 public float3 spriteNormalOf(Sprite sprite, float2 encoded)
 {
     float3 normal = float3(encoded, sqrt(saturate(1.0 - dot(encoded, encoded))));
+    if (spriteIsShape(sprite))
+    {
+        return normalize(mul(sprite.world, float4(normal, 0.0)).xyz);
+    }
     // A flipped sprite, or a tile whose coordinates run backwards, shows its normals mirrored.
     if (((sprite.flags & flagFlipX) != 0) != (sprite.uvRect.z < sprite.uvRect.x))
     {

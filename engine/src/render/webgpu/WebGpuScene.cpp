@@ -393,6 +393,28 @@ constexpr std::uint32_t layeredBit = 16;
     return buffer;
 }
 
+// How the premultiplied colours of sprites meet what is behind them.
+[[nodiscard]] wgpu::BlendState spriteBlend(SpriteEquation equation)
+{
+    wgpu::BlendState blend;
+    switch (equation)
+    {
+    case SpriteEquation::Cover:
+        blend.color = {.operation = wgpu::BlendOperation::Add, .srcFactor = wgpu::BlendFactor::One, .dstFactor = wgpu::BlendFactor::OneMinusSrcAlpha};
+        blend.alpha = blend.color;
+        break;
+    case SpriteEquation::Subtract:
+        blend.color = {.operation = wgpu::BlendOperation::ReverseSubtract, .srcFactor = wgpu::BlendFactor::One, .dstFactor = wgpu::BlendFactor::One};
+        blend.alpha = {.operation = wgpu::BlendOperation::Add, .srcFactor = wgpu::BlendFactor::Zero, .dstFactor = wgpu::BlendFactor::One};
+        break;
+    case SpriteEquation::Multiply:
+        blend.color = {.operation = wgpu::BlendOperation::Add, .srcFactor = wgpu::BlendFactor::Dst, .dstFactor = wgpu::BlendFactor::OneMinusSrcAlpha};
+        blend.alpha = {.operation = wgpu::BlendOperation::Add, .srcFactor = wgpu::BlendFactor::Zero, .dstFactor = wgpu::BlendFactor::One};
+        break;
+    }
+    return blend;
+}
+
 } // namespace
 
 core::Result<void> WebGpuRenderer::createScenePipelines()
@@ -430,14 +452,9 @@ core::Result<void> WebGpuRenderer::createScenePipelines()
     // Sprites lie among the blended surfaces, behind what the meshes drew nearer, without hiding the others: the scene, no
     // material, the sprites, then the texture and the normal map of a run. Their colours leave premultiplied, which
     // additive sprites leave with an alpha of zero.
-    wgpu::BlendState premultiplied;
-    premultiplied.color = {.operation = wgpu::BlendOperation::Add, .srcFactor = wgpu::BlendFactor::One,
-                           .dstFactor = wgpu::BlendFactor::OneMinusSrcAlpha};
-    premultiplied.alpha = premultiplied.color;
     const wgpu::ShaderModule spriteModule = shaderModule("webgpu_sprite");
     wgpu::ColorTargetState spriteTarget;
     spriteTarget.format = sceneFormat;
-    spriteTarget.blend = &premultiplied;
     wgpu::FragmentState spriteFragment;
     spriteFragment.module = spriteModule;
     spriteFragment.entryPoint = "spriteFragment";
@@ -455,7 +472,12 @@ core::Result<void> WebGpuRenderer::createScenePipelines()
     sprite.vertex.entryPoint = "spriteVertex";
     sprite.depthStencil = &spriteDepth;
     sprite.fragment = &spriteFragment;
-    m_spritePipeline = m_device.CreateRenderPipeline(&sprite);
+    for (std::size_t equation = 0; equation < spriteEquationCount; ++equation)
+    {
+        const wgpu::BlendState blend = spriteBlend(static_cast<SpriteEquation>(equation));
+        spriteTarget.blend = &blend;
+        m_spritePipelines[equation] = m_device.CreateRenderPipeline(&sprite);
+    }
     const std::array customShadowEntries{storageEntry(2, wgpu::ShaderStage::Vertex), storageEntry(3, wgpu::ShaderStage::Vertex),
                                          storageEntry(18, both), uniformEntry(19, wgpu::ShaderStage::Vertex, true, sizeof(math::Mat4))};
     m_customShadowLayout = bindGroupLayout(m_device, "Shader shadow", customShadowEntries);
@@ -1226,19 +1248,17 @@ const wgpu::RenderPipeline& WebGpuRenderer::customShadowPipeline(GpuShader& shad
 
 // The pipeline of a canvas_item shader of the project: the scene, its material, the sprites, the texture and the normal
 // map of a run, among the blended surfaces as the sprites are.
-const wgpu::RenderPipeline& WebGpuRenderer::customSpritePipeline(GpuShader& shader)
+const wgpu::RenderPipeline& WebGpuRenderer::customSpritePipeline(GpuShader& shader, SpriteEquation equation)
 {
-    if (shader.draw)
+    wgpu::RenderPipeline& pipeline = shader.sprites[static_cast<std::size_t>(equation)];
+    if (pipeline)
     {
-        return shader.draw;
+        return pipeline;
     }
-    wgpu::BlendState premultiplied;
-    premultiplied.color = {.operation = wgpu::BlendOperation::Add, .srcFactor = wgpu::BlendFactor::One,
-                           .dstFactor = wgpu::BlendFactor::OneMinusSrcAlpha};
-    premultiplied.alpha = premultiplied.color;
+    const wgpu::BlendState blend = spriteBlend(equation);
     wgpu::ColorTargetState target;
     target.format = sceneFormat;
-    target.blend = &premultiplied;
+    target.blend = &blend;
     wgpu::FragmentState fragmentState;
     fragmentState.module = shader.module;
     fragmentState.entryPoint = "spriteFragment";
@@ -1256,8 +1276,8 @@ const wgpu::RenderPipeline& WebGpuRenderer::customSpritePipeline(GpuShader& shad
     descriptor.vertex.entryPoint = "spriteVertex";
     descriptor.depthStencil = &depth;
     descriptor.fragment = &fragmentState;
-    shader.draw = m_device.CreateRenderPipeline(&descriptor);
-    return shader.draw;
+    pipeline = m_device.CreateRenderPipeline(&descriptor);
+    return pipeline;
 }
 
 // The pipeline of a particles shader of the project: the scene, its material, the particles and the draw, as the
@@ -2143,16 +2163,18 @@ void WebGpuRenderer::orderTransparent(const ViewMatrices& matrices)
             // A canvas_item shader of the project draws a run of one material, whose group it binds.
             const ShaderHandle shader = index < m_spriteFrame.shaders.size() ? m_spriteFrame.shaders[index] : ShaderHandle{};
             const std::uint32_t material = shader.isValid() ? sprite.material : 0;
+            const SpriteEquation equation = m_spriteFrame.equations[index];
             if (m_spriteRuns.size() == draw.firstRun || m_spriteRuns.back().texture != sprite.texture ||
                 m_spriteRuns.back().normalTexture != sprite.normalTexture || m_spriteRuns.back().shader != shader ||
-                m_spriteRuns.back().material != material)
+                m_spriteRuns.back().material != material || m_spriteRuns.back().equation != equation)
             {
                 m_spriteRuns.push_back({.first = index,
                                         .count = 0,
                                         .texture = sprite.texture,
                                         .normalTexture = sprite.normalTexture,
                                         .shader = shader,
-                                        .material = material});
+                                        .material = material,
+                                        .equation = equation});
             }
             ++m_spriteRuns.back().count;
         }
@@ -2202,7 +2224,8 @@ void WebGpuRenderer::drawTransparent(const wgpu::RenderPassEncoder& pass, const 
             {
                 const SpriteRun& drawn = m_spriteRuns[run];
                 GpuShader* const shader = drawn.custom ? m_shaders.find(drawn.shader) : nullptr;
-                pass.SetPipeline(shader != nullptr ? customSpritePipeline(*shader) : m_spritePipeline);
+                pass.SetPipeline(shader != nullptr ? customSpritePipeline(*shader, drawn.equation)
+                                                   : m_spritePipelines[static_cast<std::size_t>(drawn.equation)]);
                 pass.SetBindGroup(0, m_liteSceneGroup);
                 pass.SetBindGroup(1, shader != nullptr ? drawn.custom : m_emptyGroup);
                 const auto offset = static_cast<std::uint32_t>(std::uint64_t{run} * uniformStride);

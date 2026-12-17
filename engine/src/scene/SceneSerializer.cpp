@@ -8,6 +8,7 @@
 #include <devex/scene/FieldValue.hpp>
 #include <devex/scene/Prefab.hpp>
 #include <devex/scene/SceneSerializer.hpp>
+#include <devex/scene/Shape2DComponents.hpp>
 #include <devex/scene/SpriteComponents.hpp>
 #include <devex/scene/TilemapComponents.hpp>
 #include <devex/scene/UiComponents.hpp>
@@ -534,7 +535,8 @@ SceneKind inferSceneKind(const Scene& scene)
     {
         return *first == Projection::Orthographic ? SceneKind::TwoD : SceneKind::ThreeD;
     }
-    const bool flat = hasAny<SpriteRenderer>(scene) || hasAny<Tilemap>(scene) || hasAny<Canvas>(scene);
+    const bool flat = hasAny<SpriteRenderer>(scene) || hasAny<Tilemap>(scene) || hasAny<Line2D>(scene) || hasAny<Polygon2D>(scene) ||
+                      hasAny<Canvas>(scene);
     const bool meshes = hasAny<MeshRenderer>(scene) || hasAny<SkinnedMeshRenderer>(scene);
     return flat && !meshes ? SceneKind::TwoD : SceneKind::ThreeD;
 }
