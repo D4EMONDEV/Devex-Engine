@@ -42,6 +42,7 @@ mais seulement explicitement ici : le code suit ce document, pas l'inverse.
 | Sprites                  | Découpés à l'import de la texture, dessinés dans le rendu 3D       |
 | Animation des sprites    | Asset `.dvxframes` d'animations nommées, joué par `SpriteAnimator` |
 | Animation des champs     | `AnimationPlayer` de Godot : fichier `.dvxanims` partagé, clés sur n'importe quel champ |
+| Cinématique inverse      | `TwoBoneIk`, `ChainIk` et `LookAtIk`, sur ce que montre l'image, par-dessus l'animation |
 | Morph targets            | Formes par nom sur les renderers, mélangées comme des os, calculées sur le CPU quand elles changent |
 | Tri 2D                   | Couches de tri nommées du projet, ordre, puis distance ; `YSort` par la hauteur |
 | Caméra 2D                | `Camera2D` de Godot à côté d'une `Camera` : suivi, marges, limites, secousses |
@@ -6510,7 +6511,7 @@ avec lui, faits l'un après l'autre en alternant la 3D et la 2D, chacun testé e
 1. **Les matériaux complets** (fait, ci-dessous).
 2. **Les bases 2D** (fait, ci-dessous) : caméra qui suit, ses limites et ses secousses, parallaxe, tri en Y, lignes et
    polygones texturés, modes de mélange des sprites.
-3. **L'animation complète** (en cours, ci-dessous) : un AnimationPlayer dont les clés touchent n'importe quel champ, les morph
+3. **L'animation complète** (fait, ci-dessous) : un AnimationPlayer dont les clés touchent n'importe quel champ, les morph
    targets de glTF et FBX, la cinématique inverse.
 4. **Aseprite et les sprites** : import des `.aseprite`, éditeur de découpage libre.
 5. **La lumière en temps réel** : lumière indirecte dans l'esprit du SDFGI, ombres plus douces au loin de ce qui les porte,
@@ -6671,6 +6672,27 @@ Shapes*, comme dans Godot et Unity.
   dernière.
 - **Les modèles s'importent de nouveau** à l'ouverture du projet : l'artefact des maillages passe à sa version 7.
 - `scripts/make_sample_blob.py` fabrique avec Blender le personnage du bac à sable.
+
+**La cinématique inverse** tient en trois composants, comme les modificateurs de squelette de Godot : `TwoBoneIk` plie un bras ou une
+jambe, `ChainIk` courbe une queue ou un tentacule (FABRIK), `LookAtIk` tourne une tête, un œil ou une tourelle.
+
+- **Posés sur la cible** : l'entité du composant est la cible, sauf si un champ en nomme une autre. Ajouter une entité vide, lui
+  donner un `TwoBoneIk`, nommer la main : déplacer l'entité déplace la main. Elle s'anime, se parente et se règle comme le reste.
+- **Le coude et l'épaule se trouvent seuls** : ce sont les parents de la main. Deux champs les nomment pour les squelettes qui ont des os
+  de torsion entre eux. Un squelette qui s'arrête à l'avant-bras, comme beaucoup d'exports, reçoit une entité vide à son bout.
+- **Ils tournent ce que montre l'image, jamais la pose** : les transformations du monde changent après l'animation, la physique
+  interpolée et les `LateUpdate`, et l'image suivante les recalcule. Rien ne s'accumule, et un rayon lancé du pied pour chercher le
+  sol part de la pose animée. Les objets tenus, le son et les particules sous les os suivent.
+- **L'éditeur les montre aussi**, sans lancer le jeu : déplacer la cible au gizmo plie le bras. Sélectionner le composant dessine ses os.
+- **Le côté du coude** est celui où l'animation le plie, ou celui d'un pôle. Le pli garde son axe : un genou ne se tord pas.
+- **`LookAtIk`** a une limite d'angle depuis la pose animée, met un temps à tourner et garde la tête d'aplomb, trois choses sans
+  lesquelles elle fait peur. Un œil ou une tourelle 2D prend le plus court chemin (*Upright* éteint).
+- **L'ordre** se règle par un nombre : le buste avant les bras qu'il porte.
+- **Écarté** : un composant sur le squelette avec une liste d'effecteurs, plus proche de Godot, mais dont la cible reste une entité à
+  relier ; et l'écriture dans les Transforms, qui s'accumule d'image en image dès qu'un os n'est pas animé.
+- **À dire à la prochaine version** : `TwoBoneIk`, `ChainIk` et `LookAtIk` sont aussi des noms du moteur désormais.
+- **Reste à faire** : les pieds posés sur le sol d'eux-mêmes (un rayon et un bassin qui descend), et les limites d'angle par os d'une
+  chaîne.
 - **À dire à la prochaine version** : `AnimationPlayer` est désormais un composant du moteur. Un composant C# d'un projet qui porte ce
   nom est ignoré : même conseil que pour les composants 2D ci-dessus.
 

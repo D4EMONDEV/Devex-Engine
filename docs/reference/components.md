@@ -13,7 +13,7 @@ The components of the engine, sorted as the **Add Component** window sorts them,
 - [Physics](#physics): [Rigid body](#rigid-body-rigidbody), [Box collider](#box-collider-boxcollider), [Sphere collider](#sphere-collider-spherecollider), [Capsule collider](#capsule-collider-capsulecollider), [Cylinder collider](#cylinder-collider-cylindercollider), [Mesh collider](#mesh-collider-meshcollider), [Character](#character-charactercontroller), [Hinge joint](#hinge-joint-hingejoint), [Slider joint](#slider-joint-sliderjoint), [Distance joint](#distance-joint-distancejoint), [Fixed joint](#fixed-joint-fixedjoint)
 - [Physics 2D](#physics-2d): [Rigid body 2D](#rigid-body-2d-rigidbody2d), [Box collider 2D](#box-collider-2d-boxcollider2d), [Circle collider 2D](#circle-collider-2d-circlecollider2d), [Capsule collider 2D](#capsule-collider-2d-capsulecollider2d), [Polygon collider 2D](#polygon-collider-2d-polygoncollider2d), [Hinge joint 2D](#hinge-joint-2d-hingejoint2d), [Slider joint 2D](#slider-joint-2d-sliderjoint2d), [Distance joint 2D](#distance-joint-2d-distancejoint2d), [Fixed joint 2D](#fixed-joint-2d-fixedjoint2d), [Tilemap collider](#tilemap-collider-tilemapcollider2d), [Character 2D](#character-2d-charactercontroller2d)
 - [Audio](#audio): [Audio source](#audio-source-audiosource), [Audio listener](#audio-listener-audiolistener)
-- [Animation](#animation): [Animator](#animator-animator), [Animation player](#animation-player-animationplayer), [Tweener](#tweener-tweener)
+- [Animation](#animation): [Animator](#animator-animator), [Animation player](#animation-player-animationplayer), [Two bone IK](#two-bone-ik-twoboneik), [Chain IK](#chain-ik-chainik), [Look at](#look-at-lookatik), [Tweener](#tweener-tweener)
 - [Effects](#effects): [Particles](#particles-particleemitter), [Trail](#trail-trailrenderer)
 - [Navigation](#navigation): [Navigation surface](#navigation-surface-navmeshsurface), [Navigation agent](#navigation-agent-navmeshagent), [Navigation obstacle](#navigation-obstacle-navmeshobstacle)
 - [Network](#network): [Network spawner](#network-spawner-networkspawner), [Network sync](#network-sync-networksync)
@@ -1726,6 +1726,61 @@ Plays animations drawn in the Animation panel on any property of the entities un
 | Ended (while playing) | bool | `true` |
 | Moved (while playing) | bool | `false` |
 | Plays (while playing) | uint32 | `0` |
+
+### Two bone IK (`TwoBoneIk`)
+
+Bends an arm or a leg to bring its hand or its foot where this entity is, over its animation.
+
+| Field | Kind | Default |
+| --- | --- | --- |
+| **Bones** | | |
+| Tip | entity | `entity()` |
+| Middle | entity | `entity()` |
+| Root | entity | `entity()` |
+| **Target** | | |
+| Target | entity | `entity()` |
+| Pole | entity | `entity()` |
+| **Solving** | | |
+| Weight | float | `1` |
+| Tip rotation | float | `0` |
+| Order | int32 | `0` |
+
+### Chain IK (`ChainIk`)
+
+Curls a tail, a tentacle or a chain of bones to bring its end where this entity is, over its animation.
+
+| Field | Kind | Default |
+| --- | --- | --- |
+| **Bones** | | |
+| Tip | entity | `entity()` |
+| Bones | int32 | `3` |
+| **Target** | | |
+| Target | entity | `entity()` |
+| **Solving** | | |
+| Weight | float | `1` |
+| Tip rotation | float | `0` |
+| Iterations | int32 | `12` |
+| Tolerance | float | `0.001` |
+| Order | int32 | `0` |
+
+### Look at (`LookAtIk`)
+
+Turns a head, an eye or a turret towards a target, as far as its neck lets it, over its animation.
+
+| Field | Kind | Default |
+| --- | --- | --- |
+| **Bones** | | |
+| Bone | entity | `entity()` |
+| Axis | one of `x`, `minus_x`, `y`, `minus_y`, `z`, `minus_z` | `"z"` |
+| **Target** | | |
+| Target | entity | `entity()` |
+| **Solving** | | |
+| Limit | float, angle | `1.3962634` |
+| Upright | bool | `true` |
+| Weight | float | `1` |
+| Smoothing | float | `0.15` |
+| Order | int32 | `0` |
+| Turned (while playing) | quat | `quat(0, 0, 0, 1)` |
 
 ### Tweener (`Tweener`)
 

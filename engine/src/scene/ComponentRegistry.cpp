@@ -2,6 +2,7 @@
 #include <devex/scene/ParticleComponents.hpp>
 #include <devex/scene/AudioComponents.hpp>
 #include <devex/scene/Camera2DComponents.hpp>
+#include <devex/scene/IkComponents.hpp>
 #include <devex/scene/ComponentRegistry.hpp>
 #include <devex/scene/Components.hpp>
 #include <devex/scene/CsgComponents.hpp>
@@ -122,6 +123,9 @@ ComponentRegistry& componentRegistry()
         builtins.add<SkinnedMeshRenderer>();
         builtins.add<Animator>();
         builtins.add<AnimationPlayer>();
+        builtins.add<TwoBoneIk>();
+        builtins.add<ChainIk>();
+        builtins.add<LookAtIk>();
         builtins.add<Tweener>();
         builtins.add<ParticleEmitter>();
         builtins.add<TrailRenderer>();

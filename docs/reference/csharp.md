@@ -6,7 +6,7 @@ What the C# code of a game calls in `Devex.Managed`, type by type. The views of 
 
 ## Contents
 
-- `Devex`: [AngleAttribute](#angleattribute), [Animation](#animation), [AnimationEvent](#animationevent), [AnimationPlayer](#animationplayer), [AnimationPlayers](#animationplayers), [Animator](#animator), [AssetId](#assetid), [AssetTypeAttribute](#assettypeattribute), [Assets](#assets), [Atmosphere](#atmosphere), [Audio](#audio), [AudioGroupAttribute](#audiogroupattribute), [AudioListener](#audiolistener), [AudioSource](#audiosource), [AudioSourceAttenuation](#audiosourceattenuation), [BlendShapes](#blendshapes), [BoxCollider](#boxcollider), [BoxCollider2D](#boxcollider2d), [Camera](#camera), [Camera2D](#camera2d), [CameraAntialiasing](#cameraantialiasing), [CameraProjection](#cameraprojection), [CameraTonemapper](#cameratonemapper), [Cameras](#cameras), [Canvas](#canvas), [CanvasModulate](#canvasmodulate), [CanvasScaleMode](#canvasscalemode), [CapsuleCollider](#capsulecollider), [CapsuleCollider2D](#capsulecollider2d), [CharacterController](#charactercontroller), [CharacterController2D](#charactercontroller2d), [CircleCollider2D](#circlecollider2d), [ColorAttribute](#colorattribute), [Component](#component), [Contact](#contact), [ContactPhase](#contactphase), [Coroutine](#coroutine), [CoroutineAwaiter](#coroutineawaiter), [CsgBox](#csgbox), [CsgBoxOperation](#csgboxoperation), [CsgCombiner](#csgcombiner), [CsgCombinerOperation](#csgcombineroperation), [CsgCylinder](#csgcylinder), [CsgCylinderOperation](#csgcylinderoperation), [CsgPath](#csgpath), [CsgPathOperation](#csgpathoperation), [CsgSphere](#csgsphere), [CsgSphereOperation](#csgsphereoperation), [Curves](#curves), [CylinderCollider](#cylindercollider), [Decal](#decal), [DirectionalLight](#directionallight), [DirectionalLight2D](#directionallight2d), [DistanceJoint](#distancejoint), [DistanceJoint2D](#distancejoint2d), [Ease](#ease), [EditorCommandAttribute](#editorcommandattribute), [EditorContext](#editorcontext), [Entity](#entity), [Environment](#environment), [FixedJoint](#fixedjoint), [FixedJoint2D](#fixedjoint2d), [Fog](#fog), [FogVolume](#fogvolume), [FogVolumeShape](#fogvolumeshape), [Game](#game), [GameSystemAttribute](#gamesystemattribute), [Globals](#globals), [GridCoordinates](#gridcoordinates), [GridMap](#gridmap), [Grids](#grids), [GroupAttribute](#groupattribute), [HiddenAttribute](#hiddenattribute), [HingeJoint](#hingejoint), [HingeJoint2D](#hingejoint2d), [IComponentView<TSelf>](#icomponentviewtself), [Input](#input), [InstanceShaderParameters](#instanceshaderparameters), [JointBreak](#jointbreak), [Key](#key), [LightOccluder2D](#lightoccluder2d), [LightProbeVolume](#lightprobevolume), [Line2D](#line2d), [Line2DBeginCap](#line2dbegincap), [Line2DBlend](#line2dblend), [Line2DEndCap](#line2dendcap), [Line2DJointMode](#line2djointmode), [Line2DTextureMode](#line2dtexturemode), [Localization](#localization), [Log](#log), [ManagedComponentAccess](#managedcomponentaccess), [Materials](#materials), [MeshCollider](#meshcollider), [MeshRenderer](#meshrenderer), [MeshVertex](#meshvertex), [Meshes](#meshes), [MouseButton](#mousebutton), [MouseMode](#mousemode), [Multiplayer](#multiplayer), [MultiplayerState](#multiplayerstate), [NativeComponentAccess](#nativecomponentaccess), [NativeEntityList](#nativeentitylist), [NativeList<T>](#nativelistt), [NativeStringList](#nativestringlist), [NavMeshAgent](#navmeshagent), [NavMeshAgentAvoidance](#navmeshagentavoidance), [NavMeshObstacle](#navmeshobstacle), [NavMeshObstacleShape](#navmeshobstacleshape), [NavMeshSurface](#navmeshsurface), [Navigation](#navigation), [NetworkSpawner](#networkspawner), [NetworkSync](#networksync), [Parallax2D](#parallax2d), [ParticleEmitter](#particleemitter), [ParticleEmitterBlend](#particleemitterblend), [ParticleEmitterRenderMode](#particleemitterrendermode), [ParticleEmitterShape](#particleemittershape), [ParticleEmitterSpace](#particleemitterspace), [ParticleEmitterSubEmitOn](#particleemittersubemiton), [Particles](#particles), [Path3D](#path3d), [PathFollower](#pathfollower), [PathFollowerEnd](#pathfollowerend), [Paths](#paths), [Physics](#physics), [Physics2D](#physics2d), [PhysicsLayerAttribute](#physicslayerattribute), [PlayerSettings](#playersettings), [PointLight](#pointlight), [PointLight2D](#pointlight2d), [Polygon2D](#polygon2d), [Polygon2DBlend](#polygon2dblend), [PolygonCollider2D](#polygoncollider2d), [PostProcessVolume](#postprocessvolume), [Prefabs](#prefabs), [ProfileScope](#profilescope), [Profiler](#profiler), [ProjectSettings](#projectsettings), [Quat](#quat), [RayHit](#rayhit), [RayHit2D](#rayhit2d), [ReflectionProbe](#reflectionprobe), [ReflectionProbeResolution](#reflectionproberesolution), [RigidBody](#rigidbody), [RigidBody2D](#rigidbody2d), [RigidBody2DType](#rigidbody2dtype), [RigidBodyType](#rigidbodytype), [RpcAttribute](#rpcattribute), [SaveSlot](#saveslot), [Saves](#saves), [Scene](#scene), [Screen](#screen), [SkinnedMeshRenderer](#skinnedmeshrenderer), [SliderJoint](#sliderjoint), [SliderJoint2D](#sliderjoint2d), [SphereCollider](#spherecollider), [SpotLight](#spotlight), [SpriteAnimations](#spriteanimations), [SpriteAnimator](#spriteanimator), [SpriteRenderer](#spriterenderer), [SpriteRendererBlend](#spriterendererblend), [SpriteRendererDrawMode](#spriterendererdrawmode), [Sprites](#sprites), [SystemPhase](#systemphase), [Terrain](#terrain), [TerrainHit](#terrainhit), [Terrains](#terrains), [Textures](#textures), [TileCollision](#tilecollision), [Tilemap](#tilemap), [TilemapBlend](#tilemapblend), [TilemapCollider2D](#tilemapcollider2d), [Tilemaps](#tilemaps), [Time](#time), [Touch](#touch), [TrailRenderer](#trailrenderer), [TrailRendererBlend](#trailrendererblend), [Transform](#transform), [Tween](#tween), [TweenHandle](#tweenhandle), [TweenLoop](#tweenloop), [TweenSequence](#tweensequence), [TweenSpec](#tweenspec), [Tweener](#tweener), [TweenerEase](#tweenerease), [TweenerLoop](#tweenerloop), [Ui](#ui), [UiBinding](#uibinding), [UiButton](#uibutton), [UiColorPicker](#uicolorpicker), [UiContextMenu](#uicontextmenu), [UiDragSource](#uidragsource), [UiDrop](#uidrop), [UiDropTarget](#uidroptarget), [UiDropdown](#uidropdown), [UiFoldout](#uifoldout), [UiImage](#uiimage), [UiInput](#uiinput), [UiLayout](#uilayout), [UiLayoutAlign](#uilayoutalign), [UiLayoutKind](#uilayoutkind), [UiLine](#uiline), [UiLineArrow](#uilinearrow), [UiNumberField](#uinumberfield), [UiPlot](#uiplot), [UiPlotKind](#uiplotkind), [UiPopup](#uipopup), [UiPopupKind](#uipopupkind), [UiRect](#uirect), [UiScroll](#uiscroll), [UiSlider](#uislider), [UiSplitter](#uisplitter), [UiTable](#uitable), [UiTableRow](#uitablerow), [UiText](#uitext), [UiTextAlign](#uitextalign), [UiTextArea](#uitextarea), [UiTextLineMark](#uitextlinemark), [UiTextSpan](#uitextspan), [UiTextVerticalAlign](#uitextverticalalign), [UiToggle](#uitoggle), [UiTooltip](#uitooltip), [UiTouchButton](#uitouchbutton), [UiTouchStick](#uitouchstick), [UiVirtualList](#uivirtuallist), [Uuid](#uuid), [Vec2](#vec2), [Vec3](#vec3), [Vec4](#vec4), [VolumetricFog](#volumetricfog), [Wait](#wait), [WaitAwaiter](#waitawaiter), [WasNamedAttribute](#wasnamedattribute), [WindowMode](#windowmode), [YSort](#ysort)
+- `Devex`: [AngleAttribute](#angleattribute), [Animation](#animation), [AnimationEvent](#animationevent), [AnimationPlayer](#animationplayer), [AnimationPlayers](#animationplayers), [Animator](#animator), [AssetId](#assetid), [AssetTypeAttribute](#assettypeattribute), [Assets](#assets), [Atmosphere](#atmosphere), [Audio](#audio), [AudioGroupAttribute](#audiogroupattribute), [AudioListener](#audiolistener), [AudioSource](#audiosource), [AudioSourceAttenuation](#audiosourceattenuation), [BlendShapes](#blendshapes), [BoxCollider](#boxcollider), [BoxCollider2D](#boxcollider2d), [Camera](#camera), [Camera2D](#camera2d), [CameraAntialiasing](#cameraantialiasing), [CameraProjection](#cameraprojection), [CameraTonemapper](#cameratonemapper), [Cameras](#cameras), [Canvas](#canvas), [CanvasModulate](#canvasmodulate), [CanvasScaleMode](#canvasscalemode), [CapsuleCollider](#capsulecollider), [CapsuleCollider2D](#capsulecollider2d), [ChainIk](#chainik), [CharacterController](#charactercontroller), [CharacterController2D](#charactercontroller2d), [CircleCollider2D](#circlecollider2d), [ColorAttribute](#colorattribute), [Component](#component), [Contact](#contact), [ContactPhase](#contactphase), [Coroutine](#coroutine), [CoroutineAwaiter](#coroutineawaiter), [CsgBox](#csgbox), [CsgBoxOperation](#csgboxoperation), [CsgCombiner](#csgcombiner), [CsgCombinerOperation](#csgcombineroperation), [CsgCylinder](#csgcylinder), [CsgCylinderOperation](#csgcylinderoperation), [CsgPath](#csgpath), [CsgPathOperation](#csgpathoperation), [CsgSphere](#csgsphere), [CsgSphereOperation](#csgsphereoperation), [Curves](#curves), [CylinderCollider](#cylindercollider), [Decal](#decal), [DirectionalLight](#directionallight), [DirectionalLight2D](#directionallight2d), [DistanceJoint](#distancejoint), [DistanceJoint2D](#distancejoint2d), [Ease](#ease), [EditorCommandAttribute](#editorcommandattribute), [EditorContext](#editorcontext), [Entity](#entity), [Environment](#environment), [FixedJoint](#fixedjoint), [FixedJoint2D](#fixedjoint2d), [Fog](#fog), [FogVolume](#fogvolume), [FogVolumeShape](#fogvolumeshape), [Game](#game), [GameSystemAttribute](#gamesystemattribute), [Globals](#globals), [GridCoordinates](#gridcoordinates), [GridMap](#gridmap), [Grids](#grids), [GroupAttribute](#groupattribute), [HiddenAttribute](#hiddenattribute), [HingeJoint](#hingejoint), [HingeJoint2D](#hingejoint2d), [IComponentView<TSelf>](#icomponentviewtself), [Input](#input), [InstanceShaderParameters](#instanceshaderparameters), [JointBreak](#jointbreak), [Key](#key), [LightOccluder2D](#lightoccluder2d), [LightProbeVolume](#lightprobevolume), [Line2D](#line2d), [Line2DBeginCap](#line2dbegincap), [Line2DBlend](#line2dblend), [Line2DEndCap](#line2dendcap), [Line2DJointMode](#line2djointmode), [Line2DTextureMode](#line2dtexturemode), [Localization](#localization), [Log](#log), [LookAtIk](#lookatik), [LookAtIkAxis](#lookatikaxis), [ManagedComponentAccess](#managedcomponentaccess), [Materials](#materials), [MeshCollider](#meshcollider), [MeshRenderer](#meshrenderer), [MeshVertex](#meshvertex), [Meshes](#meshes), [MouseButton](#mousebutton), [MouseMode](#mousemode), [Multiplayer](#multiplayer), [MultiplayerState](#multiplayerstate), [NativeComponentAccess](#nativecomponentaccess), [NativeEntityList](#nativeentitylist), [NativeList<T>](#nativelistt), [NativeStringList](#nativestringlist), [NavMeshAgent](#navmeshagent), [NavMeshAgentAvoidance](#navmeshagentavoidance), [NavMeshObstacle](#navmeshobstacle), [NavMeshObstacleShape](#navmeshobstacleshape), [NavMeshSurface](#navmeshsurface), [Navigation](#navigation), [NetworkSpawner](#networkspawner), [NetworkSync](#networksync), [Parallax2D](#parallax2d), [ParticleEmitter](#particleemitter), [ParticleEmitterBlend](#particleemitterblend), [ParticleEmitterRenderMode](#particleemitterrendermode), [ParticleEmitterShape](#particleemittershape), [ParticleEmitterSpace](#particleemitterspace), [ParticleEmitterSubEmitOn](#particleemittersubemiton), [Particles](#particles), [Path3D](#path3d), [PathFollower](#pathfollower), [PathFollowerEnd](#pathfollowerend), [Paths](#paths), [Physics](#physics), [Physics2D](#physics2d), [PhysicsLayerAttribute](#physicslayerattribute), [PlayerSettings](#playersettings), [PointLight](#pointlight), [PointLight2D](#pointlight2d), [Polygon2D](#polygon2d), [Polygon2DBlend](#polygon2dblend), [PolygonCollider2D](#polygoncollider2d), [PostProcessVolume](#postprocessvolume), [Prefabs](#prefabs), [ProfileScope](#profilescope), [Profiler](#profiler), [ProjectSettings](#projectsettings), [Quat](#quat), [RayHit](#rayhit), [RayHit2D](#rayhit2d), [ReflectionProbe](#reflectionprobe), [ReflectionProbeResolution](#reflectionproberesolution), [RigidBody](#rigidbody), [RigidBody2D](#rigidbody2d), [RigidBody2DType](#rigidbody2dtype), [RigidBodyType](#rigidbodytype), [RpcAttribute](#rpcattribute), [SaveSlot](#saveslot), [Saves](#saves), [Scene](#scene), [Screen](#screen), [SkinnedMeshRenderer](#skinnedmeshrenderer), [SliderJoint](#sliderjoint), [SliderJoint2D](#sliderjoint2d), [SphereCollider](#spherecollider), [SpotLight](#spotlight), [SpriteAnimations](#spriteanimations), [SpriteAnimator](#spriteanimator), [SpriteRenderer](#spriterenderer), [SpriteRendererBlend](#spriterendererblend), [SpriteRendererDrawMode](#spriterendererdrawmode), [Sprites](#sprites), [SystemPhase](#systemphase), [Terrain](#terrain), [TerrainHit](#terrainhit), [Terrains](#terrains), [Textures](#textures), [TileCollision](#tilecollision), [Tilemap](#tilemap), [TilemapBlend](#tilemapblend), [TilemapCollider2D](#tilemapcollider2d), [Tilemaps](#tilemaps), [Time](#time), [Touch](#touch), [TrailRenderer](#trailrenderer), [TrailRendererBlend](#trailrendererblend), [Transform](#transform), [Tween](#tween), [TweenHandle](#tweenhandle), [TweenLoop](#tweenloop), [TweenSequence](#tweensequence), [TweenSpec](#tweenspec), [Tweener](#tweener), [TweenerEase](#tweenerease), [TweenerLoop](#tweenerloop), [TwoBoneIk](#twoboneik), [Ui](#ui), [UiBinding](#uibinding), [UiButton](#uibutton), [UiColorPicker](#uicolorpicker), [UiContextMenu](#uicontextmenu), [UiDragSource](#uidragsource), [UiDrop](#uidrop), [UiDropTarget](#uidroptarget), [UiDropdown](#uidropdown), [UiFoldout](#uifoldout), [UiImage](#uiimage), [UiInput](#uiinput), [UiLayout](#uilayout), [UiLayoutAlign](#uilayoutalign), [UiLayoutKind](#uilayoutkind), [UiLine](#uiline), [UiLineArrow](#uilinearrow), [UiNumberField](#uinumberfield), [UiPlot](#uiplot), [UiPlotKind](#uiplotkind), [UiPopup](#uipopup), [UiPopupKind](#uipopupkind), [UiRect](#uirect), [UiScroll](#uiscroll), [UiSlider](#uislider), [UiSplitter](#uisplitter), [UiTable](#uitable), [UiTableRow](#uitablerow), [UiText](#uitext), [UiTextAlign](#uitextalign), [UiTextArea](#uitextarea), [UiTextLineMark](#uitextlinemark), [UiTextSpan](#uitextspan), [UiTextVerticalAlign](#uitextverticalalign), [UiToggle](#uitoggle), [UiTooltip](#uitooltip), [UiTouchButton](#uitouchbutton), [UiTouchStick](#uitouchstick), [UiVirtualList](#uivirtuallist), [Uuid](#uuid), [Vec2](#vec2), [Vec3](#vec3), [Vec4](#vec4), [VolumetricFog](#volumetricfog), [Wait](#wait), [WaitAwaiter](#waitawaiter), [WasNamedAttribute](#wasnamedattribute), [WindowMode](#windowmode), [YSort](#ysort)
 
 ## AngleAttribute
 
@@ -495,6 +495,23 @@ The CapsuleCollider2D component of an entity, read and written in place: `entity
 | `ref float Height { get; }` | The height field. |
 | `ref float Radius { get; }` | The radius field. |
 | `ref bool Trigger { get; }` | The trigger field. |
+
+## ChainIk
+
+`ref struct ChainIk : IComponentView<ChainIk>` in `Devex`
+
+The ChainIk component of an entity, read and written in place: `entity.Get<ChainIk>()`.
+
+| Member | Description |
+| --- | --- |
+| `ref int Bones { get; }` | The bones field. |
+| `ref int Iterations { get; }` | The iterations field. |
+| `ref int Order { get; }` | The order field. |
+| `Entity Target { get; set; }` | The target field. |
+| `Entity Tip { get; set; }` | The tip field. |
+| `ref float TipRotation { get; }` | The tip_rotation field. |
+| `ref float Tolerance { get; }` | The tolerance field. |
+| `ref float Weight { get; }` | The weight field. |
 
 ## CharacterController
 
@@ -1537,6 +1554,39 @@ The engine's log, which the editor shows in its output panel.
 | `static void Error(string message)` |  |
 | `static void Info(string message)` |  |
 | `static void Warning(string message)` |  |
+
+## LookAtIk
+
+`ref struct LookAtIk : IComponentView<LookAtIk>` in `Devex`
+
+The LookAtIk component of an entity, read and written in place: `entity.Get<LookAtIk>()`.
+
+| Member | Description |
+| --- | --- |
+| `ref LookAtIkAxis Axis { get; }` | The axis field. |
+| `Entity Bone { get; set; }` | The bone field. |
+| `ref float Limit { get; }` | The limit field. |
+| `ref int Order { get; }` | The order field. |
+| `ref float Smoothing { get; }` | The smoothing field. |
+| `Entity Target { get; set; }` | The target field. |
+| `ref Quat Turned { get; }` | The turned field. |
+| `ref bool Upright { get; }` | The upright field. |
+| `ref float Weight { get; }` | The weight field. |
+
+## LookAtIkAxis
+
+`enum LookAtIkAxis` in `Devex`
+
+The values of LookAtIk.axis.
+
+| Value | Description |
+| --- | --- |
+| `X` |  |
+| `MinusX` |  |
+| `Y` |  |
+| `MinusY` |  |
+| `Z` |  |
+| `MinusZ` |  |
 
 ## ManagedComponentAccess
 
@@ -3124,6 +3174,23 @@ The values of Tweener.loop.
 | `None` |  |
 | `Restart` |  |
 | `PingPong` |  |
+
+## TwoBoneIk
+
+`ref struct TwoBoneIk : IComponentView<TwoBoneIk>` in `Devex`
+
+The TwoBoneIk component of an entity, read and written in place: `entity.Get<TwoBoneIk>()`.
+
+| Member | Description |
+| --- | --- |
+| `Entity Middle { get; set; }` | The middle field. |
+| `ref int Order { get; }` | The order field. |
+| `Entity Pole { get; set; }` | The pole field. |
+| `Entity Root { get; set; }` | The root field. |
+| `Entity Target { get; set; }` | The target field. |
+| `Entity Tip { get; set; }` | The tip field. |
+| `ref float TipRotation { get; }` | The tip_rotation field. |
+| `ref float Weight { get; }` | The weight field. |
 
 ## Ui
 

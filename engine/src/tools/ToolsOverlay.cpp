@@ -348,6 +348,8 @@ void handleShortcuts(ToolsState& state, scene::Scene& scene)
 
 void updateEditor(ToolsState& state, scene::Scene& scene, PlayState playState)
 {
+    // Out of the scene already, unless the frame before was not drawn, as in a window that is minimized.
+    detail::hideAnimationPose(state, scene);
     // Edits made while playing apply to the played copy and have their own history, dropped when
     // play stops.
     if ((state.playState == PlayState::Editing) != (playState == PlayState::Editing))

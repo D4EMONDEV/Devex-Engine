@@ -128,6 +128,7 @@ devex_add_tests(animation
         animation/AnimationTests.cpp
         animation/AnimationBenchmark.cpp
         animation/AnimationPlayerTests.cpp
+        animation/InverseKinematicsTests.cpp
         animation/SpriteAnimationTests.cpp
         animation/StateMachineTests.cpp
         animation/TweenTests.cpp

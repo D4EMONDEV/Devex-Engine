@@ -7,6 +7,7 @@
 #include <dlfcn.h>
 #endif
 #include <devex/animation/AnimationWorld.hpp>
+#include <devex/animation/InverseKinematics.hpp>
 #include <devex/animation/SpriteAnimation.hpp>
 #include <devex/animation/TweenWorld.hpp>
 #include <devex/asset/AssetId.hpp>
@@ -1366,6 +1367,12 @@ void ApplicationRunner::updateFrameWorlds(std::chrono::nanoseconds frameTime, bo
         }
         // Publish the changed local transforms, preserving interpolation of physics parents.
         updateRenderTransforms(interpolate);
+    }
+    // The hands that reach for something, over the pose the animations and the code left: in the editor too, where moving
+    // the target shows what they do.
+    {
+        DEVEX_PROFILE_SCOPE("Inverse kinematics");
+        animation::solveInverseKinematics(*m_application.m_scene, gameplayTime ? std::chrono::duration<float>(*gameplayTime).count() : 0.0f, !interpolate);
     }
     // The cameras of 2D games look at what stands where the frame shows it, and the backgrounds scroll with them. A paused
     // game holds them where they were.

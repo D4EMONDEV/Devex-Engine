@@ -30,6 +30,7 @@ using glm::clamp;
 using glm::conjugate;
 using glm::cross;
 using glm::degrees;
+using glm::determinant;
 using glm::distance;
 using glm::dot;
 using glm::eulerAngles;
@@ -44,11 +45,13 @@ using glm::mix;
 using glm::normalize;
 using glm::ortho;
 using glm::perspective;
+using glm::quat_cast;
 using glm::radians;
 using glm::rotate;
 using glm::scale;
 using glm::slerp;
 using glm::translate;
+using glm::transpose;
 
 // Size of a surface in whole units, such as a window or a framebuffer.
 struct DEVEX_API Extent2D

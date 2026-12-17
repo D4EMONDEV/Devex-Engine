@@ -453,6 +453,29 @@ Devex.CapsuleCollider: public Single& get_Height()
 Devex.CapsuleCollider: public Single& get_Radius()
 Devex.CapsuleCollider: public static System.String get_TypeName()
 Devex.CapsuleCollider: public static UInt64 get_LayoutHash()
+Devex.ChainIk: Devex.ChainIk At(Void*)
+Devex.ChainIk: Devex.Entity Target
+Devex.ChainIk: Devex.Entity Tip
+Devex.ChainIk: Int32& Bones
+Devex.ChainIk: Int32& Iterations
+Devex.ChainIk: Int32& Order
+Devex.ChainIk: Single& TipRotation
+Devex.ChainIk: Single& Tolerance
+Devex.ChainIk: Single& Weight
+Devex.ChainIk: System.String TypeName
+Devex.ChainIk: UInt64 LayoutHash
+Devex.ChainIk: public Devex.Entity get_Target()
+Devex.ChainIk: public Devex.Entity get_Tip()
+Devex.ChainIk: public Int32& get_Bones()
+Devex.ChainIk: public Int32& get_Iterations()
+Devex.ChainIk: public Int32& get_Order()
+Devex.ChainIk: public Single& get_TipRotation()
+Devex.ChainIk: public Single& get_Tolerance()
+Devex.ChainIk: public Single& get_Weight()
+Devex.ChainIk: public Void set_Target(Devex.Entity)
+Devex.ChainIk: public Void set_Tip(Devex.Entity)
+Devex.ChainIk: public static System.String get_TypeName()
+Devex.ChainIk: public static UInt64 get_LayoutHash()
 Devex.CharacterController2D: Boolean& Grounded
 Devex.CharacterController2D: Devex.CharacterController2D At(Void*)
 Devex.CharacterController2D: Devex.Vec2& GroundNormal
@@ -1335,6 +1358,37 @@ Devex.Log: Void Debug(System.String)
 Devex.Log: Void Error(System.String)
 Devex.Log: Void Info(System.String)
 Devex.Log: Void Warning(System.String)
+Devex.LookAtIk: Boolean& Upright
+Devex.LookAtIk: Devex.Entity Bone
+Devex.LookAtIk: Devex.Entity Target
+Devex.LookAtIk: Devex.LookAtIk At(Void*)
+Devex.LookAtIk: Devex.LookAtIkAxis& Axis
+Devex.LookAtIk: Devex.Quat& Turned
+Devex.LookAtIk: Int32& Order
+Devex.LookAtIk: Single& Limit
+Devex.LookAtIk: Single& Smoothing
+Devex.LookAtIk: Single& Weight
+Devex.LookAtIk: System.String TypeName
+Devex.LookAtIk: UInt64 LayoutHash
+Devex.LookAtIk: public Boolean& get_Upright()
+Devex.LookAtIk: public Devex.Entity get_Bone()
+Devex.LookAtIk: public Devex.Entity get_Target()
+Devex.LookAtIk: public Devex.LookAtIkAxis& get_Axis()
+Devex.LookAtIk: public Devex.Quat& get_Turned()
+Devex.LookAtIk: public Int32& get_Order()
+Devex.LookAtIk: public Single& get_Limit()
+Devex.LookAtIk: public Single& get_Smoothing()
+Devex.LookAtIk: public Single& get_Weight()
+Devex.LookAtIk: public Void set_Bone(Devex.Entity)
+Devex.LookAtIk: public Void set_Target(Devex.Entity)
+Devex.LookAtIk: public static System.String get_TypeName()
+Devex.LookAtIk: public static UInt64 get_LayoutHash()
+Devex.LookAtIkAxis: Devex.LookAtIkAxis MinusX
+Devex.LookAtIkAxis: Devex.LookAtIkAxis MinusY
+Devex.LookAtIkAxis: Devex.LookAtIkAxis MinusZ
+Devex.LookAtIkAxis: Devex.LookAtIkAxis X
+Devex.LookAtIkAxis: Devex.LookAtIkAxis Y
+Devex.LookAtIkAxis: Devex.LookAtIkAxis Z
 Devex.ManagedComponentAccess: Boolean Has[T](Devex.Entity)
 Devex.ManagedComponentAccess: Boolean TryGet[T](Devex.Entity, T ByRef)
 Devex.ManagedComponentAccess: T Add[T](Devex.Entity)
@@ -2647,6 +2701,32 @@ Devex.TweenerEase: Devex.TweenerEase OutSine
 Devex.TweenerLoop: Devex.TweenerLoop None
 Devex.TweenerLoop: Devex.TweenerLoop PingPong
 Devex.TweenerLoop: Devex.TweenerLoop Restart
+Devex.TwoBoneIk: Devex.Entity Middle
+Devex.TwoBoneIk: Devex.Entity Pole
+Devex.TwoBoneIk: Devex.Entity Root
+Devex.TwoBoneIk: Devex.Entity Target
+Devex.TwoBoneIk: Devex.Entity Tip
+Devex.TwoBoneIk: Devex.TwoBoneIk At(Void*)
+Devex.TwoBoneIk: Int32& Order
+Devex.TwoBoneIk: Single& TipRotation
+Devex.TwoBoneIk: Single& Weight
+Devex.TwoBoneIk: System.String TypeName
+Devex.TwoBoneIk: UInt64 LayoutHash
+Devex.TwoBoneIk: public Devex.Entity get_Middle()
+Devex.TwoBoneIk: public Devex.Entity get_Pole()
+Devex.TwoBoneIk: public Devex.Entity get_Root()
+Devex.TwoBoneIk: public Devex.Entity get_Target()
+Devex.TwoBoneIk: public Devex.Entity get_Tip()
+Devex.TwoBoneIk: public Int32& get_Order()
+Devex.TwoBoneIk: public Single& get_TipRotation()
+Devex.TwoBoneIk: public Single& get_Weight()
+Devex.TwoBoneIk: public Void set_Middle(Devex.Entity)
+Devex.TwoBoneIk: public Void set_Pole(Devex.Entity)
+Devex.TwoBoneIk: public Void set_Root(Devex.Entity)
+Devex.TwoBoneIk: public Void set_Target(Devex.Entity)
+Devex.TwoBoneIk: public Void set_Tip(Devex.Entity)
+Devex.TwoBoneIk: public static System.String get_TypeName()
+Devex.TwoBoneIk: public static UInt64 get_LayoutHash()
 Devex.Ui: Boolean IsPopupOpen(Devex.Entity)
 Devex.Ui: Boolean PointerOverInterface
 Devex.Ui: Boolean WasCancelled()
@@ -3442,6 +3522,7 @@ type Devex.CanvasModulate
 type Devex.CanvasScaleMode
 type Devex.CapsuleCollider
 type Devex.CapsuleCollider2D
+type Devex.ChainIk
 type Devex.CharacterController
 type Devex.CharacterController2D
 type Devex.CircleCollider2D
@@ -3505,6 +3586,8 @@ type Devex.Line2DJointMode
 type Devex.Line2DTextureMode
 type Devex.Localization
 type Devex.Log
+type Devex.LookAtIk
+type Devex.LookAtIkAxis
 type Devex.ManagedComponentAccess
 type Devex.Materials
 type Devex.MeshCollider
@@ -3601,6 +3684,7 @@ type Devex.TweenSpec
 type Devex.Tweener
 type Devex.TweenerEase
 type Devex.TweenerLoop
+type Devex.TwoBoneIk
 type Devex.Ui
 type Devex.UiBinding
 type Devex.UiButton

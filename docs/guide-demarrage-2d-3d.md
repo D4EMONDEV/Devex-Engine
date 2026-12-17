@@ -1245,3 +1245,23 @@ l'entité qui montre son maillage : son **MeshRenderer** ou son **SkinnedMeshRen
 - En C# : `Entity.SetBlendShape("smile", 0.8f)`, sur l'entité du maillage.
 
 Dans la scène `animations.dvxscene` du bac à sable, un personnage raconte avec un clip de son modèle, l'autre réagit avec des clés.
+
+### Tendre la main vers un objet
+
+Pour qu'une main suive une poignée, qu'un pied se pose sur une marche ou qu'une tête suive le joueur, sans animation pour chaque cas :
+
+1. Créer une entité vide là où la main doit aller, par exemple sous la poignée de la porte.
+2. Lui ajouter **TwoBoneIk** et choisir l'os de la main dans **Tip**. Le coude et l'épaule sont ses parents. Si le squelette s'arrête à
+   l'avant-bras, ajouter sous lui une entité vide au bout du poignet, et choisir celle-là.
+3. Déplacer l'entité dans la vue : le bras se plie tout de suite. Une seconde entité dans **Pole** dit de quel côté va le coude.
+4. **Weight** dose l'effet par-dessus l'animation, de 0 à 1. L'animer avec un AnimationPlayer, ou le changer en C#, pour que la main prenne la
+   poignée puis la lâche.
+
+| Composant | Pour |
+| --- | --- |
+| **TwoBoneIk** | Un bras, une jambe : deux os |
+| **ChainIk** | Une queue, un tentacule : autant d'os que **Bones** |
+| **LookAtIk** | Une tête, un œil, une tourelle. **Axis** est le côté de l'os qui regarde, **Limit** l'angle à ne pas dépasser. Éteindre **Upright** pour une tourelle 2D |
+
+Dans la scène `animations.dvxscene` du bac à sable, le robot tient la main sous la pièce et regarde tomber la caisse, alors que son clip ne fait
+que respirer.

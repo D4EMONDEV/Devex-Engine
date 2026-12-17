@@ -211,6 +211,161 @@ scale = vec3(1, 1, 1)
 [component type="MeshRenderer"]
 mesh = asset("a0b51e03-2d73-4b40-9c52-854d5cf7f582")
 
+[entity uuid="0fd40ba2-0a47-58be-a07d-f703f8b5cf91" name="Robot"]
+parent = "21296904-296a-5d2e-ae7d-54e048f75f9b"
+
+[component type="Transform"]
+position = vec3(0.1, 0, -0.62)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[component type="Animator"]
+clip = asset("b0742248-4cbb-4d75-9e8d-f9ff4c9efa5c")
+loop = true
+play_on_start = true
+
+[entity uuid="a4c1e18c-e796-5b13-8ff9-c2d93a4dc75c" name="Hips"]
+parent = "0fd40ba2-0a47-58be-a07d-f703f8b5cf91"
+
+[component type="Transform"]
+position = vec3(0, 0.95, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[entity uuid="6003a2b2-d4ff-5063-96b8-e0d4cf0b0e23" name="Spine"]
+parent = "a4c1e18c-e796-5b13-8ff9-c2d93a4dc75c"
+
+[component type="Transform"]
+position = vec3(0, 0.1, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[entity uuid="62558cc3-5651-5b0c-82e5-8c9bb5c35e51" name="Head"]
+parent = "6003a2b2-d4ff-5063-96b8-e0d4cf0b0e23"
+
+[component type="Transform"]
+position = vec3(0, 0.52, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[entity uuid="fa0fc78c-6487-5023-af62-ee9f68ca3e0e" name="ArmLeft"]
+parent = "6003a2b2-d4ff-5063-96b8-e0d4cf0b0e23"
+
+[component type="Transform"]
+position = vec3(0.25, 0.4, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[entity uuid="95264673-ad07-56b7-99e6-8d33e36ddd87" name="ForearmLeft"]
+parent = "fa0fc78c-6487-5023-af62-ee9f68ca3e0e"
+
+[component type="Transform"]
+position = vec3(0, -0.32, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[entity uuid="9739a556-709e-5053-936d-c927ea32af68" name="ArmRight"]
+parent = "6003a2b2-d4ff-5063-96b8-e0d4cf0b0e23"
+
+[component type="Transform"]
+position = vec3(-0.25, 0.4, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[entity uuid="ccaf922b-e3c1-5162-85b7-c050da16de32" name="ForearmRight"]
+parent = "9739a556-709e-5053-936d-c927ea32af68"
+
+[component type="Transform"]
+position = vec3(0, -0.32, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[entity uuid="81a73ae0-df1e-59a7-9014-d96390992c0f" name="LegLeft"]
+parent = "a4c1e18c-e796-5b13-8ff9-c2d93a4dc75c"
+
+[component type="Transform"]
+position = vec3(0.1, -0.12, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[entity uuid="8d5ac305-699e-59ba-aae0-d7d2ae14cd54" name="ShinLeft"]
+parent = "81a73ae0-df1e-59a7-9014-d96390992c0f"
+
+[component type="Transform"]
+position = vec3(0, -0.42, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[entity uuid="13f9dd34-5c44-5b25-8e5e-7df8f189b023" name="LegRight"]
+parent = "a4c1e18c-e796-5b13-8ff9-c2d93a4dc75c"
+
+[component type="Transform"]
+position = vec3(-0.1, -0.12, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[entity uuid="0fdceafa-5bb7-59e3-9940-617dc97cdff0" name="ShinRight"]
+parent = "13f9dd34-5c44-5b25-8e5e-7df8f189b023"
+
+[component type="Transform"]
+position = vec3(0, -0.42, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[entity uuid="1a13409e-10ce-5551-b0f2-5bb48327d62b" name="Hand"]
+parent = "ccaf922b-e3c1-5162-85b7-c050da16de32"
+
+[component type="Transform"]
+position = vec3(0, -0.34, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[entity uuid="d579957f-0478-549b-a4b6-7c4ca4fe2396" name="Robot body"]
+parent = "0fd40ba2-0a47-58be-a07d-f703f8b5cf91"
+
+[component type="Transform"]
+position = vec3(0, 0, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[component type="SkinnedMeshRenderer"]
+mesh = asset("6666e9b6-13db-41d2-84f0-503c34c1760a")
+bones = list(entity("a4c1e18c-e796-5b13-8ff9-c2d93a4dc75c"), entity("6003a2b2-d4ff-5063-96b8-e0d4cf0b0e23"), entity("62558cc3-5651-5b0c-82e5-8c9bb5c35e51"), entity("fa0fc78c-6487-5023-af62-ee9f68ca3e0e"), entity("95264673-ad07-56b7-99e6-8d33e36ddd87"), entity("9739a556-709e-5053-936d-c927ea32af68"), entity("ccaf922b-e3c1-5162-85b7-c050da16de32"), entity("81a73ae0-df1e-59a7-9014-d96390992c0f"), entity("8d5ac305-699e-59ba-aae0-d7d2ae14cd54"), entity("13f9dd34-5c44-5b25-8e5e-7df8f189b023"), entity("0fdceafa-5bb7-59e3-9940-617dc97cdff0"))
+
+[entity uuid="afd470d7-fd5d-5876-8975-aaf6cee13d46" name="Reach"]
+parent = "4ca0cf50-4d90-5bc9-9768-4266180301e0"
+
+[component type="Transform"]
+position = vec3(0, -0.3, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[component type="TwoBoneIk"]
+tip = entity("1a13409e-10ce-5551-b0f2-5bb48327d62b")
+pole = entity("cb295425-50bf-5aa9-bb2f-a1e8e874d976")
+
+[entity uuid="cb295425-50bf-5aa9-bb2f-a1e8e874d976" name="Elbow side"]
+parent = "0fd40ba2-0a47-58be-a07d-f703f8b5cf91"
+
+[component type="Transform"]
+position = vec3(-1.5, 0.6, -0.3)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[entity uuid="38ebc3ed-7f2c-5ad1-bf76-a7f90020aaa5" name="Gaze"]
+parent = "0fd40ba2-0a47-58be-a07d-f703f8b5cf91"
+
+[component type="Transform"]
+position = vec3(0, 0, 0)
+rotation = quat(0, 0.0, 0, 1.0)
+scale = vec3(1, 1, 1)
+
+[component type="LookAtIk"]
+bone = entity("62558cc3-5651-5b0c-82e5-8c9bb5c35e51")
+target = entity("1f56865c-03de-57d1-be02-92b6720eda3b")
+axis = "z"
+limit = 1.2
+
 [entity uuid="e68e7a39-ac34-5a7f-95a0-572ea1705306" name="Titles"]
 parent = "21296904-296a-5d2e-ae7d-54e048f75f9b"
 

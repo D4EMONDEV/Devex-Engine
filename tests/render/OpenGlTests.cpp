@@ -211,6 +211,15 @@ TEST_CASE("OpenGL shows a mesh given other vertices as one made with them", "[re
     devex::test::checkBlendShapes(devex::render::RenderApi::OpenGl);
 }
 
+TEST_CASE("OpenGL ES 3.0 shows a mesh given other vertices as one made with them, where the computer offers it", "[render][gpu][opengl][blendshapes]")
+{
+    if (const std::optional<std::string> missing = withoutOpenGlEs())
+    {
+        SKIP(*missing);
+    }
+    devex::test::checkBlendShapes(devex::render::RenderApi::OpenGl, true);
+}
+
 TEST_CASE("OpenGL draws lit meshes, their decals, their shadows, the fog and particles as Vulkan does", "[render][gpu][opengl]")
 {
     const ErrorCapture capture;

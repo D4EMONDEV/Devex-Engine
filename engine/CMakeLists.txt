@@ -621,6 +621,7 @@ target_sources(devex_scene
         src/scene/SpriteComponents.cpp
         src/scene/Light2DComponents.cpp
         src/scene/Camera2DComponents.cpp
+        src/scene/IkComponents.cpp
         src/scene/Shape2DComponents.cpp
         src/scene/JointComponents.cpp
         src/scene/TilemapComponents.cpp
@@ -658,6 +659,7 @@ target_sources(devex_scene
             include/devex/scene/SpriteComponents.hpp
             include/devex/scene/Light2DComponents.hpp
             include/devex/scene/Camera2DComponents.hpp
+            include/devex/scene/IkComponents.hpp
             include/devex/scene/Shape2DComponents.hpp
             include/devex/scene/JointComponents.hpp
             include/devex/scene/TilemapComponents.hpp
@@ -865,6 +867,7 @@ target_sources(devex_animation
         src/animation/SpriteAnimation.cpp
         src/animation/TweenWorld.cpp
         src/animation/AnimationPlayers.cpp
+        src/animation/InverseKinematics.cpp
         src/animation/FieldAccess.cpp
         src/animation/FieldAccess.hpp
         src/animation/PlayerSystem.hpp
@@ -877,6 +880,7 @@ target_sources(devex_animation
             include/devex/animation/SpriteAnimation.hpp
             include/devex/animation/TweenWorld.hpp
             include/devex/animation/AnimationPlayers.hpp
+            include/devex/animation/InverseKinematics.hpp
 )
 
 target_link_libraries(devex_animation

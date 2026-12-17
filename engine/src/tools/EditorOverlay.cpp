@@ -6,7 +6,9 @@
 #include <devex/scene/Components.hpp>
 #include <devex/scene/CsgComponents.hpp>
 #include <devex/scene/JointComponents.hpp>
+#include <devex/animation/InverseKinematics.hpp>
 #include <devex/scene/Camera2DComponents.hpp>
+#include <devex/scene/IkComponents.hpp>
 #include <devex/scene/Light2DComponents.hpp>
 #include <devex/scene/Physics2DComponents.hpp>
 #include <devex/scene/PhysicsComponents.hpp>
@@ -37,6 +39,8 @@ constexpr math::Vec4 colliderColor{0.35f, 0.95f, 0.5f, 0.95f};
 constexpr math::Vec4 triggerColor{0.35f, 0.7f, 1.0f, 0.95f};
 // The occluders of the 2D lights.
 constexpr math::Vec4 occluderColor{0.75f, 0.45f, 1.0f, 0.95f};
+// The bones of an inverse kinematics.
+constexpr math::Vec4 ikColor{1.0f, 0.5f, 0.9f, 0.95f};
 // The limits of a 2D camera, and the margins its target moves in.
 constexpr math::Vec4 cameraLimitColor{1.0f, 0.4f, 0.75f, 0.95f};
 constexpr math::Vec4 cameraMarginColor{0.35f, 0.8f, 1.0f, 0.8f};
@@ -752,6 +756,53 @@ void addOccluders2D(scene::Scene& scene, const std::unordered_set<std::uint32_t>
     }
 }
 
+// The bones an inverse kinematics turns, once selected: the limb from its root to its tip, and the side its elbow points to.
+void addIkBones(scene::Scene& scene, const std::unordered_set<std::uint32_t>& selected, std::vector<OverlayVertex>& lines)
+{
+    const auto show = [&](scene::Entity entity, scene::EntityRef pole) {
+        if (!selected.contains(entity.index))
+        {
+            return;
+        }
+        std::vector<math::Vec3> points;
+        for (const scene::Entity bone : animation::ikBones(scene, entity))
+        {
+            if (const scene::WorldTransform* const world = scene.tryGet<scene::WorldTransform>(bone))
+            {
+                points.push_back(math::Vec3(world->matrix[3]));
+            }
+        }
+        for (std::size_t index = 0; index + 1 < points.size(); ++index)
+        {
+            addLine(lines, points[index], points[index + 1], ikColor);
+            // A joint, as a small cross as wide as a tenth of its bone.
+            const float size = math::length(points[index + 1] - points[index]) * 0.08f;
+            for (const math::Vec3 axis : {math::Vec3{size, 0.0f, 0.0f}, math::Vec3{0.0f, size, 0.0f}, math::Vec3{0.0f, 0.0f, size}})
+            {
+                addLine(lines, points[index + 1] - axis, points[index + 1] + axis, ikColor);
+            }
+        }
+        const scene::Entity towards = pole.isNil() ? scene::Entity{} : scene.resolve(pole);
+        const scene::WorldTransform* const side = towards.isValid() ? scene.tryGet<scene::WorldTransform>(towards) : nullptr;
+        if (side != nullptr && points.size() == 3)
+        {
+            addLine(lines, points[1], math::Vec3(side->matrix[3]), ikColor * math::Vec4{1.0f, 1.0f, 1.0f, 0.4f});
+        }
+    };
+    for (auto [entity, ik] : scene.view<scene::TwoBoneIk>())
+    {
+        show(entity, ik.pole);
+    }
+    for (auto [entity, ik] : scene.view<scene::ChainIk>())
+    {
+        show(entity, {});
+    }
+    for (auto [entity, ik] : scene.view<scene::LookAtIk>())
+    {
+        show(entity, {});
+    }
+}
+
 // What the cameras of 2D games keep to, once selected: the limits of the level, the margins their target moves in, and
 // for a background that repeats, the rectangle it repeats after.
 void addCameras2D(scene::Scene& scene, const ViewportView& view, const std::unordered_set<std::uint32_t>& selected, std::vector<OverlayVertex>& lines)
@@ -1135,6 +1186,7 @@ void addEditorOverlay(ToolsState& state, scene::Scene& scene, render::RenderWorl
     if (state.viewportSettings.showCameras)
     {
         addCameras2D(scene, view, selected, world.overlayLines);
+        addIkBones(scene, selected, world.overlayLines);
     }
     addPointsOverlay(state, scene, view, world.overlayLines);
     addCsgLines(scene, selection, world.overlayLines);

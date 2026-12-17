@@ -135,7 +135,7 @@ leurs valeurs par défaut.
   `Animator` qui joue un clip avec fondu croisé ou une machine à états `.dvxanimator` (paramètres,
   transitions conditionnelles, arbres de mélange 1D et 2D, états de sprites, couches en
   remplacement ou en ajout sur les os de leur masque), formes des maillages (blend shapes, les morph targets de
-  glTF et FBX) mélangées comme des os, root motion
+  glTF et FBX) mélangées comme des os, cinématique inverse (`TwoBoneIk`, `ChainIk`, `LookAtIk`), root motion
   optionnel, skinning des maillages sur le GPU (compute partagé ou vertex shader) ; tweens de tout
   champ numérique, vectoriel, de couleur ou de rotation
   d'un composant (délai, boucles, aller-retour, séquences), par code ou par le composant
