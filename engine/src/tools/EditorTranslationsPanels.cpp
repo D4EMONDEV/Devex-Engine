@@ -1424,28 +1424,12 @@ constexpr auto french = std::to_array<EditorText>({
 
     // The palette of tiles.
     {"(no sprite)", "(aucun sprite)"},
-    {"The original image; tile positions and empty spaces are preserved",
-     "L'image d'origine ; les positions des tuiles et les espaces vides sont gardés"},
-    {"Zoom out of the tile sheet", "Réduire la planche de tuiles"},
-    {"Zoom in on the tile sheet", "Agrandir la planche de tuiles"},
-    {"Show the whole source image", "Afficher toute l'image source"},
-    {"Show tile boundaries over the continuous image", "Afficher les limites des tuiles sur l'image"},
-    {"Tile Atlas", "Atlas de tuiles"},
-    {"The selected tile; this list also lets you choose overlapping variants",
-     "La tuile choisie ; cette liste permet aussi de choisir des variantes qui se recouvrent"},
-    {"Click a tile to paint. Wheel: zoom. Middle or right drag: move the sheet.",
-     "Cliquez une tuile pour peindre. Molette : zoomer. Glisser avec le bouton du milieu ou droit : déplacer la planche."},
-    {"Tiles without an available sprite", "Tuiles sans sprite disponible"},
-    {"Tile {}. Click to paint; wheel to zoom.", "Tuile {}. Cliquez pour peindre ; molette pour zoomer."},
-    {"No tile here. Wheel to zoom; middle or right drag to move the sheet.",
-     "Pas de tuile ici. Molette pour zoomer ; glissez avec le bouton du milieu ou droit pour déplacer la planche."},
 
     // The collisions of the tiles.
     {"Draw points around the solid part of the tile. Every painted copy uses this shape.",
      "Dessinez des points autour de la partie solide de la tuile. Chaque copie peinte utilise cette forme."},
     {"Starts a new outline: click to place points, then click the first point or Finish",
      "Commence un nouveau contour : cliquez pour placer des points, puis cliquez le premier point ou Terminer"},
-    {"Starts from a rectangle covering the whole cell", "Part d'un rectangle qui couvre toute la cellule"},
     {"Closes the outline; Apply saves it to the tileset", "Ferme le contour ; Appliquer l'enregistre dans le jeu de tuiles"},
     {"Drag a vertex to move it. Click an edge to insert a vertex. Right-click a vertex to remove it.",
      "Glissez un sommet pour le déplacer. Cliquez un bord pour insérer un sommet. Clic droit sur un sommet pour le retirer."},
@@ -1462,44 +1446,6 @@ constexpr auto french = std::to_array<EditorText>({
     {"Saved in the tileset.", "Enregistré dans le jeu de tuiles."},
     {" Point {}: ({:.3f}, {:.3f})", " Point {} : ({:.3f}, {:.3f})"},
 
-    // The painting of tilemaps.
-    {"Paint cells under the mouse, dragging (Shift erases, Ctrl picks)",
-     "Peint les cellules sous la souris, en glissant (Maj efface, Ctrl prélève)"},
-    {"Empty cells under the mouse, dragging", "Vide les cellules sous la souris, en glissant"},
-    {"Fill the rectangle dragged (Shift empties it)", "Remplit le rectangle tracé (Maj le vide)"},
-    {"Fill the cells like the one clicked that touch it", "Remplit les cellules pareilles à celle cliquée et qui la touchent"},
-    {"Take the tile or the terrain of the cell clicked, then paint with it",
-     "Prend la tuile ou le terrain de la cellule cliquée, puis peint avec"},
-    {"corners and sides", "coins et côtés"},
-    {"Paint the tiles themselves", "Peindre les tuiles elles-mêmes"},
-    {"Paint terrains: each cell takes the tile that matches the cells around it, and they follow",
-     "Peindre des terrains : chaque cellule prend la tuile qui s'accorde aux cellules autour, et elles suivent"},
-    {"Mirror the tile across", "Retourner la tuile de gauche à droite"},
-    {"Mirror the tile up and down", "Retourner la tuile de haut en bas"},
-    {"The cells painted join each other and the cells of the same terrain around them",
-     "Les cellules peintes se joignent entre elles et aux cellules du même terrain autour"},
-    {"Each cell of a stroke joins only the one before it and the one after it: roads, rivers",
-     "Chaque cellule d'un trait ne se joint qu'à la précédente et à la suivante : routes, rivières"},
-    {"Choose a tileset to paint with.", "Choisissez un jeu de tuiles pour peindre."},
-    {"The tileset has no tile yet: add some in its inspector.",
-     "Le jeu de tuiles n'a pas encore de tuile : ajoutez-en dans son inspecteur."},
-    {"The tileset has no terrain yet: add a terrain set in its inspector, then paint its terrains on the tiles.",
-     "Le jeu de tuiles n'a pas encore de terrain : ajoutez un ensemble de terrains dans son inspecteur, puis peignez ses "
-     "terrains sur les tuiles."},
-    {"{}\nTerrain set {}, matching {}{}", "{}\nEnsemble de terrains {}, accordé aux {}{}"},
-    {"\nNo tile shows it yet", "\nAucune tuile ne le montre encore"},
-    {"Choose a tool or a terrain to paint the tilemap in the view.",
-     "Choisissez un outil ou un terrain pour peindre la carte de tuiles dans la vue."},
-    {"Choose a tool or a tile to paint the tilemap in the view.",
-     "Choisissez un outil ou une tuile pour peindre la carte de tuiles dans la vue."},
-    {"Left drag paints the terrain in the view, Shift erases, Ctrl picks a terrain: each cell takes the tile that matches its "
-     "neighbours, and they follow. Escape stops painting. Each stroke is one step to undo.",
-     "Glisser avec le bouton gauche peint le terrain dans la vue, Maj efface, Ctrl prélève un terrain : chaque cellule prend "
-     "la tuile qui s'accorde à ses voisines, et elles suivent. Échap arrête de peindre. Chaque trait est une étape à annuler."},
-    {"Left drag paints in the view, Shift erases, Ctrl picks; right or middle drag slides the view; Escape stops painting. "
-     "Each stroke is one step to undo.",
-     "Glisser avec le bouton gauche peint dans la vue, Maj efface, Ctrl prélève ; glisser avec le bouton droit ou du milieu "
-     "déplace la vue ; Échap arrête de peindre. Chaque trait est une étape à annuler."},
 
     // The tilesets.
     {"Walked through: grass, decorations, backgrounds", "Se traverse : herbe, décorations, arrière-plans"},
@@ -1518,8 +1464,6 @@ constexpr auto french = std::to_array<EditorText>({
     {"Editing the tileset writes a new one over it.", "Modifier le jeu de tuiles en écrit un nouveau par-dessus."},
     {"Choose a terrain to paint it on the middle, the sides and the corners of the tiles below",
      "Choisissez un terrain pour le peindre sur le milieu, les côtés et les coins des tuiles ci-dessous"},
-    {"Drop sprites from the FileSystem here, or a texture to add a tile for each of its sprites",
-     "Déposez ici des sprites du système de fichiers, ou une texture pour ajouter une tuile par sprite"},
     {"Collision and Occlusion", "Collision et occultation"},
     {"The whole cell hides the 2D lights, its outline joined to those of the cells around: the lights whose shadow mask meets "
      "the occluder mask of the Tilemap",
@@ -1537,10 +1481,6 @@ constexpr auto french = std::to_array<EditorText>({
     {"Manage Tile", "Gérer la tuile"},
     {"Cells painted with it show nothing until a tile takes its number again",
      "Les cellules peintes avec elle ne montrent rien jusqu'à ce qu'une tuile reprenne son numéro"},
-    {"A Tilemap that names this tileset paints its cells with these tiles: select it, then choose a tool under it in the "
-     "inspector.",
-     "Une Tilemap qui nomme ce jeu de tuiles peint ses cellules avec ces tuiles : sélectionnez-la, puis choisissez un outil "
-     "sous elle dans l'inspecteur."},
     {"Tiles ({})", "Tuiles ({})"},
     {"Tile {}", "Tuile {}"},
     {"Frame {}: right-click to remove it", "Image {} : clic droit pour la retirer"},
@@ -1886,6 +1826,139 @@ constexpr auto french = std::to_array<EditorText>({
     {"sprites", "sprites"},
     {"{} {}, under the texture in the FileSystem: drag one into the view or onto a SpriteRenderer.",
      "{} {}, sous la texture dans le système de fichiers : glissez-en un dans la vue ou sur un SpriteRenderer."},
+    // The Tiles panel and the grids of the tilesets.
+    {"Whole Cell", "Cellule entière"},
+    {"Starts from the outline of the cell", "Part du contour de la cellule"},
+    {"Move Layer", "Déplacer le calque"},
+    {"Paint Tiles", "Peindre les tuiles"},
+    {"Shows the Tiles panel: the tools, the tiles, the terrains, the stamps and the layers of the map",
+     "Affiche le panneau Tuiles : les outils, les tuiles, les terrains, les tampons et les calques de la carte"},
+    {"Fit Cells", "Ajuster les cellules"},
+    {"Makes the cells as large as the tiles of the tileset are drawn; isometric cells are half as high as they are wide",
+     "Donne aux cellules la taille à laquelle les tuiles sont dessinées ; les cellules isométriques sont deux fois moins "
+     "hautes que larges"},
+    {"Square", "Carré"},
+    {"Isometric", "Isométrique"},
+    {"Half-Offset Square", "Carré décalé d'une moitié"},
+    {"Hexagon", "Hexagone"},
+    {"Diamond", "Losange"},
+    {"Staggered", "En quinconce"},
+    {"Rows", "Lignes"},
+    {"Fill the Cell", "Remplir la cellule"},
+    {"Size of the Sprite", "Taille du sprite"},
+    {"\nPuts a prefab in its cell", "\nPose un préfabriqué dans sa cellule"},
+    {"Drop sprites from the FileSystem here, a texture to add a tile for each of its sprites, or a prefab to put it in cells",
+     "Déposez ici des sprites du système de fichiers, une texture pour ajouter une tuile par sprite, ou un préfabriqué pour "
+     "le poser dans des cellules"},
+    {"Moves the tile from its place in its cell, in cells: a block whose sides go under its cell takes a y below 0",
+     "Déplace la tuile depuis sa place dans sa cellule, en cellules : un bloc dont les côtés passent sous sa cellule prend un "
+     "y négatif"},
+    {"Y Sort Origin", "Origine du tri en Y"},
+    {"Under a YSort, moves up or down where the tile goes behind the others, in cells",
+     "Sous un YSort, monte ou descend l'endroit où la tuile passe derrière les autres, en cellules"},
+    {"Prefab", "Préfabriqué"},
+    {"Stands in the cell while the game runs, in place of the tile, which shows where it goes in the editor: chests, torches, "
+     "enemies",
+     "Se tient dans la cellule pendant que le jeu tourne, à la place de la tuile, qui montre son emplacement dans l'éditeur : "
+     "coffres, torches, ennemis"},
+    {"A Tilemap that names this tileset paints its cells with these tiles: select it, and the Tiles panel opens under the view.",
+     "Une Tilemap qui nomme ce jeu de tuiles peint ses cellules avec ces tuiles : sélectionnez-la, et le panneau Tuiles "
+     "s'ouvre sous la vue."},
+    {"The shape of the cells of the Tilemaps that name this tileset",
+     "La forme des cellules des Tilemaps qui nomment ce jeu de tuiles"},
+    {"Diamond: x goes up to the right and y up to the left, as a square map turned. Staggered: rows across the screen, every "
+     "other one shifted by half a cell",
+     "Losange : x monte vers la droite et y vers la gauche, comme une carte carrée tournée. En quinconce : des lignes en "
+     "travers de l'écran, une sur deux décalée d'une demi-cellule"},
+    {"Shifted Lines", "Rangs décalés"},
+    {"Every other row is shifted to the right, and hexagons stand on a point; or every other column upwards, and they lie on a "
+     "side",
+     "Une ligne sur deux est décalée vers la droite, et les hexagones tiennent sur une pointe ; ou une colonne sur deux vers "
+     "le haut, et ils reposent sur un côté"},
+    {"Tile Size", "Taille des tuiles"},
+    {"Tiles are stretched over their cell, or as large as their sprite, standing on the bottom of their cell: trees, walls, "
+     "isometric blocks",
+     "Les tuiles sont étirées sur leur cellule, ou de la taille de leur sprite, posées sur le bas de leur cellule : arbres, "
+     "murs, blocs isométriques"},
+    {"Brushes may turn the tiles by quarters: one corner serves the four, and five pieces make every road",
+     "Les pinceaux peuvent tourner les tuiles par quarts : un coin sert aux quatre, et cinq pièces font toutes les routes"},
+    {"Select entities: the tiles are left alone", "Sélectionner des entités : les tuiles ne changent pas"},
+    {"Choose a tile, then paint it in the view.", "Choisissez une tuile, puis peignez-la dans la vue."},
+    {"Drag to paint. Ctrl: pick a tile. Shift: erase.", "Glisser : peindre. Ctrl : prélever une tuile. Maj : effacer."},
+    {"Drag a line of tiles. Ctrl: pick a tile. Shift: erase.",
+     "Glisser : une ligne de tuiles. Ctrl : prélever une tuile. Maj : effacer."},
+    {"Drag a rectangle of tiles. Ctrl: pick a tile. Shift: erase.",
+     "Glisser : un rectangle de tuiles. Ctrl : prélever une tuile. Maj : effacer."},
+    {"Click cells that touch each other to fill them. Shift: empty them.",
+     "Cliquer : remplir les cellules qui se touchent. Maj : les vider."},
+    {"Drag to erase.", "Glisser : effacer."},
+    {"Click a tile, or drag around several, to paint with them.",
+     "Cliquez une tuile, ou entourez-en plusieurs, pour peindre avec elles."},
+    {"Select tiles", "Sélectionner des tuiles"},
+    {"Drag around tiles to select them. Shift: add to the selection.",
+     "Entourez des tuiles pour les sélectionner. Maj : ajouter à la sélection."},
+    {"Stamps", "Tampons"},
+    {"Turn left, by a quarter (Z)", "Tourner à gauche, d'un quart (Z)"},
+    {"Turn right, by a quarter (X)", "Tourner à droite, d'un quart (X)"},
+    {"Mirror from left to right (C)", "Retourner de gauche à droite (C)"},
+    {"Mirror from top to bottom (V)", "Retourner de haut en bas (V)"},
+    {"Scatter: each cell takes one of the tiles chosen by chance, as often as their probability says",
+     "Éparpiller : chaque cellule prend au hasard une des tuiles choisies, aussi souvent que leur probabilité le dit"},
+    {"Map Layers", "Calques"},
+    {"Show the other layers faint while this one is painted", "Estomper les autres calques pendant qu'on peint celui-ci"},
+    {"Bring the layer forward", "Avancer le calque"},
+    {"Send the layer backward", "Reculer le calque"},
+    {"Add an empty layer in front of this one: a Tilemap with the same tileset",
+     "Ajouter un calque vide devant celui-ci : une Tilemap avec le même jeu de tuiles"},
+    {"Paints tiles as they are", "Peint les tuiles telles quelles"},
+    {"Paints terrains, whose tiles join those around", "Peint des terrains, dont les tuiles rejoignent celles d'autour"},
+    {"Paints groups of tiles kept in the tileset", "Peint des groupes de tuiles gardés dans le jeu de tuiles"},
+    {"The image the tiles come from", "L'image d'où viennent les tuiles"},
+    {"The cells painted join every cell of the same terrain around them",
+     "Les cellules peintes rejoignent toutes celles du même terrain autour d'elles"},
+    {"The cells join only those painted before and after them in the stroke: roads, rivers, fences",
+     "Les cellules ne rejoignent que celles peintes avant et après elles dans le trait : routes, rivières, clôtures"},
+    {"The name of the stamp chosen, which game code places it by", "Le nom du tampon choisi, par lequel le code du jeu le pose"},
+    {"Delete the stamp chosen", "Supprimer le tampon choisi"},
+    {"Keep as Stamp", "Garder en tampon"},
+    {"Keeps in the tileset the tiles selected in the view, or those painted with",
+     "Garde dans le jeu de tuiles les tuiles sélectionnées dans la vue, ou celles du pinceau"},
+    {"Give the Tilemap a tileset in the inspector to paint it.",
+     "Donnez un jeu de tuiles à la Tilemap dans l'inspecteur pour la peindre."},
+    {"{} tiles selected. Drag: move. Ctrl: copy. Delete: empty.", "{} tuiles sélectionnées. Glisser : déplacer. Ctrl : copier. Suppr : vider."},
+    {"Choose what to paint with under this.", "Choisissez ci-dessous avec quoi peindre."},
+    {"Its order: the highest is in front", "Son ordre : le plus grand est devant"},
+    {"Tiles without an image", "Tuiles sans image"},
+    {"Terrain set {}", "Ensemble de terrains {}"},
+    {"{} tiles", "{} tuiles"},
+    {"The tileset has no terrain. Select it in the FileSystem: the inspector adds terrain sets and paints them on its tiles.",
+     "Le jeu de tuiles n'a pas de terrain. Sélectionnez-le dans le système de fichiers : l'inspecteur ajoute des ensembles de "
+     "terrains et les peint sur ses tuiles."},
+    {"No stamp yet. Select tiles in the view with the Select tool, or several in the palette, then keep them as a stamp.",
+     "Pas encore de tampon. Sélectionnez des tuiles dans la vue avec l'outil de sélection, ou plusieurs dans la palette, puis "
+     "gardez-les en tampon."},
+    {"The tileset has no tile. Select it in the FileSystem: the inspector adds the sprites of an image.",
+     "Le jeu de tuiles n'a pas de tuile. Sélectionnez-le dans le système de fichiers : l'inspecteur ajoute les sprites d'une "
+     "image."},
+    {"Tile {}: {}", "Tuile {} : {}"},
+    {"Drag: take several tiles. Shift: add one, or leave one out. Wheel: zoom. Middle or right drag: move the image.",
+     "Glisser : prendre plusieurs tuiles. Maj : en ajouter une, ou la retirer. Molette : zoomer. Glisser du bouton du milieu "
+     "ou du droit : déplacer l'image."},
+    {"Open a project to paint its tilemaps.", "Ouvrez un projet pour peindre ses tilemaps."},
+    {"Stop the game to paint its tilemaps.", "Arrêtez le jeu pour peindre ses tilemaps."},
+    {"Select a Tilemap to paint it, or add one from the 2D entities.",
+     "Sélectionnez une Tilemap pour la peindre, ou ajoutez-en une depuis les entités 2D."},
+    // The tilesets drawn in Aseprite files.
+    {"The tiles are those of the Aseprite file, and follow it. A Tilemap can paint with them as they are; collisions, "
+     "terrains, stamps and the shape of the cells are for a tileset of the project, which shows the same drawings.",
+     "Les tuiles sont celles du fichier Aseprite, et le suivent. Une Tilemap peut peindre avec elles telles quelles ; les "
+     "collisions, les terrains, les tampons et la forme des cellules vont dans un jeu de tuiles du projet, qui montre les "
+     "mêmes dessins."},
+    {"Make a Tileset of the Project", "Créer un jeu de tuiles du projet"},
+    {"Writes a .dvxtileset beside the file, with the same tiles under the same numbers: a Tilemap painted with the one can "
+     "take the other",
+     "Écrit un .dvxtileset à côté du fichier, avec les mêmes tuiles sous les mêmes numéros : une Tilemap peinte avec l'un "
+     "peut prendre l'autre"},
 });
 
 } // namespace

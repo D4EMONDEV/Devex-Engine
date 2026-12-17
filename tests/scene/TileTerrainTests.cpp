@@ -3,6 +3,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <algorithm>
+#include <optional>
 #include <random>
 #include <set>
 #include <utility>
@@ -11,6 +13,8 @@
 using devex::asset::noTerrain;
 using devex::asset::TerrainMode;
 using devex::asset::TileData;
+using devex::asset::TileGridShape;
+using devex::asset::TileNeighbor;
 using devex::asset::TilesetData;
 using devex::math::IVec2;
 using devex::scene::TerrainPaint;
@@ -25,12 +29,12 @@ constexpr std::size_t top = 2;
 constexpr std::size_t left = 4;
 constexpr std::size_t bottom = 6;
 
-[[nodiscard]] std::vector<std::size_t> matched(TerrainMode mode)
+[[nodiscard]] std::vector<std::size_t> matched(const TileGridShape& shape, TerrainMode mode)
 {
     std::vector<std::size_t> bits;
     for (std::size_t index = 0; index < devex::asset::tileNeighborCount; ++index)
     {
-        if (devex::asset::matchesNeighbor(mode, static_cast<devex::asset::TileNeighbor>(index)))
+        if (devex::asset::matchesNeighbor(shape, mode, static_cast<TileNeighbor>(index)))
         {
             bits.push_back(index);
         }
@@ -38,12 +42,20 @@ constexpr std::size_t bottom = 6;
     return bits;
 }
 
-// A tile for every pattern of a terrain in the mode, or only those a mirror does not make.
-[[nodiscard]] TilesetData completeTileset(TerrainMode mode, bool mirrorX = false)
+// What the brushes may do to the tiles of a set.
+struct Turns
+{
+    bool mirrorX = false;
+    bool rotate = false;
+};
+
+// A tile for every pattern of a terrain in the mode, or only one of those that a mirror or a turn makes of each other.
+[[nodiscard]] TilesetData completeTileset(TerrainMode mode, const TileGridShape& shape = {}, Turns turns = {})
 {
     TilesetData tileset;
-    tileset.terrainSets.push_back({.mode = mode, .mirrorX = mirrorX, .terrains = {{.name = "Ground"}}});
-    const std::vector<std::size_t> bits = matched(mode);
+    tileset.grid = shape;
+    tileset.terrainSets.push_back({.mode = mode, .mirrorX = turns.mirrorX, .rotate = turns.rotate, .terrains = {{.name = "Ground"}}});
+    const std::vector<std::size_t> bits = matched(shape, mode);
     for (std::uint32_t mask = 0; mask < (1u << bits.size()); ++mask)
     {
         TileData tile{.id = mask + 1, .terrainSet = 0, .terrain = 0};
@@ -52,26 +64,38 @@ constexpr std::size_t bottom = 6;
             tile.terrainBits[bits[index]] = (mask & (1u << index)) != 0 ? 0 : noTerrain;
         }
         // Mirrored across, a tile open on the left and closed on the right gives the other one.
-        if (mirrorX && tile.terrainBits[left] == 0 && tile.terrainBits[right] == noTerrain)
+        if (turns.mirrorX && tile.terrainBits[left] == 0 && tile.terrainBits[right] == noTerrain)
         {
             continue;
         }
-        tileset.tiles.push_back(tile);
+        bool first = true;
+        for (std::size_t quarter = 1; turns.rotate && quarter < 4; ++quarter)
+        {
+            // The same tile turned: only the one whose bits come first is drawn.
+            devex::asset::TerrainBits turned = tile.terrainBits;
+            std::ranges::rotate(turned, turned.begin() + static_cast<std::ptrdiff_t>(quarter * 2));
+            first = first && tile.terrainBits <= turned;
+        }
+        if (first)
+        {
+            tileset.tiles.push_back(tile);
+        }
     }
     return tileset;
 }
 
 // What a cell of a terrain should show: joined to the cells of it across its sides, and at a corner
 // when the three other cells there are of it too.
-[[nodiscard]] TerrainPattern expected(const std::set<std::pair<int, int>>& ground, IVec2 cell, TerrainMode mode)
+[[nodiscard]] TerrainPattern expected(const std::set<std::pair<int, int>>& ground, IVec2 cell, TerrainMode mode, const TileGridShape& shape)
 {
-    const auto has = [&](IVec2 at) { return ground.contains({at.x, at.y}); };
+    const auto has = [&](std::size_t way) {
+        const std::optional<IVec2> at = shape.neighborOf(cell, static_cast<TileNeighbor>(way % devex::asset::tileNeighborCount));
+        return at && ground.contains({at->x, at->y});
+    };
     TerrainPattern pattern{.terrain = 0};
-    for (const std::size_t bit : matched(mode))
+    for (const std::size_t bit : matched(shape, mode))
     {
-        const IVec2 offset = devex::asset::neighborOffset(static_cast<devex::asset::TileNeighbor>(bit));
-        const bool joined = bit % 2 == 0 ? has(cell + offset)
-                                         : has(cell + offset) && has(cell + IVec2{offset.x, 0}) && has(cell + IVec2{0, offset.y});
+        const bool joined = shape.isSide(static_cast<TileNeighbor>(bit)) ? has(bit) : has(bit) && has(bit + 1) && has(bit + 7);
         pattern.bits[bit] = joined ? 0 : noTerrain;
     }
     return pattern;
@@ -86,17 +110,33 @@ constexpr std::size_t bottom = 6;
 
 TEST_CASE("Terrain brushes keep every tile matching its neighbours, however they paint and erase", "[scene][tilemap][terrain]")
 {
-    const auto [mode, mirror] = GENERATE(std::pair{TerrainMode::CornersAndSides, false}, std::pair{TerrainMode::Sides, false},
-                                         std::pair{TerrainMode::Corners, false}, std::pair{TerrainMode::Sides, true});
-    CAPTURE(mode, mirror);
-    const TilesetData tileset = completeTileset(mode, mirror);
+    using devex::asset::TileAxis;
+    using devex::asset::TileLayout;
+    using devex::asset::TileShape;
+    struct Case
+    {
+        TerrainMode mode;
+        Turns turns;
+        TileGridShape shape;
+    };
+    const Case tried = GENERATE(Case{TerrainMode::CornersAndSides, {}, {}}, Case{TerrainMode::Sides, {}, {}}, Case{TerrainMode::Corners, {}, {}},
+                                Case{TerrainMode::Sides, {.mirrorX = true}, {}}, Case{TerrainMode::CornersAndSides, {.rotate = true}, {}},
+                                Case{TerrainMode::Sides, {.rotate = true}, {}}, Case{TerrainMode::CornersAndSides, {}, {TileShape::Isometric}},
+                                Case{TerrainMode::CornersAndSides, {}, {TileShape::Isometric, TileLayout::Staggered}},
+                                Case{TerrainMode::Corners, {}, {TileShape::Isometric, TileLayout::Staggered}},
+                                Case{TerrainMode::Sides, {}, {.shape = TileShape::HalfOffset}},
+                                Case{TerrainMode::CornersAndSides, {}, {.shape = TileShape::Hexagon}},
+                                Case{TerrainMode::Sides, {}, {.shape = TileShape::Hexagon, .axis = TileAxis::Vertical}});
+    const auto [mode, turns, shape] = tried;
+    CAPTURE(mode, turns.mirrorX, turns.rotate, shape.shape, shape.layout, shape.axis);
+    const TilesetData tileset = completeTileset(mode, shape, turns);
     REQUIRE(devex::asset::validate(tileset).has_value());
     TileGrid grid;
     std::set<std::pair<int, int>> ground;
     std::mt19937 random(7);
     std::uniform_int_distribution<int> coordinate(0, 9);
     std::uniform_int_distribution<int> kind(0, 9);
-    bool mirrored = false;
+    bool turned = false;
     for (int step = 0; step < 200; ++step)
     {
         // Single cells, strokes and rectangles, painted or erased.
@@ -133,8 +173,8 @@ TEST_CASE("Terrain brushes keep every tile matching its neighbours, however they
                 CAPTURE(step, x, y);
                 if (ground.contains({x, y}))
                 {
-                    REQUIRE(shown(tileset, grid, {x, y}) == expected(ground, {x, y}, mode));
-                    mirrored = mirrored || (grid.at({x, y}) & devex::scene::tileFlipX) != 0;
+                    REQUIRE(shown(tileset, grid, {x, y}) == expected(ground, {x, y}, mode, shape));
+                    turned = turned || (grid.at({x, y}) & devex::scene::tileTurnMask) != 0;
                 }
                 else
                 {
@@ -143,7 +183,7 @@ TEST_CASE("Terrain brushes keep every tile matching its neighbours, however they
             }
         }
     }
-    CHECK(mirrored == mirror);
+    CHECK(turned == (turns.mirrorX || turns.rotate));
 }
 
 TEST_CASE("Terrains painted into another one meet it with the tiles that name both", "[scene][tilemap][terrain]")
@@ -249,13 +289,13 @@ TEST_CASE("Terrain brushes leave other tiles alone, draw variants by probability
     // The crate is not ground: the cells beside it close towards it.
     CHECK(shown(tileset, grid, {2, 3}).bits[right] == noTerrain);
     CHECK(shown(tileset, grid, {3, 4}).bits[bottom] == noTerrain);
-    std::set<std::uint16_t> middles;
+    std::set<std::uint32_t> middles;
     for (int y = 1; y < 6; ++y)
     {
         middles.insert(grid.at({1, y}));
         middles.insert(grid.at({5, y}));
     }
-    CHECK(middles == std::set<std::uint16_t>{static_cast<std::uint16_t>(middle), 101});
+    CHECK(middles == std::set<std::uint32_t>{static_cast<std::uint32_t>(middle), 101});
 
     // Painting again changes nothing, and a terrain without tiles paints nothing.
     const TileGrid painted = grid;

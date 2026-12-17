@@ -2967,23 +2967,30 @@ The TilemapCollider2D component of an entity, read and written in place: `entity
 
 `static class Tilemaps` in `Devex`
 
-The Tilemap components of the scene: grids of cells painted with the tiles of a tileset. Cell (x, y) covers [x, x + 1) by [y, y + 1) cells from the origin of its entity, y up.
+The Tilemap components of the scene: grids of cells painted with the tiles of a tileset, which gives them their shape. Square cell (x, y) covers [x, x + 1) by [y, y + 1) cells from the origin of its entity, y up; isometric ones go up to the right along x and up to the left along y.
 
 | Member | Description |
 | --- | --- |
 | `const int FlipX = 16384` | The flags of a cell that mirror its tile, above its identifier. |
 | `const int FlipY = 32768` |  |
+| `const int Transposed = 65536` | The flag of a cell whose tile is first swapped across its diagonal, its right becoming its top. |
 | `static Vec3 CellCenter(Entity tilemap, int x, int y)` | The middle of a cell, in the world. |
+| `static int GetCell(Entity tilemap, int x, int y)` | The tile of a cell with the flags that turn it, as SetCell takes it; 0 for none. |
 | `static TileCollision GetCollision(Entity tilemap, int x, int y)` | How the tile of a cell collides, None for an empty cell. |
 | `static string GetData(Entity tilemap, int x, int y)` | What the tileset tells the game of the tile of a cell, such as "water"; empty for none. |
+| `static Entity GetPrefab(Entity tilemap, int x, int y)` | The entity of the prefab that the tile of a cell put there, while the game runs; none when the tile has no prefab or the game destroyed it. |
 | `static int GetTile(Entity tilemap, int x, int y)` | The tile of a cell, its identifier in the tileset; 0 for none. |
+| `static bool PlaceStamp(Entity tilemap, string name, int x, int y)` | Paints a stamp of the tileset around a cell, as the editor does; what it leaves empty stays. False when the tileset has none of that name. |
+| `static void SetCell(Entity tilemap, int x, int y, int cell)` | Paints a cell with a tile and the flags that turn it; 0 empties it. |
 | `static void SetTerrain(Entity tilemap, ReadOnlySpan<(int, int)> cells, int set, int terrain)` | Paints cells with a terrain of a terrain set, or empties them with -1: each cell takes the tile that matches the cells around it, which change their tiles to match in turn, as the Terrain brush of the editor paints. |
 | `static void SetTerrain(Entity tilemap, int x, int y, int set, int terrain)` |  |
 | `static void SetTerrainPath(Entity tilemap, ReadOnlySpan<(int, int)> cells, int set, int terrain)` | The same along a path: each cell joins only the one before it and the one after it, in the order given, as a road or a river does. |
 | `static void SetTile(Entity tilemap, int x, int y, int tile, bool flipX = false, bool flipY = false)` | Paints a cell with a tile of the tileset, mirrored or not; 0 empties it. |
+| `static int Turned(int cell, int quarters)` | A cell whose tile is turned by quarters from how it is, counterclockwise: SetCell(map, x, y, Turned(tile, 1)) lays a tile on its side. |
 | `static (int, int) CellAt(Entity tilemap, Vec3 point)` | The cell under a point of the world. |
 | `static (int, int) FindTerrain(Entity tilemap, string name)` | The terrain set and the terrain of that name in the tileset of the tilemap; (-1, -1) when none has it. |
 | `static (int, int) GetTerrain(Entity tilemap, int x, int y)` | The terrain set of the tile of a cell and the terrain of its middle, as its tileset names them; (-1, -1) for an empty cell or a tile outside the terrains. |
+| `static (int, int)[] GetNeighbors(Entity tilemap, int x, int y)` | The cells across the sides of a cell: four, or six for hexagons and shifted squares. |
 
 ## Time
 

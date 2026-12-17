@@ -579,6 +579,42 @@ struct BlendChoice
 
 } // namespace
 
+std::shared_ptr<const RenderTileBlock> makeTileBlock(std::vector<RenderTile> tiles)
+{
+    auto block = std::make_shared<RenderTileBlock>();
+    block->tiles = std::move(tiles);
+    if (!block->tiles.empty())
+    {
+        block->low = math::Vec2{std::numeric_limits<float>::max()};
+        block->high = math::Vec2{std::numeric_limits<float>::lowest()};
+    }
+    for (const RenderTile& tile : block->tiles)
+    {
+        block->low = math::min(block->low, tile.center - tile.size * 0.5f);
+        block->high = math::max(block->high, tile.center + tile.size * 0.5f);
+    }
+    return block;
+}
+
+std::shared_ptr<const RenderTiles> makeTiles(std::vector<std::shared_ptr<const RenderTileBlock>> blocks, bool overlap)
+{
+    auto tiles = std::make_shared<RenderTiles>();
+    std::erase_if(blocks, [](const std::shared_ptr<const RenderTileBlock>& block) { return block == nullptr || block->tiles.empty(); });
+    tiles->blocks = std::move(blocks);
+    tiles->overlap = overlap;
+    if (!tiles->blocks.empty())
+    {
+        tiles->low = tiles->blocks.front()->low;
+        tiles->high = tiles->blocks.front()->high;
+    }
+    for (const std::shared_ptr<const RenderTileBlock>& block : tiles->blocks)
+    {
+        tiles->low = math::min(tiles->low, block->low);
+        tiles->high = math::max(tiles->high, block->high);
+    }
+    return tiles;
+}
+
 void gatherSprites(const RenderWorld& world, const Frustum& camera, const SpriteResources& resources, SpriteFrame& frame)
 {
     frame.batches.clear();
@@ -586,7 +622,7 @@ void gatherSprites(const RenderWorld& world, const Frustum& camera, const Sprite
     frame.outlined.clear();
     frame.shaders.clear();
     frame.equations.clear();
-    frame.rowTiles.clear();
+    frame.tiles.clear();
     for (std::uint32_t index = 0; index < world.sprites.size(); ++index)
     {
         const RenderSprite& sprite = world.sprites[index];
@@ -608,51 +644,60 @@ void gatherSprites(const RenderWorld& world, const Frustum& camera, const Sprite
     for (std::uint32_t index = 0; index < world.tilemaps.size(); ++index)
     {
         const RenderTilemap& tilemap = world.tilemaps[index];
-        const std::uint32_t end = std::min<std::uint32_t>(tilemap.firstTile + tilemap.tileCount, static_cast<std::uint32_t>(world.tiles.size()));
-        if (tilemap.firstTile >= end)
+        if (tilemap.tiles == nullptr || !camera.intersects(boxOf(tilemap.transform, tilemap.tiles->low, tilemap.tiles->high)))
         {
             continue;
         }
-        math::IVec2 low{std::numeric_limits<std::int32_t>::max()};
-        math::IVec2 high{std::numeric_limits<std::int32_t>::lowest()};
-        for (std::uint32_t tile = tilemap.firstTile; tile < end; ++tile)
+        // Its blocks the camera sees, then their tiles.
+        const auto first = static_cast<std::uint32_t>(frame.tiles.size());
+        for (const std::shared_ptr<const RenderTileBlock>& block : tilemap.tiles->blocks)
         {
-            low = math::min(low, world.tiles[tile].cell);
-            high = math::max(high, world.tiles[tile].cell + math::IVec2{1});
+            if (!camera.intersects(boxOf(tilemap.transform, block->low, block->high)))
+            {
+                continue;
+            }
+            for (const RenderTile& tile : block->tiles)
+            {
+                if (camera.intersects(boxOf(tilemap.transform, tile.center - tile.size * 0.5f, tile.center + tile.size * 0.5f)))
+                {
+                    frame.tiles.push_back(&tile);
+                }
+            }
         }
-        const math::Vec2 lowCorner = math::Vec2(low) * tilemap.cellSize;
-        const math::Vec2 highCorner = math::Vec2(high) * tilemap.cellSize;
-        if (!camera.intersects(boxOf(tilemap.transform, lowCorner, highCorner)))
+        const auto end = static_cast<std::uint32_t>(frame.tiles.size());
+        if (first == end)
         {
             continue;
         }
-        const math::Vec3 center = math::Vec3(tilemap.transform * math::Vec4((lowCorner + highCorner) * 0.5f, 0.0f, 1.0f));
+        const bool rows = tilemap.ySort.group != 0 && tilemap.sortRows;
+        if (rows || tilemap.tiles->overlap)
+        {
+            // The highest first: those lower on the screen stand in front of them.
+            std::stable_sort(frame.tiles.begin() + first, frame.tiles.end(),
+                             [](const RenderTile* a, const RenderTile* b) { return a->ground > b->ground; });
+        }
+        const math::Vec3 center =
+            math::Vec3(tilemap.transform * math::Vec4((tilemap.tiles->low + tilemap.tiles->high) * 0.5f, 0.0f, 1.0f));
         SpriteBatch batch = placeOf(tilemap.layer, tilemap.order, tilemap.ySort, resources.sortDistance(center), resources);
         batch.kind = SpriteSource::Tilemap;
         batch.source = index;
-        if (tilemap.ySort.group == 0 || !tilemap.sortRows)
+        batch.firstTile = first;
+        batch.tileCount = end - first;
+        if (!rows)
         {
             frame.batches.push_back(batch);
             continue;
         }
-        const auto first = static_cast<std::uint32_t>(frame.rowTiles.size());
-        for (std::uint32_t tile = tilemap.firstTile; tile < end; ++tile)
+        for (std::uint32_t at = first; at < end;)
         {
-            frame.rowTiles.push_back(tile);
-        }
-        std::stable_sort(frame.rowTiles.begin() + first, frame.rowTiles.end(),
-                         [&world](std::uint32_t a, std::uint32_t b) { return world.tiles[a].cell.y < world.tiles[b].cell.y; });
-        for (std::uint32_t at = first; at < frame.rowTiles.size();)
-        {
-            const std::int32_t row = world.tiles[frame.rowTiles[at]].cell.y;
+            const float ground = frame.tiles[at]->ground;
             std::uint32_t next = at + 1;
-            while (next < frame.rowTiles.size() && world.tiles[frame.rowTiles[next]].cell.y == row)
+            while (next < end && frame.tiles[next]->ground == ground)
             {
                 ++next;
             }
-            // Where the row meets the ground.
             batch.kind = SpriteSource::TileRow;
-            batch.y = (tilemap.transform * math::Vec4(0.0f, static_cast<float>(row) * tilemap.cellSize.y + tilemap.rowOrigin, 0.0f, 1.0f)).y;
+            batch.y = (tilemap.transform * math::Vec4(0.0f, ground, 0.0f, 1.0f)).y;
             batch.firstTile = at;
             batch.tileCount = next - at;
             frame.batches.push_back(batch);
@@ -727,7 +772,7 @@ void gatherSprites(const RenderWorld& world, const Frustum& camera, const Sprite
         case SpriteSource::Tilemap:
         case SpriteSource::TileRow:
         {
-            // The tiles the camera sees, each filling its cell.
+            // The tiles the camera sees.
             const RenderTilemap& tilemap = world.tilemaps[batch.source];
             const ShaderHandle shader = resources.canvasShader(tilemap.material);
             const BlendChoice blend = blendOf(tilemap.blend, shader, resources);
@@ -735,21 +780,26 @@ void gatherSprites(const RenderWorld& world, const Frustum& camera, const Sprite
                                         (tilemap.unshaded ? spriteUnshaded : 0U);
             const std::uint32_t material = resources.materialIndex(tilemap.material);
             const std::uint32_t parameters = instanceParametersOf(world, tilemap.instanceParameters);
-            const auto drawTile = [&](const RenderTile& tile) {
-                const math::Vec2 corner = math::Vec2(tile.cell) * tilemap.cellSize;
-                if (!camera.intersects(boxOf(tilemap.transform, corner, corner + tilemap.cellSize)))
-                {
-                    return;
-                }
+            for (std::uint32_t at = batch.firstTile; at < batch.firstTile + batch.tileCount; ++at)
+            {
+                const RenderTile& tile = *frame.tiles[at];
                 const std::uint32_t texture = resources.textureSlot(tile.texture);
+                // One swapped across its diagonal is drawn upright, in a plane whose axes are swapped.
+                math::Vec2 size = tile.size;
+                math::Mat4 place = math::translate(math::Mat4{1.0f}, math::Vec3(tile.center - tile.size * 0.5f, 0.0f));
+                if (tile.transposed)
+                {
+                    std::swap(size.x, size.y);
+                    std::swap(place[0], place[1]);
+                }
                 add(
                     GpuSprite{
-                        .world = tilemap.transform * math::translate(math::Mat4{1.0f}, math::Vec3(corner, 0.0f)),
+                        .world = tilemap.transform * place,
                         .uvRect = tile.uvRect,
                         .color = colorOf(tilemap.color, blend),
-                        .size = tilemap.cellSize,
+                        .size = size,
                         .pivot = math::Vec2{0.0f},
-                        .naturalSize = tilemap.cellSize,
+                        .naturalSize = size,
                         .texture = texture,
                         .flags = flags,
                         .objectId = tilemap.objectId,
@@ -759,19 +809,6 @@ void gatherSprites(const RenderWorld& world, const Frustum& camera, const Sprite
                         .instanceParameters = parameters,
                     },
                     tile.texture.isValid() && texture == noParticleTexture, tilemap.outlined, shader, blend.equation);
-            };
-            if (batch.kind == SpriteSource::TileRow)
-            {
-                for (std::uint32_t at = batch.firstTile; at < batch.firstTile + batch.tileCount; ++at)
-                {
-                    drawTile(world.tiles[frame.rowTiles[at]]);
-                }
-                break;
-            }
-            const std::uint32_t end = std::min<std::uint32_t>(tilemap.firstTile + tilemap.tileCount, static_cast<std::uint32_t>(world.tiles.size()));
-            for (std::uint32_t index = tilemap.firstTile; index < end; ++index)
-            {
-                drawTile(world.tiles[index]);
             }
             break;
         }

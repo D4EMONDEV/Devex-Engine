@@ -487,6 +487,11 @@ void handleKeys(ToolsState& state, scene::Scene& scene)
         return;
     }
     const auto pressed = [&state](Shortcut shortcut) { return shortcutPressed(state.input, state.shortcuts, shortcut); };
+    // A tool of the entities puts down the one of the tiles.
+    if (pressed(Shortcut::SelectTool) || pressed(Shortcut::MoveTool) || pressed(Shortcut::RotateTool) || pressed(Shortcut::ScaleTool))
+    {
+        state.tilePainter.tool = TileTool::None;
+    }
     if (pressed(Shortcut::SelectTool))
     {
         state.tool = EditorTool::Select;
@@ -503,7 +508,7 @@ void handleKeys(ToolsState& state, scene::Scene& scene)
     {
         state.tool = EditorTool::Scale;
     }
-    if (pressed(Shortcut::ToggleLocalSpace))
+    if (pressed(Shortcut::ToggleLocalSpace) && !state.tilePainter.takesKeys)
     {
         state.gizmo.space = state.gizmo.space == GizmoSpace::World ? GizmoSpace::Local : GizmoSpace::World;
     }

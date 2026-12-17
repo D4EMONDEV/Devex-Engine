@@ -547,6 +547,29 @@ public class Tiler : Component
     }
 }
 
+// Turns tiles, puts a stamp, and looks at what is around a cell of the tilemap of its entity.
+public class Stamper : Component
+{
+    public int Laid;
+    public int Around;
+    public int FirstX;
+    public bool Placed;
+    public bool Missing;
+    public bool NoPrefab;
+
+    public override void Update(float delta)
+    {
+        Tilemaps.SetCell(Entity, 0, 0, Tilemaps.Turned(3, 1));
+        Laid = Tilemaps.GetCell(Entity, 0, 0);
+        (int X, int Y)[] neighbors = Tilemaps.GetNeighbors(Entity, 1, 1);
+        Around = neighbors.Length;
+        FirstX = neighbors[0].X;
+        Placed = Tilemaps.PlaceStamp(Entity, "Pair", 5, 1);
+        Missing = Tilemaps.PlaceStamp(Entity, "House", 5, 1);
+        NoPrefab = !Tilemaps.GetPrefab(Entity, 0, 0).IsValid;
+    }
+}
+
 // Paints terrains on the tilemap of its entity, and reads them back.
 public class TerrainPainter : Component
 {

@@ -364,11 +364,14 @@ TEST_CASE("Extraction draws the tiles of tilemaps, animated and mirrored", "[run
     CHECK(drawn.objectId == level.index + 1);
     CHECK(drawn.layer == -1);
     CHECK(drawn.order == -1);
-    CHECK(drawn.cellSize == devex::math::Vec2{0.5f, 0.5f});
     CHECK(drawn.transform[3].x == 1.0f);
-    REQUIRE(drawn.tileCount == 3);
+    REQUIRE(drawn.tiles != nullptr);
+    REQUIRE(drawn.tiles->blocks.size() == 1);
+    CHECK(drawn.tiles->high == devex::math::Vec2{1.5f, 0.5f});
+    const std::vector<devex::render::RenderTile>& tiles = drawn.tiles->blocks.front()->tiles;
+    REQUIRE(tiles.size() == 3);
     const auto tileAt = [&](int x) {
-        return *std::ranges::find(world.tiles, devex::math::IVec2{x, 0}, &devex::render::RenderTile::cell);
+        return *std::ranges::find(tiles, devex::math::Vec2{0.5f * static_cast<float>(x) + 0.25f, 0.25f}, &devex::render::RenderTile::center);
     };
     CHECK(tileAt(0).uvRect == devex::math::Vec4{0.0f, 0.0f, 0.25f, 1.0f});
     CHECK(tileAt(1).uvRect == devex::math::Vec4{0.25f, 0.0f, 0.0f, 1.0f});
@@ -379,7 +382,33 @@ TEST_CASE("Extraction draws the tiles of tilemaps, animated and mirrored", "[run
     devex::scene::setTile(scene.get<devex::scene::Tilemap>(level), {2, 0}, 0);
     devex::render::RenderWorld still;
     CHECK_FALSE(devex::runtime::extractTilemaps(scene, assets, {.layers = {"Back", "Default"}}, 0.6, still));
-    CHECK(still.tiles.size() == 2);
+    REQUIRE(still.tilemaps.size() == 1);
+    CHECK(still.tilemaps.front().tiles->blocks.front()->tiles.size() == 2);
+
+    // Kept from a frame to the next: only the block that changes is made again.
+    devex::scene::Tilemap& edited = scene.get<devex::scene::Tilemap>(level);
+    devex::scene::setTile(edited, {40, 0}, 1);
+    devex::runtime::TilemapCache cache;
+    const auto extract = [&](double seconds, bool playing = false) {
+        devex::render::RenderWorld drawnWorld;
+        static_cast<void>(devex::runtime::extractTilemaps(scene, assets, {.layers = {"Default"}}, seconds, drawnWorld, cache, playing));
+        return drawnWorld.tilemaps.empty() ? nullptr : drawnWorld.tilemaps.front().tiles;
+    };
+    const auto first = extract(0.0);
+    CHECK(cache.blocksMade() == 2);
+    CHECK(extract(0.1) == first);
+    CHECK(cache.blocksMade() == 2);
+    devex::scene::setTile(edited, {41, 0}, 1);
+    const auto painted = extract(0.2);
+    CHECK(cache.blocksMade() == 3);
+    CHECK(painted->blocks[0] == first->blocks[0]);
+    CHECK(painted->blocks[1] != first->blocks[1]);
+    // The water moves: its block is made again on each of its frames, and the others stay.
+    devex::scene::setTile(edited, {2, 0}, 2);
+    static_cast<void>(extract(0.0));
+    const std::uint64_t made = cache.blocksMade();
+    static_cast<void>(extract(0.6));
+    CHECK(cache.blocksMade() == made + 1);
 }
 
 TEST_CASE("Code changes materials while the game runs, and objects give their instance uniforms", "[runtime][assets][gpu][shader]")

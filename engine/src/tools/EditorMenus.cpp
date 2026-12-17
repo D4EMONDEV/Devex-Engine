@@ -208,6 +208,7 @@ void addPanelEntries(ToolsState& state, std::vector<MenuEntry>& entries)
                                tools.focusAnimator |= shown == &ToolsState::showAnimator && tools.showAnimator;
                                tools.focusShaderGraph |= shown == &ToolsState::showShaderGraph && tools.showShaderGraph;
                                tools.focusSprites |= shown == &ToolsState::showSprites && tools.showSprites;
+                               tools.focusTiles |= shown == &ToolsState::showTiles && tools.showTiles;
                                tools.focusTranslations |= shown == &ToolsState::showTranslations && tools.showTranslations;
                            }});
     };
@@ -218,6 +219,7 @@ void addPanelEntries(ToolsState& state, std::vector<MenuEntry>& entries)
     panel(animatorWindow, &ToolsState::showAnimator);
     panel(shaderGraphWindow, &ToolsState::showShaderGraph);
     panel(spritesWindow, &ToolsState::showSprites);
+    panel(tilesWindow, &ToolsState::showTiles);
     panel(translationsWindow, &ToolsState::showTranslations);
     panel(consoleWindow, &ToolsState::showConsole);
     panel(statisticsWindow, &ToolsState::showStatistics);

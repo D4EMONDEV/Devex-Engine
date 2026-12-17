@@ -2,8 +2,10 @@
 
 #include "EditorLanguage.hpp"
 #include "InspectorUi.hpp"
+#include "TilePainting.hpp"
 
 #include <devex/asset/SpriteData.hpp>
+#include <devex/runtime/SceneExtraction.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -14,7 +16,16 @@ namespace devex::tools::detail
 namespace
 {
 
-std::vector<math::Vec2> rectangle() { return {{0, 0}, {1, 0}, {1, 1}, {0, 1}}; }
+// The whole cell.
+std::vector<math::Vec2> cellOutline(const asset::TileGridShape& grid)
+{
+    if (grid.shape == asset::TileShape::Square || grid.shape == asset::TileShape::HalfOffset)
+        return {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    std::vector<math::Vec2> points = grid.outline();
+    for (math::Vec2& point : points)
+        point += 0.5f;
+    return points;
+}
 
 } // namespace
 
@@ -57,11 +68,11 @@ void TileCollisionEditor::build(InspectorUi& ui, EditorUiKit& kit, Section& sect
     const auto drawActions = ui.actions(&section);
     ui.scene().get<scene::UiLayout>(drawActions).equalSize = true;
     m_draw = ui.action(kit, drawActions, std::nullopt, "Draw");
-    m_rectangle = ui.action(kit, drawActions, std::nullopt, "Rectangle");
+    m_rectangle = ui.action(kit, drawActions, std::nullopt, "Whole Cell");
     m_finish = ui.action(kit, drawActions, std::nullopt, "Finish");
     ui.tooltip(m_draw.entity,
                "Starts a new outline: click to place points, then click the first point or Finish");
-    ui.tooltip(m_rectangle.entity, "Starts from a rectangle covering the whole cell");
+    ui.tooltip(m_rectangle.entity, "Starts from the outline of the cell");
     ui.tooltip(m_finish.entity, "Closes the outline; Apply saves it to the tileset");
 
     m_preview = ui.add(section.card, "Collision Preview", rects::wide(m_side + ui.pad * 4));
@@ -80,6 +91,8 @@ void TileCollisionEditor::build(InspectorUi& ui, EditorUiKit& kit, Section& sect
         grid = ui.add(m_canvas, "Grid", rects::whole());
         ui.scene().add<scene::UiLine>(grid, scene::UiLine{.width = 1.0f});
     }
+    m_cell = ui.add(m_canvas, "Cell", rects::whole());
+    ui.scene().add<scene::UiLine>(m_cell, scene::UiLine{.width = 1.0f, .closed = true});
     m_outline = ui.add(m_canvas, "Collision Outline", rects::whole());
     ui.scene().add<scene::UiLine>(m_outline, scene::UiLine{.width = 2.0f});
     for (auto& handle : m_handles)
@@ -108,37 +121,67 @@ void TileCollisionEditor::sync(InspectorUi& ui, ToolsState& state, const asset::
     if (m_saved.points != tile.collisionPoints || m_saved.oneWay != tile.collisionOneWay)
         restore(tile);
     const auto& colors = themeColors();
-    // The tile image fills the cell, just as the Tilemap stretches it to Cell Size at runtime.
     ui.showSprite(m_image, tile.spriteAt(0));
+    // The cell as the Tilemap has it, and the tile as it is drawn over it.
+    const asset::TilesetData& tileset = state.tilesetEditor.tileset;
+    const bool square = tileset.grid.shape == asset::TileShape::Square;
+    const math::Vec2 cell = square && tileset.fit == asset::TileFit::Cell       ? math::Vec2{1.0f}
+                            : state.tilePainter.tileset == state.tilesetEditor.asset ? math::max(math::abs(state.tilePainter.cellSize), math::Vec2{0.001f})
+                                                                                     : cellSizeFor(state, tileset).value_or(math::Vec2{1.0f});
+    math::Vec2 low{0.0f};
+    math::Vec2 high{1.0f};
     m_pixels = {16, 16};
     if (state.sprites)
         if (const auto sprite = state.sprites(tile.spriteAt(0)))
-            m_pixels = {static_cast<float>(std::max(sprite->width, 1u)),
-                        static_cast<float>(std::max(sprite->height, 1u))};
+        {
+            const math::Vec2 pixels{static_cast<float>(std::max(sprite->width, 1u)), static_cast<float>(std::max(sprite->height, 1u))};
+            const runtime::TileBox box = runtime::tileBox(tileset, tile, cell, {.cell = math::IVec2{0}, .value = tile.id}, sprite->size());
+            // From the bottom left corner of the box of the cell, in cells.
+            const math::Vec2 corner = tileset.grid.middleOf(math::IVec2{0}) - 0.5f;
+            low = (box.center - box.size * 0.5f) / cell - corner;
+            high = low + box.size / cell;
+            // The pixels of the sprite across a cell.
+            const math::Vec2 across = pixels / math::max(high - low, math::Vec2{0.001f});
+            m_pixels = {std::max(std::round(across.x), 1.0f), std::max(std::round(across.y), 1.0f)};
+        }
     const float available =
         std::max(ui.panel.size().x - ui.font * 0.6f - 8.0f - ui.pad * 4.0f, 32.0f);
     m_side = std::min(available, ui.font * 20.0f);
+    auto& picture = ui.scene().get<scene::UiRect>(m_image);
+    picture.anchorMin = {low.x, 1.0f - high.y};
+    picture.anchorMax = {high.x, 1.0f - low.y};
+    const math::Vec2 from = math::min(low, math::Vec2{0.0f});
+    const math::Vec2 to = math::max(high, math::Vec2{1.0f});
+    const math::Vec2 whole = (to - from) * cell;
+    m_extent = cell * (m_side / std::max(whole.x, whole.y));
+    const float tall = (to.y - from.y) * m_extent.y;
     auto& preview = ui.scene().get<scene::UiRect>(m_preview);
-    preview.offsetMax.y = preview.offsetMin.y + m_side + ui.pad * 4;
+    preview.offsetMax.y = preview.offsetMin.y + tall + ui.pad * 4;
     auto& canvas = ui.scene().get<scene::UiRect>(m_canvas);
-    canvas.offsetMin = {-m_side * 0.5f, ui.pad * 2};
-    canvas.offsetMax = {m_side * 0.5f, ui.pad * 2 + m_side};
+    canvas.offsetMin = {-(from.x + to.x) * 0.5f * m_extent.x, ui.pad * 2 + (to.y - 1.0f) * m_extent.y};
+    canvas.offsetMax = canvas.offsetMin + m_extent;
+    const auto inCanvas = [this](math::Vec2 point) { return math::Vec2{point.x * m_extent.x, (1 - point.y) * m_extent.y}; };
     for (std::size_t i = 0; i < 7; ++i)
     {
-        const float at = static_cast<float>(i + 1) * m_side / 8;
+        const float at = static_cast<float>(i + 1) / 8;
         auto& vertical = ui.scene().get<scene::UiLine>(m_grid[i]);
         auto& horizontal = ui.scene().get<scene::UiLine>(m_grid[i + 7]);
-        vertical.points = {{at, 0}, {at, m_side}};
-        horizontal.points = {{0, at}, {m_side, at}};
+        vertical.points = {{at * m_extent.x, 0}, {at * m_extent.x, m_extent.y}};
+        horizontal.points = {{0, at * m_extent.y}, {m_extent.x, at * m_extent.y}};
         vertical.color = horizontal.color =
             linearColor(math::Vec4(colors.textDim.x, colors.textDim.y, colors.textDim.z, 0.2f));
     }
+    auto& edges = ui.scene().get<scene::UiLine>(m_cell);
+    edges.points.clear();
+    for (const auto point : square ? std::vector<math::Vec2>{} : cellOutline(tileset.grid))
+        edges.points.push_back(inCanvas(point));
+    edges.color = linearColor(colors.textDim);
     const auto valid = asset::validateTileCollision(m_draft.points);
     const auto color = linearColor(valid && m_draft.closed ? colors.physics : colors.error);
     auto& outline = ui.scene().get<scene::UiLine>(m_outline);
     outline.points.clear();
     for (const auto point : m_draft.points)
-        outline.points.push_back({point.x * m_side, (1 - point.y) * m_side});
+        outline.points.push_back(inCanvas(point));
     outline.closed = m_draft.closed;
     outline.color = color;
     const float half = std::max(std::round(ui.font * 0.32f), 3.0f);
@@ -180,7 +223,7 @@ void TileCollisionEditor::sync(InspectorUi& ui, ToolsState& state, const asset::
     ui.enable(m_redoButton, !m_redo.empty());
 }
 
-bool TileCollisionEditor::answer(InspectorUi& ui, const ToolsState&, asset::TileData& tile)
+bool TileCollisionEditor::answer(InspectorUi& ui, const ToolsState& state, asset::TileData& tile)
 {
     const auto& world = ui.panel.world();
     const auto& input = ui.panel.input();
@@ -194,7 +237,7 @@ bool TileCollisionEditor::answer(InspectorUi& ui, const ToolsState&, asset::Tile
     if (world.wasClicked(m_rectangle.entity))
     {
         remember();
-        m_draft.points = rectangle();
+        m_draft.points = cellOutline(state.tilesetEditor.tileset.grid);
         m_draft.closed = true;
         m_selected.reset();
     }

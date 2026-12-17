@@ -135,7 +135,7 @@ struct SpriteBatch
     float blockDistance = 0.0f;
     SpriteSource kind = SpriteSource::Sprite;
     std::uint32_t source = 0;
-    // The tiles of a row, among those gatherSprites sorted by row.
+    // The tiles of a tilemap or of a row of it, among SpriteFrame::tiles.
     std::uint32_t firstTile = 0;
     std::uint32_t tileCount = 0;
     // Where it is among the sprites of the frame.
@@ -164,8 +164,8 @@ struct SpriteFrame
     std::vector<std::uint8_t> outlined;
     std::vector<ShaderHandle> shaders;
     std::vector<SpriteEquation> equations;
-    // The tiles of the tilemaps whose rows sort by themselves, row after row.
-    std::vector<std::uint32_t> rowTiles;
+    // The tiles the camera sees, map after map, in their own drawing order. They belong to the world.
+    std::vector<const RenderTile*> tiles;
 };
 
 // What the backend knows of its own resources: where a texture sits for the shaders (noParticleTexture until it is ready),

@@ -771,11 +771,11 @@ TEST_CASE("Tile polygons follow cell mirrors and keep custom cells out of rectan
     tiles.tiles[0].collisionPoints = {{0, 0}, {1, 0}, {1, 1}};
     tiles.tiles[0].collisionOneWay = true;
     for (const auto flags :
-         {std::uint16_t{0}, devex::scene::tileFlipX, devex::scene::tileFlipY,
-          static_cast<std::uint16_t>(devex::scene::tileFlipX | devex::scene::tileFlipY)})
+         {std::uint32_t{0}, devex::scene::tileFlipX, devex::scene::tileFlipY,
+          devex::scene::tileFlipX | devex::scene::tileFlipY})
     {
         devex::scene::TileGrid grid;
-        grid.set({-3, 2}, static_cast<std::uint16_t>(1 | flags));
+        grid.set({-3, 2}, 1 | flags);
         CHECK(devex::physics2d::tileRectangles(grid, [](auto)
                                                { return devex::asset::TileCollision::Polygon; })
                   .empty());
@@ -818,7 +818,7 @@ TEST_CASE("Custom tile physics uses the outline, cell size, mirrors and reloaded
     CHECK(slope->entity == level);
     CHECK(slope->point.y == Catch::Approx(-0.5f).margin(restingMargin));
     CHECK_FALSE(world->raycast({10.5f, 2}, {0, -1}, 1.5f));
-    grid.set({0, 0}, static_cast<std::uint16_t>(1 | devex::scene::tileFlipX));
+    grid.set({0, 0}, 1 | devex::scene::tileFlipX);
     grid.write(scene.get<devex::scene::Tilemap>(level));
     simulate(*world, scene, stepSeconds);
     const auto mirrored = world->raycast({11, 5}, {0, -1}, 10);
@@ -954,4 +954,119 @@ TEST_CASE("A wall stops a 2D character carried against it", "[physics2d][platfor
     simulate(*world, scene, 2.0, nullptr, [&] { scene.get<devex::scene::Transform>(platform).position.x += 2.0f * static_cast<float>(stepSeconds); });
     const float radius = scene.get<devex::scene::CharacterController2D>(hero).radius;
     CHECK(positionOf(scene, hero).x <= 2.0f - radius + 0.05f);
+}
+
+TEST_CASE("Solid tiles collide by the shape of their cells, merged where they line up", "[physics2d][tilecollision]")
+{
+    using devex::asset::TileGridShape;
+    using devex::asset::TileLayout;
+    using devex::asset::TileShape;
+    devex::asset::TilesetData tiles;
+    tiles.tiles = {{.id = 1, .collision = devex::asset::TileCollision::Full}, {.id = 2, .collision = devex::asset::TileCollision::Top}};
+    devex::scene::TileGrid field;
+    for (int y = 0; y < 4; ++y)
+    {
+        for (int x = 0; x < 3; ++x)
+        {
+            field.set({x, y}, 1);
+        }
+    }
+    const auto areaOf = [](const devex::physics2d::TilePolygon& polygon) {
+        float twice = 0.0f;
+        for (std::size_t index = 0; index < polygon.points.size(); ++index)
+        {
+            const Vec2 a = polygon.points[index];
+            const Vec2 b = polygon.points[(index + 1) % polygon.points.size()];
+            twice += a.x * b.y - b.x * a.y;
+        }
+        return twice * 0.5f;
+    };
+    struct Expected
+    {
+        TileGridShape shape;
+        std::size_t solids;
+        // The share of the box of a cell its shape fills.
+        float filled;
+    };
+    for (const auto& [shape, solids, filled] :
+         {Expected{{}, 1, 1.0f}, Expected{{TileShape::Isometric}, 1, 0.5f}, Expected{{.shape = TileShape::HalfOffset}, 4, 1.0f},
+          Expected{{.shape = TileShape::HalfOffset, .axis = devex::asset::TileAxis::Vertical}, 3, 1.0f}, Expected{{.shape = TileShape::Hexagon}, 12, 0.75f}})
+    {
+        CAPTURE(shape.shape, shape.axis);
+        tiles.grid = shape;
+        const auto found = devex::physics2d::tileSolids(field, tiles);
+        CHECK(found.size() == solids);
+        float area = 0.0f;
+        for (const devex::physics2d::TilePolygon& polygon : found)
+        {
+            CHECK_FALSE(polygon.oneWay);
+            // Counterclockwise, whatever the shape.
+            CHECK(areaOf(polygon) > 0.0f);
+            area += areaOf(polygon);
+        }
+        CHECK(area == Catch::Approx(12.0f * filled));
+    }
+    // Staggered diamonds cover as much, each in its place.
+    tiles.grid = {TileShape::Isometric, TileLayout::Staggered};
+    float area = 0.0f;
+    for (const devex::physics2d::TilePolygon& polygon : devex::physics2d::tileSolids(field, tiles))
+    {
+        area += areaOf(polygon);
+        for (const Vec2 point : polygon.points)
+        {
+            CHECK(point.x >= 0.0f);
+            CHECK(point.x <= 3.5f);
+            CHECK(point.y >= 0.0f);
+            CHECK(point.y <= 2.5f);
+        }
+    }
+    CHECK(area == Catch::Approx(6.0f));
+    // Ledges stay ledges where rows are straight, and are solid on diamonds, which have no top side.
+    devex::scene::TileGrid ledge;
+    ledge.set({0, 0}, 2);
+    CHECK(devex::physics2d::tileSolids(ledge, tiles).front().oneWay == false);
+    tiles.grid = {};
+    CHECK(devex::physics2d::tileSolids(ledge, tiles).front().oneWay);
+}
+
+TEST_CASE("Painting a cell of a large map leaves what rests elsewhere on it in contact", "[physics2d][tilecollision]")
+{
+    auto sources = std::make_shared<Tilesets>();
+    const auto id = devex::asset::AssetId::generate();
+    auto data = std::make_shared<devex::asset::TilesetData>();
+    data->tiles = {{.id = 1, .collision = devex::asset::TileCollision::Full}};
+    (*sources)[id] = data;
+    Scene scene;
+    const auto level = scene.createEntity("Level");
+    scene.add<devex::scene::Transform>(level);
+    devex::scene::Tilemap map{.tileset = id};
+    devex::scene::TileGrid grid;
+    // Wider than two parts of the collider.
+    for (int x = -20; x < 180; ++x)
+    {
+        grid.set({x, 0}, 1);
+    }
+    grid.write(map);
+    scene.add<devex::scene::Tilemap>(level, map);
+    scene.add<devex::scene::TilemapCollider2D>(level);
+    const Entity crate = addBox(scene, "Crate", {10.0f, 1.6f}, {1.0f, 1.0f}, BodyType::Dynamic);
+    const Entity far = addBox(scene, "Far", {150.0f, 1.6f}, {1.0f, 1.0f}, BodyType::Dynamic);
+    const auto world = makeWorld({}, sources);
+    std::vector<devex::physics2d::Contact> contacts;
+    simulate(*world, scene, 1.0, &contacts);
+    CHECK(positionOf(scene, crate).y == Catch::Approx(1.5f).margin(restingMargin));
+    contacts.clear();
+    // The ground opens under the far one: it falls, and the other does not notice.
+    devex::scene::Tilemap& painted = scene.get<devex::scene::Tilemap>(level);
+    for (int x = 148; x < 153; ++x)
+    {
+        devex::scene::setTile(painted, {x, 0}, 0);
+    }
+    simulate(*world, scene, 1.0, &contacts);
+    CHECK(positionOf(scene, far).y < -1.0f);
+    CHECK(positionOf(scene, crate).y == Catch::Approx(1.5f).margin(restingMargin));
+    CHECK(std::ranges::none_of(contacts, [&](const devex::physics2d::Contact& contact) { return contact.involves(crate); }));
+    CHECK(std::ranges::any_of(contacts, [&](const devex::physics2d::Contact& contact) {
+        return contact.involves(far) && contact.phase == devex::physics2d::ContactPhase::End;
+    }));
 }

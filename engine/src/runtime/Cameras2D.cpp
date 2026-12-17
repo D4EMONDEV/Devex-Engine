@@ -145,17 +145,10 @@ using Box = std::pair<math::Vec2, math::Vec2>;
     return boxOf(sprite.transform, -extent, extent);
 }
 
-[[nodiscard]] Box boxOf(const render::RenderWorld& world, const render::RenderTilemap& tilemap)
+[[nodiscard]] Box boxOf(const render::RenderWorld&, const render::RenderTilemap& tilemap)
 {
-    math::IVec2 low{std::numeric_limits<std::int32_t>::max()};
-    math::IVec2 high{std::numeric_limits<std::int32_t>::lowest()};
-    const std::size_t end = std::min(std::size_t{tilemap.firstTile} + tilemap.tileCount, world.tiles.size());
-    for (std::size_t tile = tilemap.firstTile; tile < end; ++tile)
-    {
-        low = math::min(low, world.tiles[tile].cell);
-        high = math::max(high, world.tiles[tile].cell + math::IVec2{1});
-    }
-    return boxOf(tilemap.transform, math::Vec2(low) * tilemap.cellSize, math::Vec2(high) * tilemap.cellSize);
+    return tilemap.tiles != nullptr ? boxOf(tilemap.transform, tilemap.tiles->low, tilemap.tiles->high)
+                                    : boxOf(tilemap.transform, math::Vec2{0.0f}, math::Vec2{0.0f});
 }
 
 [[nodiscard]] Box boxOf(const render::RenderWorld&, const render::RenderShape& shape)

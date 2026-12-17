@@ -93,7 +93,7 @@ struct GameView2D;
 // YSort, Line2D, Polygon2D, AnimationPlayer, TwoBoneIk, ChainIk and LookAtIk components, the renderers the blend shapes, sprite
 // animations the time each frame stays, the lights their size, the renderers whether they cast shadows and take part in the global
 // illumination, the scene and RenderWorld the GlobalIllumination, the rendering of phones whether they have it, and SystemContext
-// the view of the game.
+// the view of the game; the cells of the tilemaps 32 bits, and the tilesets the shape of their cells, their stamps and their prefabs.
 inline constexpr std::uint32_t gameApiVersion = 72;
 
 enum class SystemPhase : std::uint8_t

@@ -3,6 +3,7 @@
 #include <devex/core/Export.hpp>
 
 #include <devex/asset/AssetId.hpp>
+#include <devex/asset/TileGeometry.hpp>
 #include <devex/core/Error.hpp>
 #include <devex/math/Math.hpp>
 
@@ -54,32 +55,28 @@ enum class TerrainMode : std::uint8_t
     Sides = 2,
 };
 
+// The size tiles are drawn at. The values are stored in cooked files: never reorder them.
+enum class TileFit : std::uint8_t
+{
+    // Stretched over the box of their cell.
+    Cell = 0,
+    // As large as their sprite, standing on the bottom of their cell: trees, walls, isometric blocks.
+    Sprite = 1,
+};
+
+[[nodiscard]] DEVEX_API std::string_view toString(TileFit fit) noexcept;
+[[nodiscard]] DEVEX_API std::optional<TileFit> parseTileFit(std::string_view text) noexcept;
+
 [[nodiscard]] DEVEX_API std::string_view toString(TerrainMode mode) noexcept;
 [[nodiscard]] DEVEX_API std::optional<TerrainMode> parseTerrainMode(std::string_view text) noexcept;
 
-// The sides and corners of a tile, counterclockwise from the right, y up: sides are even.
-enum class TileNeighbor : std::uint8_t
-{
-    Right = 0,
-    TopRight = 1,
-    Top = 2,
-    TopLeft = 3,
-    Left = 4,
-    BottomLeft = 5,
-    Bottom = 6,
-    BottomRight = 7,
-};
-
-inline constexpr std::size_t tileNeighborCount = 8;
-
-// The cell across a side or a corner, from the cell.
-[[nodiscard]] DEVEX_API math::IVec2 neighborOffset(TileNeighbor neighbor) noexcept;
-// Whether the tiles of a terrain set in that mode name the terrain at that side or corner.
-[[nodiscard]] DEVEX_API bool matchesNeighbor(TerrainMode mode, TileNeighbor neighbor) noexcept;
+// Whether the tiles of a terrain set in that mode name the terrain at that side or corner of their cell. Cells with six sides match
+// them whatever the mode.
+[[nodiscard]] DEVEX_API bool matchesNeighbor(const TileGridShape& grid, TerrainMode mode, TileNeighbor neighbor) noexcept;
 
 // No terrain: an empty side of a tile, or a tile outside the terrain sets.
 inline constexpr std::int32_t noTerrain = -1;
-// The terrains of the sides and corners of a tile, by TileNeighbor.
+// The terrains of the sides and corners of a tile, by TileNeighbor: what its cell has at each, as it is seen.
 using TerrainBits = std::array<std::int32_t, tileNeighborCount>;
 inline constexpr TerrainBits noTerrainBits{noTerrain, noTerrain, noTerrain, noTerrain,
                                            noTerrain, noTerrain, noTerrain, noTerrain};
@@ -101,6 +98,8 @@ struct DEVEX_API TerrainSetData
     // Whether the brushes may mirror the tiles, so that an edge drawn once serves both sides.
     bool mirrorX = false;
     bool mirrorY = false;
+    // Whether they may turn them by quarters, on square cells: one corner serves the four.
+    bool rotate = false;
     std::vector<TerrainData> terrains;
 
     bool operator==(const TerrainSetData&) const = default;
@@ -138,26 +137,57 @@ struct DEVEX_API TileData
     std::vector<math::Vec2> collisionPoints;
     bool collisionOneWay = false;
 
+    // A prefab that stands in the cell while the game runs, in place of the tile: a chest, a torch, an enemy. The tile shows its
+    // place in the editor.
+    AssetId prefab;
+    // Moves the tile from its place in its cell, in cells: to the right and up.
+    math::Vec2 offset{0.0f};
+    // Under a Y sort, what is added to the height its row sorts at, in cells.
+    float ySortOrigin = 0.0f;
+
     // The sprite shown at a time, in seconds.
     [[nodiscard]] AssetId spriteAt(double seconds) const noexcept;
 
     bool operator==(const TileData&) const = default;
 };
 
+// Cells painted at once: a house, a tree of several tiles. Its cells are those around the cell (0, 0), as the tilemaps hold them,
+// and what is empty leaves the map as it is.
+struct DEVEX_API TileStamp
+{
+    std::string name;
+    std::vector<std::pair<math::IVec2, std::uint32_t>> cells;
+
+    bool operator==(const TileStamp&) const = default;
+};
+
+inline constexpr std::size_t maxStamps = 1024;
+inline constexpr std::size_t maxStampCells = 65536;
+
 struct DEVEX_API TilesetData
 {
+    // The shape of the cells of its tilemaps, and the size its tiles are drawn at.
+    TileGridShape grid;
+    TileFit fit = TileFit::Cell;
     std::vector<TileData> tiles;
+    std::vector<TileStamp> stamps;
     std::vector<TerrainSetData> terrainSets;
 
     // Null when no tile has the identifier.
     [[nodiscard]] const TileData* find(std::uint32_t id) const noexcept;
     // The identifier a new tile takes: one more than the largest.
     [[nodiscard]] std::uint32_t nextId() const noexcept;
+    // Null when no stamp has the name.
+    [[nodiscard]] const TileStamp* findStamp(std::string_view name) const noexcept;
     // The terrain set and the terrain of that name, the first one found.
     [[nodiscard]] std::optional<std::pair<std::int32_t, std::int32_t>> findTerrain(std::string_view name) const noexcept;
     // Null when the set or the terrain does not exist.
     [[nodiscard]] const TerrainSetData* terrainSet(std::int32_t set) const noexcept;
     [[nodiscard]] const TerrainData* terrain(std::int32_t set, std::int32_t terrain) const noexcept;
+
+    // Gives the cells another shape. From squares to diamonds and back, the terrains of the sides and of the corners stay towards the
+    // same cells; those the new shape does not have are left out.
+    void reshape(const TileGridShape& shape);
 
     // Remove a set or a terrain, and what the tiles name of it: the tiles keep the others.
     void removeTerrainSet(std::int32_t set);

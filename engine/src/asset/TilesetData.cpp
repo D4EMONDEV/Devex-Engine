@@ -77,25 +77,30 @@ std::optional<TerrainMode> parseTerrainMode(std::string_view text) noexcept
     return std::nullopt;
 }
 
-math::IVec2 neighborOffset(TileNeighbor neighbor) noexcept
+std::string_view toString(TileFit fit) noexcept
 {
-    static constexpr std::array<math::IVec2, tileNeighborCount> offsets{
-        math::IVec2{1, 0}, math::IVec2{1, 1}, math::IVec2{0, 1}, math::IVec2{-1, 1},
-        math::IVec2{-1, 0}, math::IVec2{-1, -1}, math::IVec2{0, -1}, math::IVec2{1, -1}};
-    return offsets[static_cast<std::size_t>(neighbor) % tileNeighborCount];
+    return fit == TileFit::Sprite ? "sprite" : "cell";
 }
 
-bool matchesNeighbor(TerrainMode mode, TileNeighbor neighbor) noexcept
+std::optional<TileFit> parseTileFit(std::string_view text) noexcept
 {
-    const bool side = static_cast<std::uint8_t>(neighbor) % 2 == 0;
+    return text == "sprite" ? std::optional(TileFit::Sprite) : text == "cell" ? std::optional(TileFit::Cell) : std::nullopt;
+}
+
+bool matchesNeighbor(const TileGridShape& grid, TerrainMode mode, TileNeighbor neighbor) noexcept
+{
+    if (grid.hasSixSides())
+    {
+        return grid.isSide(neighbor);
+    }
     switch (mode)
     {
     case TerrainMode::CornersAndSides:
         return true;
     case TerrainMode::Corners:
-        return !side;
+        return grid.isCorner(neighbor);
     case TerrainMode::Sides:
-        return side;
+        return grid.isSide(neighbor);
     }
     return false;
 }
@@ -126,6 +131,12 @@ std::uint32_t TilesetData::nextId() const noexcept
     return largest + 1;
 }
 
+const TileStamp* TilesetData::findStamp(std::string_view name) const noexcept
+{
+    const auto found = std::ranges::find(stamps, name, &TileStamp::name);
+    return found != stamps.end() ? &*found : nullptr;
+}
+
 std::optional<std::pair<std::int32_t, std::int32_t>> TilesetData::findTerrain(std::string_view name) const noexcept
 {
     for (std::size_t set = 0; set < terrainSets.size(); ++set)
@@ -154,6 +165,24 @@ const TerrainData* TilesetData::terrain(std::int32_t set, std::int32_t terrain) 
     return found != nullptr && terrain >= 0 && static_cast<std::size_t>(terrain) < found->terrains.size()
                ? &found->terrains[static_cast<std::size_t>(terrain)]
                : nullptr;
+}
+
+void TilesetData::reshape(const TileGridShape& shape)
+{
+    // The right of a square is the top right of a diamond: an eighth of a turn.
+    const std::size_t turn = grid.shape == TileShape::Square && shape.shape == TileShape::Isometric   ? 1
+                             : grid.shape == TileShape::Isometric && shape.shape == TileShape::Square ? tileNeighborCount - 1
+                                                                                                      : 0;
+    grid = shape;
+    for (TileData& tile : tiles)
+    {
+        const TerrainBits before = tile.terrainBits;
+        for (std::size_t index = 0; index < tileNeighborCount; ++index)
+        {
+            tile.terrainBits[(index + turn) % tileNeighborCount] = before[index];
+        }
+        normalizeTerrains(tile, *this);
+    }
 }
 
 void TilesetData::removeTerrainSet(std::int32_t set)
@@ -222,7 +251,7 @@ void normalizeTerrains(TileData& tile, const TilesetData& tileset)
     }
     for (std::size_t index = 0; index < tileNeighborCount; ++index)
     {
-        if (!matchesNeighbor(set->mode, static_cast<TileNeighbor>(index)))
+        if (!matchesNeighbor(tileset.grid, set->mode, static_cast<TileNeighbor>(index)))
         {
             tile.terrainBits[index] = noTerrain;
         }
@@ -246,9 +275,23 @@ core::Result<void> validate(const TilesetData& tileset)
             return core::makeError(core::ErrorCode::InvalidArgument, "unknown terrain mode");
         }
     }
+    if (tileset.grid.shape > TileShape::Hexagon || tileset.grid.layout > TileLayout::Staggered || tileset.grid.axis > TileAxis::Vertical ||
+        tileset.fit > TileFit::Sprite)
+    {
+        return core::makeError(core::ErrorCode::InvalidArgument, "unknown shape of cells");
+    }
+    if (tileset.stamps.size() > maxStamps ||
+        std::ranges::any_of(tileset.stamps, [](const TileStamp& stamp) { return stamp.cells.size() > maxStampCells; }))
+    {
+        return core::makeError(core::ErrorCode::InvalidArgument, "a tileset has at most {} stamps of {} cells", maxStamps, maxStampCells);
+    }
     for (std::size_t index = 0; index < tileset.tiles.size(); ++index)
     {
         const TileData& tile = tileset.tiles[index];
+        if (!std::isfinite(tile.offset.x) || !std::isfinite(tile.offset.y) || !std::isfinite(tile.ySortOrigin))
+        {
+            return core::makeError(core::ErrorCode::InvalidArgument, "tile {} stands nowhere", tile.id);
+        }
         if (tile.collision > TileCollision::Polygon)
         {
             return core::makeError(core::ErrorCode::InvalidArgument,

@@ -31,6 +31,7 @@
 #include <devex/runtime/Application.hpp>
 #include <devex/runtime/ComponentViews.hpp>
 #include <devex/runtime/CsgWorld.hpp>
+#include <devex/runtime/TilePrefabs.hpp>
 #include <devex/runtime/Coroutine.hpp>
 #include <devex/runtime/DisplayStretch.hpp>
 #include <devex/runtime/FixedTimestep.hpp>
@@ -514,6 +515,8 @@ private:
     std::unique_ptr<NetworkReplication> m_replication;
     PathFollowers m_pathFollowers;
     CsgWorld m_csg;
+    TilemapCache m_tiles;
+    TilePrefabs m_tilePrefabs;
     GridWorld m_grids;
     std::unique_ptr<animation::AnimationWorld> m_animation;
     std::vector<math::Vec3> m_animationViews;
@@ -1438,6 +1441,7 @@ void ApplicationRunner::runGameplay(std::chrono::nanoseconds frameTime)
         m_replication->receive(*m_application.m_scene, core::Duration(std::chrono::duration<double>(frameTime).count()));
     }
     // Before the physics, which collides with the solids and the grids.
+    m_tilePrefabs.update(*m_application.m_scene, m_services.assets);
     m_csg.update(*m_application.m_scene, m_services.assets);
     m_grids.update(*m_application.m_scene, m_services.assets);
     // Before the physics, which moves the kinematic bodies among them to where this puts them.
@@ -1527,11 +1531,11 @@ void ApplicationRunner::render(bool gameplay)
         const asset::AssetSource* const source = assetSource();
         const asset::SortingSettings sorting = source != nullptr ? source->project().sorting : asset::SortingSettings{};
         extractSprites(scene, m_services.assets, sorting, world);
-        m_animatedTiles = extractTilemaps(scene, m_services.assets, sorting, m_tileClock, world);
+        m_animatedTiles = extractTilemaps(scene, m_services.assets, sorting, m_tileClock, world, m_tiles, gameplay);
         extractShapes(scene, m_services.assets, sorting, world);
         sortByHeight(scene, world);
         repeatParallax2D(scene, gameView2D(), world);
-        extractLights2D(scene, m_services.assets, world);
+        extractLights2D(scene, m_services.assets, world, m_tiles);
         extractParticles(*m_particles, m_services.assets, world);
         // The antialiasing and the clear colour of the project, before the game changes what it draws.
         if (source != nullptr)
@@ -2520,6 +2524,11 @@ void ApplicationRunner::declareGameRpcs()
 void ApplicationRunner::runSystems(SystemPhase phase, core::Duration delta,
                                    bool keepManagedInstances)
 {
+    if (phase == SystemPhase::Start)
+    {
+        // The code that starts finds the prefabs of the tiles in their cells.
+        m_tilePrefabs.update(*m_application.m_scene, m_services.assets);
+    }
     if (!m_game && (!m_managed || !m_managed->hasAssembly()))
     {
         return;

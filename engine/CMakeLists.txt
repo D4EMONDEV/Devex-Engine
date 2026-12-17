@@ -238,6 +238,7 @@ target_sources(devex_asset
         src/asset/SpriteData.cpp
         src/asset/AnimationLibraryData.cpp
         src/asset/TextureData.cpp
+        src/asset/TileGeometry.cpp
         src/asset/TilesetData.cpp
         src/asset/TileCollision.cpp
         src/asset/TranslationData.cpp
@@ -276,6 +277,7 @@ target_sources(devex_asset
             include/devex/asset/SpriteData.hpp
             include/devex/asset/AnimationLibraryData.hpp
             include/devex/asset/TextureData.hpp
+            include/devex/asset/TileGeometry.hpp
             include/devex/asset/TilesetData.hpp
             include/devex/asset/TranslationData.hpp
             include/devex/asset/AnimatorData.hpp
@@ -1109,6 +1111,10 @@ target_sources(devex_tools
         src/tools/SpritesPanel.cpp
         src/tools/TextureInspector.cpp
         src/tools/TerrainPainter.cpp
+        src/tools/TileBrushes.cpp
+        src/tools/TileBrushes.hpp
+        src/tools/TilePainting.hpp
+        src/tools/TilesPanel.cpp
         src/tools/TilePainter.cpp
         src/tools/TileAtlasPalette.cpp
         src/tools/TileAtlasPalette.hpp
@@ -1266,6 +1272,7 @@ target_sources(devex_runtime
         src/runtime/AndroidExport.cpp
         src/runtime/GameExport.cpp
         src/runtime/GameModule.cpp
+        src/runtime/TilePrefabs.cpp
         src/runtime/CsgWorld.cpp
         src/runtime/GridWorld.cpp
         src/runtime/NetworkReplication.cpp
@@ -1294,6 +1301,7 @@ target_sources(devex_runtime
             include/devex/runtime/DisplayStretch.hpp
             include/devex/runtime/FixedTimestep.hpp
             include/devex/runtime/Game.hpp
+            include/devex/runtime/TilePrefabs.hpp
             include/devex/runtime/CsgWorld.hpp
             include/devex/runtime/GridWorld.hpp
             include/devex/runtime/NetworkReplication.hpp

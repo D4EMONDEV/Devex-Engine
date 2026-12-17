@@ -386,8 +386,12 @@ TEST_CASE("A Y sort gathers what is under it by the height of its children", "[r
     const Entity trees = child("Trees", world2d, 7.0f);
     scene.add<devex::scene::YSort>(trees);
     const Entity tree = child("Tree", trees, -3.0f);
+    // What stands under a tilemap sorted by rows, as the prefabs of its tiles, has its own place too.
+    const Entity map = child("Map", world2d, 0.0f);
+    scene.add<devex::scene::Tilemap>(map).ySort = true;
+    const Entity chest = child("Chest", map, 3.0f);
     const Entity other = child("Other", {}, 9.0f);
-    for (const Entity entity : {sword, tree, other})
+    for (const Entity entity : {sword, tree, chest, other})
     {
         scene.add<devex::scene::Line2D>(entity);
     }
@@ -395,7 +399,7 @@ TEST_CASE("A Y sort gathers what is under it by the height of its children", "[r
     devex::render::RenderWorld world;
     devex::runtime::extractShapes(scene, assets, {}, world);
     devex::runtime::sortByHeight(scene, world);
-    REQUIRE(world.shapes.size() == 3);
+    REQUIRE(world.shapes.size() == 4);
     const auto of = [&world](Entity entity) {
         return std::ranges::find(world.shapes, entity.index + 1, &devex::render::RenderShape::objectId)->ySort;
     };
@@ -407,6 +411,8 @@ TEST_CASE("A Y sort gathers what is under it by the height of its children", "[r
     CHECK(of(tree).group == world2d.index + 1);
     CHECK(of(tree).block == tree.index + 1);
     CHECK_THAT(of(tree).y, WithinAbs(5.0, 1e-5));
+    CHECK(of(chest).block == chest.index + 1);
+    CHECK_THAT(of(chest).y, WithinAbs(4.0, 1e-5));
     CHECK(of(other).group == 0);
 
     scene.get<devex::scene::YSort>(world2d).enabled = false;

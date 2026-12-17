@@ -1,0 +1,61 @@
+# Devex import settings: keep this file next to its asset in version control.
+[asset format=1 uuid="7995a071-e068-52c3-b253-881964a749ee" importer="texture"]
+srgb = true
+normal_map = false
+mipmaps = false
+compress = false
+quality = "normal"
+filter = "nearest"
+sprite_mode = "grid"
+pixels_per_unit = 32
+pivot = vec2(0.5, 0.5)
+columns = 8
+rows = 3
+
+[subasset type="sprite" key="0" uuid="05889c55-4ce6-5ab9-80ce-4f762318aa1a"]
+
+[subasset type="sprite" key="1" uuid="a25454a3-310f-57b0-af3f-79b61623ea01"]
+
+[subasset type="sprite" key="2" uuid="d5225f8b-fdfd-5604-a0e4-9004f3f61489"]
+
+[subasset type="sprite" key="3" uuid="c9ae2fcd-f56e-5e46-8587-e33f90079a6e"]
+
+[subasset type="sprite" key="4" uuid="5060d568-7b8f-51af-bd5b-35ffd14fa579"]
+
+[subasset type="sprite" key="5" uuid="0848ccc1-e4c6-590d-a95c-6e29dd4b11ec"]
+
+[subasset type="sprite" key="6" uuid="d6fcbcdc-bb74-50e7-afc3-7437cffcc39f"]
+
+[subasset type="sprite" key="7" uuid="d49321e6-2c4d-538b-a83b-8bd95a3d79c3"]
+
+[subasset type="sprite" key="8" uuid="83f72376-e3d3-562b-8e60-ac9e9c1da589"]
+
+[subasset type="sprite" key="9" uuid="92b9aef7-90e8-5d2a-b2fd-a7859d550df1"]
+
+[subasset type="sprite" key="10" uuid="cb6e8141-9ff9-5807-9142-ef584bf7b080"]
+
+[subasset type="sprite" key="11" uuid="4c51e5ee-004e-5901-ab94-6e191e2fd73c"]
+
+[subasset type="sprite" key="12" uuid="91cf6f80-c7be-5768-b204-c0e5b69464ac"]
+
+[subasset type="sprite" key="13" uuid="2f2be48f-e03c-5626-b175-45dd59e11af9"]
+
+[subasset type="sprite" key="14" uuid="9f7d1bb8-0162-57a9-8f4b-d3f6ca5a2fb6"]
+
+[subasset type="sprite" key="15" uuid="1078fece-c2e6-5c2e-851c-96679781c581"]
+
+[subasset type="sprite" key="16" uuid="1fbde9b3-1a9e-5f54-8f85-ef6aeb2d48e3"]
+
+[subasset type="sprite" key="17" uuid="1d091a28-8661-5e08-9a9e-195afbe639d4"]
+
+[subasset type="sprite" key="18" uuid="7f8006dd-41c4-5108-a236-82cc7989e954"]
+
+[subasset type="sprite" key="19" uuid="a4de9af9-77de-5e94-ad84-09ecf6552840"]
+
+[subasset type="sprite" key="20" uuid="81127f27-8523-5183-81f9-27004c619bc9"]
+
+[subasset type="sprite" key="21" uuid="63054836-03a8-57ca-9e31-cf70c2e5729d"]
+
+[subasset type="sprite" key="22" uuid="f696be4b-5c69-52ca-abe7-565bffd22b90"]
+
+[subasset type="sprite" key="23" uuid="97d669db-9386-5cf3-bac9-0ce903df07cb"]

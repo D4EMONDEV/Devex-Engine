@@ -1175,14 +1175,31 @@ public enum TileCollision : byte
 }
 
 /// <summary>
-/// The Tilemap components of the scene: grids of cells painted with the tiles of a tileset. Cell
-/// (x, y) covers [x, x + 1) by [y, y + 1) cells from the origin of its entity, y up.
+/// The Tilemap components of the scene: grids of cells painted with the tiles of a tileset, which
+/// gives them their shape. Square cell (x, y) covers [x, x + 1) by [y, y + 1) cells from the origin
+/// of its entity, y up; isometric ones go up to the right along x and up to the left along y.
 /// </summary>
 public static unsafe class Tilemaps
 {
     /// <summary>The flags of a cell that mirror its tile, above its identifier.</summary>
     public const int FlipX = 0x4000;
     public const int FlipY = 0x8000;
+    /// <summary>The flag of a cell whose tile is first swapped across its diagonal, its right becoming its top.</summary>
+    public const int Transposed = 0x10000;
+
+    /// <summary>The tile of a cell with the flags that turn it, as SetCell takes it; 0 for none.</summary>
+    public static int GetCell(Entity tilemap, int x, int y)
+        => Bootstrap.Native.TileAt(Scene.Current.Pointer, tilemap, x, y);
+
+    /// <summary>Paints a cell with a tile and the flags that turn it; 0 empties it.</summary>
+    public static void SetCell(Entity tilemap, int x, int y, int cell)
+        => Bootstrap.Native.SetTile(Scene.Current.Pointer, tilemap, x, y, cell);
+
+    /// <summary>
+    /// A cell whose tile is turned by quarters from how it is, counterclockwise: SetCell(map, x, y,
+    /// Turned(tile, 1)) lays a tile on its side.
+    /// </summary>
+    public static int Turned(int cell, int quarters) => Bootstrap.Native.TurnedTile(cell, quarters);
 
     /// <summary>The tile of a cell, its identifier in the tileset; 0 for none.</summary>
     public static int GetTile(Entity tilemap, int x, int y)
@@ -1209,6 +1226,36 @@ public static unsafe class Tilemaps
         Bootstrap.Native.CellCenter(Scene.Current.Pointer, tilemap, x, y, &center);
         return center;
     }
+
+    /// <summary>The cells across the sides of a cell: four, or six for hexagons and shifted squares.</summary>
+    public static (int X, int Y)[] GetNeighbors(Entity tilemap, int x, int y)
+    {
+        int* cells = stackalloc int[16];
+        int count = Bootstrap.Native.TileNeighbors(Scene.Current.Pointer, tilemap, x, y, cells);
+        var found = new (int X, int Y)[count];
+        for (int index = 0; index < count; ++index)
+        {
+            found[index] = (cells[index * 2], cells[index * 2 + 1]);
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// Paints a stamp of the tileset around a cell, as the editor does; what it leaves empty stays.
+    /// False when the tileset has none of that name.
+    /// </summary>
+    public static bool PlaceStamp(Entity tilemap, string name, int x, int y)
+    {
+        using var text = new Utf8Buffer(name);
+        return Bootstrap.Native.PlaceStamp(Scene.Current.Pointer, tilemap, text.Pointer, x, y) != 0;
+    }
+
+    /// <summary>
+    /// The entity of the prefab that the tile of a cell put there, while the game runs; none when the
+    /// tile has no prefab or the game destroyed it.
+    /// </summary>
+    public static Entity GetPrefab(Entity tilemap, int x, int y)
+        => Bootstrap.Native.TilePrefab(Scene.Current.Pointer, tilemap, x, y);
 
     /// <summary>How the tile of a cell collides, None for an empty cell.</summary>
     public static TileCollision GetCollision(Entity tilemap, int x, int y)

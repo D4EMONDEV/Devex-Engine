@@ -81,7 +81,7 @@ TEST_CASE("Tilesets survive their files and their cooked form", "[asset][tileset
 {
     const TilesetData tileset = sample();
     const std::string text = devex::asset::writeTilesetFile(tileset);
-    CHECK(text.starts_with("[tileset format=3]"));
+    CHECK(text.starts_with("[tileset format=4]"));
     CHECK(text.find("collision=\"top\"") != std::string::npos);
     CHECK(text.find("data = \"water\"") != std::string::npos);
     const auto parsed = devex::asset::parseTilesetFile(text);
@@ -93,7 +93,7 @@ TEST_CASE("Tilesets survive their files and their cooked form", "[asset][tileset
     CHECK(*decoded == tileset);
 
     CHECK_FALSE(devex::asset::parseTilesetFile("[frames format=1]\n").has_value());
-    CHECK_FALSE(devex::asset::parseTilesetFile("[tileset format=4]\n").has_value());
+    CHECK_FALSE(devex::asset::parseTilesetFile("[tileset format=5]\n").has_value());
     CHECK_FALSE(devex::asset::parseTilesetFile("[tileset format=1]\n\n[tile sprite=asset(\"x\")]\n").has_value());
     CHECK_FALSE(devex::asset::parseTilesetFile("[tileset format=1]\n\n[tile id=1 collision=\"wall\"]\n").has_value());
     CHECK(devex::asset::parseTileCollision("full") == TileCollision::Full);
@@ -105,7 +105,7 @@ TEST_CASE("Tilesets keep their terrain sets and the terrains of their tiles", "[
     const TilesetData tileset = withTerrains();
     REQUIRE(devex::asset::validate(tileset).has_value());
     const std::string text = devex::asset::writeTilesetFile(tileset);
-    CHECK(text.starts_with("[tileset format=3]"));
+    CHECK(text.starts_with("[tileset format=4]"));
     CHECK(text.find("[terrain_set mode=\"sides\" mirror_x=true mirror_y=false]") != std::string::npos);
     CHECK(text.find("[terrain name=\"Dirt\" color=vec4(0.5, 0.3, 0.1, 1)]") != std::string::npos);
     CHECK(text.find("terrain_set=0 terrain=0]") != std::string::npos);
@@ -281,4 +281,37 @@ TEST_CASE("Concave tile collisions decompose without filling their empty regions
     CHECK(round->size() > 1);
     for (const auto& part : *round)
         CHECK(part.size() <= 8);
+}
+
+TEST_CASE("The shape of the cells, the stamps and the prefabs of a tileset survive its file and its cooked form", "[asset][tileset]")
+{
+    using namespace devex::asset;
+    TilesetData tileset = withTerrains();
+    tileset.grid = {.shape = TileShape::Isometric, .layout = TileLayout::Staggered};
+    tileset.fit = TileFit::Sprite;
+    // The sides of diamonds lean.
+    tileset.tiles[1].terrainBits = {-1, 0, -1, -1, -1, 0, -1, -1};
+    tileset.terrainSets[0].rotate = true;
+    tileset.tiles[1].prefab = AssetId::generate();
+    tileset.tiles[1].offset = {0.25f, -0.5f};
+    tileset.tiles[1].ySortOrigin = 0.125f;
+    tileset.stamps = {{.name = "House", .cells = {{{0, 0}, 1}, {{-1, 2}, 4 | 0x10000}}}, {.name = "Nothing"}};
+    const std::string text = writeTilesetFile(tileset);
+    CHECK(text.starts_with("[tileset format=4 shape=\"isometric\" layout=\"staggered\" fit=\"sprite\"]"));
+    const auto parsed = parseTilesetFile(text);
+    REQUIRE(parsed.has_value());
+    CHECK(*parsed == tileset);
+    const auto decoded = decodeTileset(encodeTileset(tileset));
+    REQUIRE(decoded.has_value());
+    CHECK(*decoded == tileset);
+    REQUIRE(tileset.findStamp("House") != nullptr);
+    CHECK(tileset.findStamp("Tree") == nullptr);
+
+    tileset.grid = {.shape = TileShape::Hexagon, .axis = TileAxis::Vertical};
+    const auto hexagons = parseTilesetFile(writeTilesetFile(tileset));
+    REQUIRE(hexagons.has_value());
+    CHECK(hexagons->grid == tileset.grid);
+
+    CHECK_FALSE(parseTilesetFile("[tileset format=4 shape=\"round\"]\n").has_value());
+    CHECK_FALSE(parseTilesetFile("[tileset format=4]\n\n[stamp name=\"Half\"]\ncells = list(0, 0)\n").has_value());
 }

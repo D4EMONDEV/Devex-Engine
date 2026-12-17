@@ -327,7 +327,12 @@ void handleEntityShortcuts(ToolsState& state, scene::Scene& scene)
     {
         return;
     }
-    const auto pressed = [&state](Shortcut shortcut) { return shortcutPressed(state.input, state.shortcuts, shortcut); };
+    // While tiles are painted, these are for the cells.
+    constexpr std::array forCells{Shortcut::Copy, Shortcut::Cut, Shortcut::Paste, Shortcut::SelectAll, Shortcut::Delete};
+    const auto pressed = [&](Shortcut shortcut) {
+        return shortcutPressed(state.input, state.shortcuts, shortcut) &&
+               !(state.tilePainter.takesKeys && std::ranges::find(forCells, shortcut) != forCells.end());
+    };
     if (pressed(Shortcut::Copy))
     {
         copySelection(state, scene);

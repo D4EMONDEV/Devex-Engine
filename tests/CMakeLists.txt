@@ -333,6 +333,7 @@ devex_add_tests(tools
         tools/SettingsUiTests.cpp
         tools/TileCollisionEditorTests.cpp
         tools/TileAtlasPaletteTests.cpp
+        tools/TilePainterTests.cpp
         tools/ViewportSettingsTests.cpp
         tools/ScriptSettingsTests.cpp
         tools/ShortcutsTests.cpp
@@ -400,6 +401,7 @@ devex_add_tests(runtime
         runtime/GameCodeBuilderTests.cpp
         runtime/GameArchiveTests.cpp
         runtime/GridMapTests.cpp
+        runtime/TilePrefabTests.cpp
         runtime/SystemReportTests.cpp
         runtime/GameExportTests.cpp
         runtime/InputActionsTests.cpp

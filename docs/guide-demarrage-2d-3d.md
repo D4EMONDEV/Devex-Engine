@@ -445,8 +445,9 @@ Enregistrer le `.aseprite` directement dans `assets/sprites` : il n'y a rien à 
 | Un slice | Un sprite du même nom, avec sa bordure et son pivot |
 | `event:step` dans les données d'un cel | L'événement `step` sur cette image |
 | Un calque caché | Rien, sauf avec **Hidden layers** |
+| Le tileset d'un calque de tuiles | Un jeu de tuiles prêt à peindre, dont les tuiles gardent leur numéro |
 
-Pour changer une arme ou une tenue en jeu, choisir **Image layers > Separate** : chaque calque a ses sprites et ses animations, et le fichier glissé dans la vue donne une entité par calque. Les calques d'un groupe restent ensemble. Une planche de tiles dessinée dans Aseprite s'importe en **Grid**, comme un PNG.
+Pour changer une arme ou une tenue en jeu, choisir **Image layers > Separate** : chaque calque a ses sprites et ses animations, et le fichier glissé dans la vue donne une entité par calque. Les calques d'un groupe restent ensemble. Une planche de tiles dessinée sans calque de tuiles s'importe en **Grid**, comme un PNG.
 
 #### Découper une planche à la main
 
@@ -467,23 +468,29 @@ Le sol rectangulaire précédent suffit pour apprendre. Pour dessiner une carte 
 2. Dans `assets/tiles`, choisir **Create New > Tileset** et nommer la ressource `LevelTiles`.
 3. Dans son Inspector, ajouter les sprites de tiles par glisser-déposer.
 4. Sélectionner chaque tile et définir sa **Collision**.
-5. Créer une entité avec **Tilemap**, lui affecter le tileset, puis utiliser les outils de peinture de la vue 2D pour dessiner les cellules.
+5. Créer une entité avec **Tilemap** et lui affecter le tileset. **Fit Cells** donne aux cellules la taille des tiles.
 6. Ajouter **TilemapCollider2D** à cette même entité pour rendre ces collisions actives. Laisser **Trigger** désactivé pour un sol solide.
 
-Dans **Tilemap > Paint > Tiles**, la palette montre la planche d'origine en une seule image,
-avec les tiles à leur emplacement exact, y compris les espaces inutilisés. Cliquer directement
-sur une tile pour la choisir, puis peindre dans la vue. Son contour bleu indique la sélection.
+Sélectionner la Tilemap ouvre le panneau **Tiles** sous la vue. La palette montre la planche d'origine en une seule image, avec
+les tiles à leur emplacement exact. Cliquer sur une tile pour la choisir, ou en entourer plusieurs pour les peindre ensemble,
+puis peindre dans la vue.
 
-- La **molette** zoome autour du pointeur ; les boutons **− / +** font aussi varier le zoom.
-- Un glissement avec le **bouton du milieu ou le bouton droit** déplace la planche.
-- **Fit** remet toute l'image dans le cadre ; **Grid** affiche des repères fins facultatifs.
-- Si le tileset utilise plusieurs images, **Source** permet de changer de planche.
-- La liste **Tile** identifie la sélection et permet de choisir des variantes qui partagent
-  le même rectangle, ou une tile dont le sprite n'est pas disponible.
+| Outil | Ce qu'il fait |
+| --- | --- |
+| **Paint**, **Line**, **Rectangle**, **Fill** | Peignent au passage, en ligne, dans un rectangle, ou dans les cellules pareilles qui se touchent |
+| **Erase** | Vide les cellules. **Maj** fait de même avec les autres outils |
+| **Pick** | Prélève une tile, ou toutes celles d'un rectangle. **Ctrl** fait de même pendant qu'on peint |
+| **Select tiles** | Entoure des tiles, pour les glisser ailleurs (avec **Ctrl**, une copie), les vider, les copier et les coller |
+| **Turn left**, **Turn right**, **Mirror** | Tournent et retournent ce qu'on peint ou ce qu'on a sélectionné : touches **Z**, **X**, **C** et **V** |
+| **Scatter** | Chaque cellule prend au hasard une des tiles choisies, selon leur **Probability** : herbe, cailloux, fleurs |
 
-Les outils **Paint**, **Erase**, **Rectangle**, **Fill**, **Pick**, les retournements **Flip X/Y**
-et l'annulation fonctionnent avec cette palette. **Terrains** conserve son sélecteur de terrains.
-La planche reste fixe pendant la lecture des animations des tiles dans la carte.
+- La **molette** zoome dans la palette autour du pointeur, et un glissement avec le **bouton du milieu ou le bouton droit** la
+  déplace. **Fit** remet toute l'image dans le cadre.
+- Si le tileset utilise plusieurs images, une liste permet de changer de planche. Cliquer de nouveau au même endroit passe à une
+  autre tile qui partage le même rectangle.
+- Chaque trait est une étape à annuler. **Échap** repose l'outil.
+
+![Le panneau Tiles sous une carte isométrique : ses outils, ses calques et ses tampons](images/editor-tiles-panel.png)
 
 | Collision de la tile | Résultat |
 | --- | --- |
@@ -497,12 +504,12 @@ Faire correspondre la taille des cellules, les Pixels per unit et l'échelle du 
 #### Dessiner la collision d'une tile
 
 1. Sélectionner le fichier `.dvxtileset` dans le **FileSystem**, puis la tile dans sa palette **Tiles**.
-2. Dans la carte **Tile**, choisir **Collision > Polygon**. Une nouvelle forme commence par un rectangle couvrant la cellule.
+2. Dans la carte **Tile**, choisir **Collision > Polygon**. Une nouvelle forme commence par le contour de la cellule.
 3. Dans **Collision Shape**, cliquer **Draw**, puis poser les points autour de la partie solide de l'image. Cliquer sur le premier point ou sur **Finish** pour fermer le contour.
 4. Glisser un point pour le déplacer. Cliquer sur une arête pour ajouter un point ; faire un clic droit sur un point pour le supprimer. **Snap to Pixels** aligne les points sur les pixels du sprite.
-5. Cliquer **Apply** pour enregistrer. La collision change sur toutes les copies peintes de cette tile, avec leurs retournements **Flip X/Y**. Activer l'affichage des collisions du viewport pour vérifier le résultat.
+5. Cliquer **Apply** pour enregistrer. La collision change sur toutes les copies peintes de cette tile, tournées et retournées avec elles. Activer l'affichage des collisions du viewport pour vérifier le résultat.
 
-**Rectangle** rétablit un rectangle dans le brouillon. Les flèches **Undo/Redo** annulent ou rétablissent les modifications du brouillon ; **Revert** revient à la forme enregistrée. **One Way** permet de traverser la forme par-dessous et d'atterrir dessus, pour une plateforme personnalisée.
+**Whole Cell** rétablit le contour de la cellule dans le brouillon. Les flèches **Undo/Redo** annulent ou rétablissent les modifications du brouillon ; **Revert** revient à la forme enregistrée. **One Way** permet de traverser la forme par-dessous et d'atterrir dessus, pour une plateforme personnalisée.
 
 Un contour contient **3 à 64 points**, dans les limites de la cellule. Les formes en creux sont acceptées ; les trous et les arêtes qui se croisent ou se touchent ne le sont pas. Les points sont enregistrés entre (0, 0), en bas à gauche, et (1, 1), en haut à droite : **Cell size** et le Transform de la Tilemap déterminent ensuite leur taille dans le monde.
 
@@ -515,11 +522,49 @@ Une forme inachevée ou invalide reste dans le brouillon et ne remplace pas la d
 Peindre chaque bord et chaque coin à la main devient vite long. Les terrains choisissent la bonne tile d'après les cellules voisines, comme dans Godot :
 
 1. Dans l'Inspector du tileset, carte **Terrains**, cliquer **Add Terrain Set**. Choisir le mode **Match Sides** (16 tiles suffisent) ou **Match Corners and Sides** (coins intérieurs compris), puis nommer le terrain, par exemple `Ground`.
-2. Activer **Flip X** si les bords gauche et droit sont symétriques : un seul bord dessiné sert des deux côtés.
+2. Activer **Flip X** si les bords gauche et droit sont symétriques : un seul bord dessiné sert des deux côtés. **Rotate** laisse tourner les tiles : cinq pièces font toutes les routes.
 3. En haut de la carte **Tiles**, choisir `Ground` dans **Paint Terrain**, puis cliquer sur le milieu, les côtés et les coins de chaque tile pour indiquer où elle continue le terrain. Le clic droit efface une part.
-4. Sous la **Tilemap**, passer sur l'onglet **Terrains**, choisir `Ground`, puis peindre avec **Paint** ou **Rectangle** : chaque cellule prend la tile qui convient, et les voisines suivent. **Path** relie seulement les cellules successives du trait (routes, rivières).
+4. Dans le panneau **Tiles**, passer sur l'onglet **Terrains**, choisir `Ground`, puis peindre : chaque cellule prend la tile qui convient, et les voisines suivent. **Path** relie seulement les cellules successives du trait (routes, rivières).
 
 En C#, `Tilemaps.SetTerrain(map, cells, set, terrain)` fait la même chose depuis le code ; `Tilemaps.FindTerrain(map, "Ground")` retrouve l'ensemble et le terrain par leur nom.
+
+#### Superposer des calques
+
+Un sol, des chemins dessus, des arbres devant : chaque calque est une **Tilemap**, comme les *TileMapLayer* de Godot. Les ranger
+sous une même entité, par exemple `Map`.
+
+- À gauche du panneau **Tiles**, la liste montre les calques de la carte, celui de devant en premier. Un clic passe à un autre,
+  l'œil le cache dans l'éditeur, et les flèches le font passer devant ou derrière.
+- **+** ajoute un calque vide devant, avec le même tileset.
+- Pendant qu'on peint, les autres calques sont estompés ; le bouton en tête de la liste les rend à leur couleur.
+
+#### Réutiliser un groupe de tiles
+
+Une maison ou un bosquet fait de plusieurs tiles se garde en **tampon** : le sélectionner avec **Select tiles**, puis
+**Keep as Stamp** dans l'onglet **Stamps**. Le tampon est enregistré dans le tileset, sous le nom qu'on lui donne, et se peint
+d'un clic. En C#, `Tilemaps.PlaceStamp(map, "House", x, y)` le pose aussi.
+
+#### Changer la forme des cellules
+
+Dans l'Inspector du tileset, **Grid > Shape** choisit des carrés, des losanges (**Isometric**), des carrés décalés d'une moitié
+ou des hexagones. Les outils, les terrains et les collisions suivent la forme.
+
+- **Tile Size > Size of the Sprite** dessine les tiles à leur taille, posées sur le bas de leur cellule : un arbre ou un mur
+  dépasse au-dessus de la sienne. C'est le réglage d'une carte isométrique.
+- Un bloc dont les côtés descendent sous sa cellule prend un **Offset** négatif en y : -0.5 pour des côtés hauts d'une
+  demi-cellule.
+- Les cellules isométriques sont deux fois plus larges que hautes : **Cell size** de 1 par 0.5, ou **Fit Cells**.
+- Pour que le héros passe derrière un mur puis devant, mettre la Tilemap et le héros sous un **Y sort**, et activer **Y sort**
+  sur la Tilemap. `Tilemaps.GetNeighbors` donne les cellules voisines, quelle que soit la forme.
+
+#### Poser des coffres, des torches, des ennemis
+
+Une tile peut poser un préfabriqué : le glisser sur la palette de l'Inspector du tileset, ou le choisir dans la ligne **Prefab**
+d'une tile. Peindre une cellule suffit alors : l'éditeur montre la tile, et l'entité prend sa place quand le jeu démarre, tournée
+comme la tile. `Tilemaps.GetPrefab(map, x, y)` la retrouve. Un coffre détruit par le jeu ne revient pas.
+
+La scène `assets/scenes/tiles.dvxscene` du bac à sable montre une île isométrique en trois calques, ses torches préfabriquées, une
+carte d'hexagones et des routes faites de cinq pièces tournées.
 
 #### Éclairer le niveau en 2D
 
@@ -910,6 +955,7 @@ Pour isoler un problème, revenir à une caméra, un joueur et un sol. Valider c
 | F9 | Avancer d'un pas lorsque le jeu est en pause |
 | F | Cadrer la sélection dans la vue |
 | Q / W / E / R | Sélection / déplacement / rotation / échelle dans la vue d'édition |
+| Z / X / C / V | Tourner et retourner les tiles qu'on peint |
 
 ### Ce qui relève de l'image ou de la physique
 

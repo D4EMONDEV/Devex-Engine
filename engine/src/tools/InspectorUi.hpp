@@ -161,11 +161,9 @@ public:
 // A node of the graph of the Shader Graph panel: its settings and the values of its inputs.
 [[nodiscard]] std::unique_ptr<InspectorPage> makeShaderNodePage();
 
-// The painting of the tilemap of the inspected entity, under its card: in TilePainter.cpp.
+// The buttons under the card of a tilemap, which open the Tiles panel and fit its cells: in TilePainter.cpp.
 void addTilePainter(InspectorUi& ui, EditorUiKit& kit, Section& section);
-void syncTilePainter(InspectorUi& ui, ToolsState& state, EditorUiKit& kit, scene::Scene& edited, scene::Entity entity,
-                     Section& section);
-void answerTilePainter(InspectorUi& ui, ToolsState& state, Section& section);
+void answerTilePainter(InspectorUi& ui, ToolsState& state, scene::Scene& edited, scene::Entity entity, Section& section);
 // The brushes that sculpt and paint a terrain, under its card.
 void addTerrainPainter(InspectorUi& ui, EditorUiKit& kit, Section& section);
 void syncTerrainPainter(InspectorUi& ui, ToolsState& state, scene::Scene& edited, scene::Entity entity, Section& section);

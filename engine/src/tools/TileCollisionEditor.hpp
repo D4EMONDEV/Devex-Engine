@@ -47,10 +47,14 @@ class TileCollisionEditor
     std::optional<std::size_t> m_selected;
     bool m_snapPixels = true;
     float m_side = 200.0f;
+    // The box of the cell in the preview.
+    math::Vec2 m_extent{200.0f};
     math::Vec2 m_pixels{16.0f};
     scene::Entity m_preview;
     scene::Entity m_canvas;
     scene::Entity m_image;
+    // Its outline when it is not a square, then that of the collision.
+    scene::Entity m_cell;
     scene::Entity m_outline;
     std::array<scene::Entity, 14> m_grid{};
     std::array<scene::Entity, asset::maxTileCollisionPoints> m_handles{};

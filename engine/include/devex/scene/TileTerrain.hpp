@@ -39,9 +39,9 @@ struct DEVEX_API TerrainPattern
 // The pattern of a cell for a terrain set: the empty pattern for an empty cell, nothing for the
 // tile of another set or of none.
 [[nodiscard]] DEVEX_API std::optional<TerrainPattern> terrainPattern(const asset::TilesetData& tileset, std::int32_t terrainSet,
-                                                                     std::uint16_t cell);
+                                                                     std::uint32_t cell);
 // The terrain set of a cell's tile and the terrain of its middle; noTerrain for both outside the sets.
-[[nodiscard]] DEVEX_API std::pair<std::int32_t, std::int32_t> terrainOf(const asset::TilesetData& tileset, std::uint16_t cell);
+[[nodiscard]] DEVEX_API std::pair<std::int32_t, std::int32_t> terrainOf(const asset::TilesetData& tileset, std::uint32_t cell);
 
 // Paints the cells with a terrain of a terrain set, or empties them with noTerrain, and chooses the
 // tiles of these cells and of the cells around them. Among the tiles that fit a cell equally, the

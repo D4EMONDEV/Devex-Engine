@@ -92,15 +92,24 @@ struct DEVEX_API TileRectangle
 
 struct DEVEX_API TilePolygon
 {
-    // Convex points in grid coordinates, before the tilemap's cell size and transform.
+    // Convex points in cells, before the size of the cells of the tilemap and its transform.
     std::vector<math::Vec2> points;
     bool oneWay = false;
+
+    bool operator==(const TilePolygon&) const = default;
 };
 
 // Custom outlines decomposed once per tile type and placed for each cell, with its mirror flags.
 // Full and Top cells keep using tileRectangles, whose adjacent cells can be merged.
 [[nodiscard]] DEVEX_API std::vector<TilePolygon> tilePolygons(const scene::TileGrid& grid,
                                                               const asset::TilesetData& tileset);
+
+// Everything the collider of a tilemap is made of, whatever the shape of its cells: the full tiles merged where they line up, as
+// rectangles of square cells, runs of shifted ones and slanted blocks of isometric ones; hexagons each on their own; the ledges of
+// top tiles, which only straight cells have; and the custom outlines, unless `outlines` leaves them out.
+[[nodiscard]] DEVEX_API std::vector<TilePolygon> tileSolids(const scene::TileGrid& grid, const asset::TilesetData& tileset, bool outlines = true);
+// How many cells on a side the parts are that the collider of a tilemap is made of: painting a cell makes its part again.
+inline constexpr std::int32_t tileColliderPart = 64;
 
 // The tileset a tilemap collider reads; null when it cannot be loaded.
 using TilesetSource = std::function<std::shared_ptr<const asset::TilesetData>(asset::AssetId tileset)>;

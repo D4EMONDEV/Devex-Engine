@@ -56,7 +56,9 @@ mais seulement explicitement ici : le code suit ce document, pas l'inverse.
 | Filtrage des textures    | Réglage d'import, un sampler par texture à côté du tableau bindless |
 | Tuiles                   | Composant `Tilemap`, cellules par blocs de 16×16 dans la scène     |
 | Tilesets                 | Asset `.dvxtileset` : sprite, collision, animation, données par tuile |
-| Peinture des tuiles      | Outils sous la `Tilemap` dans l'inspecteur, un trait par annulation |
+| Peinture des tuiles      | Panneau **Tiles** sous la vue, un trait par annulation              |
+| Formes des cellules      | Carrés, losanges, carrés décalés, hexagones : réglage du tileset    |
+| Calques d'une carte      | Une `Tilemap` par calque, comme les `TileMapLayer` de Godot 4.3     |
 | Terrains des tuiles      | Ensembles de Godot 4, bits peints sur les tuiles, Connect ou Path   |
 | Éclairage 2D             | Lumières 2D de Godot, ombres en distances par direction, CanvasModulate |
 | Physique 2D              | Box2D 3.1 (MIT), module `Physics2D`, à côté du monde 3D            |
@@ -1125,7 +1127,7 @@ les assets s'écrivent au fil de leur lecture.
   de Project/Editor Settings à 800×600 et 1600×1000. Les poubelles utilisent un canevas SVG entier
   dans une cible plus grande, sans le second padding qui réduisait leur dessin.
 
-### Palette de peinture Tilemap dans l'inspecteur
+### Palette de peinture Tilemap dans l'inspecteur (déplacée dans le panneau Tiles le 2026-12-17)
 
 - La palette Tiles de Paint affiche une texture source entière et conserve les rectangles en
   pixels des sprites. Elle ne compacte plus les tiles en vignettes séparées : les trous, les
@@ -6516,7 +6518,7 @@ avec lui, faits l'un après l'autre en alternant la 3D et la 2D, chacun testé e
 4. **Aseprite et les sprites** (fait, ci-dessous) : import des `.aseprite`, éditeur de découpage libre.
 5. **La lumière en temps réel** (fait, ci-dessous) : lumière indirecte dans l'esprit du SDFGI, ombres plus douces au loin de ce
    qui les porte, ombres des surfaces transparentes.
-6. **Les tuiles avancées** : isométriques, hexagonales, tournées, tampons, calques, morceaux.
+6. **Les tuiles avancées** (fait, ci-dessous) : isométriques, hexagonales, tournées, tampons, calques, préfabriqués.
 7. **Les performances et les grands mondes** : mise à l'échelle temporelle, particules sur le GPU, niveaux chargés par zones.
 8. **Les lumières et la navigation 2D**.
 
@@ -6794,6 +6796,66 @@ Choix de l'utilisateur : **tout renvoie la lumière sauf les personnages animés
 - **Exemple** : `assets/scenes/lighting.dvxscene` du bac à sable, une salle aux vitraux dont la porte s'ouvre et se ferme.
 - **Laissé pour plus tard** : les reflets par les cubes (les surfaces lisses gardent les sondes de réflexion et l'écran), la
   lumière indirecte dans le brouillard volumétrique, les sommets déplacés par les shaders du projet, et les herbes des terrains.
+
+### Les tuiles avancées (2026-12-17)
+
+Choix de l'utilisateur : **une entité par calque** (les `TileMapLayer` de Godot 4.3), **la peinture dans un panneau du bas**, **les
+tuiles qui posent des préfabriqués** dans ce projet, et **Aseprite seul** pour les imports, sans Tiled ni LDtk.
+
+**La forme des cellules** est un réglage du tileset, comme dans Godot : `TileGridShape` donne une forme (carré, isométrique, carré
+décalé d'une moitié, hexagone), une disposition pour les losanges (*diamond* ou *staggered*) et un axe pour les rangs décalés.
+
+- **Toute la géométrie est dans une structure**, en cellules : milieu d'une cellule, cellule sous un point, contour, côtés, coins,
+  voisine dans une direction. Le dessin, les collisions, les terrains, l'éditeur et C# la lisent ; aucun n'a de cas à part.
+- **Les directions sont nommées comme on les voit** : le côté en haut à droite d'un losange est `TopRight`. Passer un tileset de carré
+  à isométrique tourne ses bits de terrain d'un huitième, pour qu'ils restent vers les mêmes cellules.
+- **Sur des rangs décalés**, déplacer un dessin d'un nombre impair de rangs changerait sa forme : `moved` et `relativeTo` corrigent
+  le pas, et un tampon garde son dessin où qu'on le pose.
+- **La taille des tuiles** : étirées sur leur cellule, comme avant, ou de la taille de leur sprite, posées sur le bas de leur cellule.
+  Un décalage par tuile descend les blocs dont les côtés passent sous la cellule, et une origine de tri en Y par tuile aussi.
+
+**Les cellules passent de 16 à 32 bits** pour tourner : 14 bits de numéro, deux de retournement, un de transposition, ce qui donne les
+huit orientations. Les scènes restent lisibles dans les deux sens tant que rien n'est tourné : un bloc garde ses deux octets par
+cellule, et ne s'écrit `x,y,32:` que si une de ses cellules est tournée.
+
+**Les tampons** sont des groupes de cellules nommés, gardés dans le tileset plutôt que dans l'éditeur : toute l'équipe et le code du
+jeu les ont (`Tilemaps.PlaceStamp`).
+
+**Les terrains** suivent chaque forme : deux cellules se rencontrent à un point, compté en seizièmes de cellule, et l'algorithme
+d'avant compare ces points au lieu de coordonnées de carrés. Les cellules à six côtés s'accordent toujours par les côtés. Un ensemble
+peut laisser les pinceaux tourner ses tuiles : cinq pièces font toutes les routes.
+
+**Les préfabriqués** : une tuile peut nommer une scène. `TilePrefabs` la pose sous l'entité de la Tilemap au départ du jeu, avant la
+physique et les scripts, tournée comme la cellule. Son identifiant vient de celui de la Tilemap et de la cellule, donc il est le
+même chez tous les joueurs d'une partie. Une cellule peinte pendant le jeu pose le sien, une cellule vidée le retire, et ce que le jeu
+a détruit ne revient pas. Sous un `YSort`, chacun se trie à sa place, comme une rangée.
+
+**Le coût** : les tuiles dessinées sont gardées d'une image à l'autre, par bloc de 16×16 et par l'empreinte de son texte
+(`TilemapCache`) ; peindre une cellule ne refait que son bloc. Les collisions sont construites par parts de 64×64 cellules, et seules
+celles qui changent le sont de nouveau.
+
+**Le panneau Tiles** remplace les outils qui étaient sous la Tilemap dans l'inspecteur.
+
+- **Il vient quand on sélectionne une Tilemap** et rend sa place à l'onglet d'avant quand on sélectionne autre chose, sans prendre le
+  clavier. Ouvert à la main, il reste.
+- **Les pinceaux sont à part de la souris** (`TileBrushes`) : lignes, chemins par les côtés, régions, répétition d'un groupe de tuiles
+  depuis la cellule où le trait commence. Les tests les vérifient sur les sept grilles.
+- **Éparpiller** tire chaque tuile par une empreinte de la cellule : l'aperçu montre exactement ce qui sera peint.
+- **Les calques** sont les Tilemaps sous la même entité, y compris celles qu'un `YSort` regroupe. À la racine d'une scène, des cellules
+  d'une autre taille font une autre carte.
+- **Tant qu'un outil est en main**, Copier, Coller, Supprimer et Tout sélectionner sont pour les tuiles, et Z, X, C, V tournent et
+  retournent, comme dans Godot. Q, W, E et R reposent l'outil.
+- **Les tampons s'écrivent dans le fichier du tileset** aussitôt, comme tout ce que son inspecteur change, sans étape d'annulation.
+
+**Aseprite** : chaque tileset d'un fichier devient une texture, des sprites et un tileset Devex, avec les numéros d'Aseprite. Il suit le
+fichier et ne se modifie pas dans l'éditeur ; un bouton en fait un `.dvxtileset` du projet, aux mêmes numéros, pour les collisions, les
+terrains et les tampons. Une Tilemap peinte avec l'un peut donc prendre l'autre.
+
+**Ce qui change pour les projets** : les tilesets passent au format 4 et les anciens se lisent toujours ; les tilesets et les fichiers
+Aseprite sont importés de nouveau. Laissé pour plus tard : la navigation des tuiles (projet 8).
+
+Le bac à sable a une scène de plus, `tiles.dvxscene` : une île isométrique en trois calques avec des torches préfabriquées, une carte
+d'hexagones, et des routes faites de cinq pièces tournées. `scripts/make_sample_tiles.py` dessine les images.
 
 ## Le web et Android comme Godot les exporte — décidé le 2026-11-29
 

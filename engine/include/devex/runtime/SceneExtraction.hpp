@@ -10,6 +10,8 @@
 #include <devex/scene/Scene.hpp>
 #include <devex/scene/TilemapComponents.hpp>
 
+#include <cstdint>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -34,11 +36,47 @@ DEVEX_API void applyProjectRendering(scene::Scene& scene, const asset::Rendering
 DEVEX_API void extractSprites(scene::Scene& scene, AssetManager& assets, const asset::SortingSettings& sorting,
                               render::RenderWorld& world);
 
+// What the tilemaps of a scene draw and hide, kept from a frame to the next: only the blocks of cells that changed, and those whose
+// tiles show something else, are made again.
+class DEVEX_API TilemapCache
+{
+public:
+    TilemapCache();
+    ~TilemapCache();
+    TilemapCache(TilemapCache&&) noexcept;
+    TilemapCache& operator=(TilemapCache&&) noexcept;
+
+    // The blocks of tiles made since it was, which tells how much is kept.
+    [[nodiscard]] std::uint64_t blocksMade() const noexcept;
+
+    struct State;
+    [[nodiscard]] State& state() noexcept;
+
+private:
+    std::unique_ptr<State> m_state;
+};
+
 // Adds the Tilemap components whose tileset is loaded, with the tiles whose sprite and texture
 // are, animated tiles on their frame at `seconds`. Tilemaps are identified for picking as mesh
-// instances are. True when an animated tile is shown: later times show it otherwise.
+// instances are. True when an animated tile is shown: later times show it otherwise. While the game plays, the tiles that stand for
+// a prefab are left out.
+DEVEX_API bool extractTilemaps(scene::Scene& scene, AssetManager& assets, const asset::SortingSettings& sorting, double seconds,
+                               render::RenderWorld& world, TilemapCache& cache, bool playing = false);
+// The same, keeping nothing.
 DEVEX_API bool extractTilemaps(scene::Scene& scene, AssetManager& assets, const asset::SortingSettings& sorting, double seconds,
                                render::RenderWorld& world);
+
+// The box a tile fills, around its middle, in meters of the plane of its tilemap: its cell, or the size of its sprite standing on the
+// bottom of it, as the tileset says, moved by the offset of the tile. `natural` is the size of the sprite.
+struct DEVEX_API TileBox
+{
+    math::Vec2 center{0.0f};
+    math::Vec2 size{1.0f};
+};
+[[nodiscard]] DEVEX_API TileBox tileBox(const asset::TilesetData& tileset, const asset::TileData& tile, math::Vec2 cellSize,
+                                        const scene::TileCell& cell, math::Vec2 natural) noexcept;
+// The texture coordinates of a tile in its cell, mirrored as the cell says: those of its sprite for RenderTile::uvRect.
+[[nodiscard]] DEVEX_API math::Vec4 tileCoordinates(math::Vec4 uvRect, std::uint32_t cell) noexcept;
 
 // Adds the Line2D and Polygon2D components that have enough points, once the texture they ask for is loaded. They are
 // identified for picking as mesh instances are.
@@ -50,10 +88,13 @@ DEVEX_API void sortByHeight(scene::Scene& scene, render::RenderWorld& world);
 
 // Adds the 2D lights, the first CanvasModulate, and when a light casts shadows the edges of the
 // LightOccluder2D components and the outlines of the tiles that occlude, as their tileset says.
+DEVEX_API void extractLights2D(scene::Scene& scene, AssetManager& assets, render::RenderWorld& world, TilemapCache& cache);
 DEVEX_API void extractLights2D(scene::Scene& scene, AssetManager& assets, render::RenderWorld& world);
 
-// The outline of the cells whose tile occludes, in cells of the tilemap: the sides of those cells
-// that face a cell that does not, joined along rows and columns.
+// The sides of the cells whose tile occludes that face a cell that does not, in cells of the tilemap.
+[[nodiscard]] DEVEX_API std::vector<std::pair<math::Vec2, math::Vec2>> tileOccluders(const scene::TileGrid& grid,
+                                                                                  const asset::TilesetData& tileset);
+// The same for square cells, joined along rows and columns.
 [[nodiscard]] DEVEX_API std::vector<std::pair<math::IVec2, math::IVec2>> tileOccluderOutline(const scene::TileGrid& grid,
                                                                                          const asset::TilesetData& tileset);
 

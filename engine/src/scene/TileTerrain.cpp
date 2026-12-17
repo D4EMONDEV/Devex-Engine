@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <climits>
+#include <cmath>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -12,10 +13,6 @@ namespace {
 using asset::noTerrain;
 using asset::TileNeighbor;
 using asset::tileNeighborCount;
-
-// Sides and corners read across a mirror: the right of a tile mirrored across is its left.
-constexpr std::array<std::size_t, tileNeighborCount> acrossX{4, 3, 2, 1, 0, 7, 6, 5};
-constexpr std::array<std::size_t, tileNeighborCount> acrossY{0, 7, 6, 5, 4, 3, 2, 1};
 
 // How much a terrain asked for weighs against the tile chosen: the cells painted, then the tiles
 // chosen already, then what the cells around name.
@@ -28,37 +25,48 @@ constexpr int aroundWeight = 1;
     return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(point.x)) << 32) | static_cast<std::uint32_t>(point.y);
 }
 
-// Where cells meet, in half cells: the middle of cell (x, y) is (2x + 1, 2y + 1), and its sides and
-// corners lie one step around it, shared with the cells across.
-[[nodiscard]] math::IVec2 middleOf(math::IVec2 cell) noexcept
+// Where cells meet, in sixteenths of a cell: the middle of each, and its sides and corners, shared with the cells across.
+[[nodiscard]] math::IVec2 measured(math::Vec2 point) noexcept
 {
-    return cell * 2 + math::IVec2{1};
+    return {static_cast<std::int32_t>(std::lround(point.x * 16.0f)), static_cast<std::int32_t>(std::lround(point.y * 16.0f))};
 }
 
-[[nodiscard]] math::IVec2 pointOf(math::IVec2 cell, std::size_t neighbor) noexcept
+[[nodiscard]] math::IVec2 middleOf(const asset::TileGridShape& grid, math::IVec2 cell) noexcept
 {
-    return middleOf(cell) + asset::neighborOffset(static_cast<TileNeighbor>(neighbor));
+    return measured(grid.middleOf(cell));
 }
 
-[[nodiscard]] TerrainPattern mirrored(TerrainPattern pattern, bool x, bool y) noexcept
+[[nodiscard]] math::IVec2 pointOf(const asset::TileGridShape& grid, math::IVec2 cell, std::size_t neighbor) noexcept
+{
+    return measured(grid.middleOf(cell) + grid.directionOf(static_cast<TileNeighbor>(neighbor)));
+}
+
+// The side or corner of the cell that a side or corner of its tile falls on, as the cell turns it.
+[[nodiscard]] std::size_t turnedNeighbor(std::uint32_t cell, std::size_t neighbor) noexcept
+{
+    static constexpr std::array<math::IVec2, tileNeighborCount> ways{math::IVec2{1, 0},  math::IVec2{1, 1},   math::IVec2{0, 1},
+                                                                     math::IVec2{-1, 1}, math::IVec2{-1, 0}, math::IVec2{-1, -1},
+                                                                     math::IVec2{0, -1}, math::IVec2{1, -1}};
+    const math::IVec2 way = math::IVec2(turnedPoint(cell, math::Vec2(ways[neighbor])));
+    return static_cast<std::size_t>(std::ranges::find(ways, way) - ways.begin());
+}
+
+[[nodiscard]] TerrainPattern turned(const TerrainPattern& pattern, std::uint32_t cell) noexcept
 {
     TerrainPattern result = pattern;
     for (std::size_t index = 0; index < tileNeighborCount; ++index)
     {
-        std::size_t from = index;
-        from = x ? acrossX[from] : from;
-        from = y ? acrossY[from] : from;
-        result.bits[index] = pattern.bits[from];
+        result.bits[turnedNeighbor(cell, index)] = pattern.bits[index];
     }
     return result;
 }
 
-[[nodiscard]] TerrainPattern patternOf(const asset::TileData& tile, const asset::TerrainSetData& set) noexcept
+[[nodiscard]] TerrainPattern patternOf(const asset::TileData& tile, const asset::TilesetData& tileset, const asset::TerrainSetData& set) noexcept
 {
     TerrainPattern pattern{.terrain = tile.terrain, .bits = tile.terrainBits};
     for (std::size_t index = 0; index < tileNeighborCount; ++index)
     {
-        if (!asset::matchesNeighbor(set.mode, static_cast<TileNeighbor>(index)))
+        if (!asset::matchesNeighbor(tileset.grid, set.mode, static_cast<TileNeighbor>(index)))
         {
             pattern.bits[index] = noTerrain;
         }
@@ -66,11 +74,11 @@ constexpr int aroundWeight = 1;
     return pattern;
 }
 
-// A pattern the tiles of the set can show, and the cells that show it: a tile, mirrored or not, with
-// its probability.
+// A pattern the tiles of the set can show, and the cells that show it: a tile, turned or not, with its
+// probability.
 struct Variant
 {
-    std::uint16_t cell = 0;
+    std::uint32_t cell = 0;
     float probability = 1.0f;
 };
 
@@ -78,7 +86,7 @@ struct Candidate
 {
     TerrainPattern pattern;
     std::vector<Variant> variants;
-    // Whether a tile shows it unmirrored: mirrored tiles only fill the patterns no tile draws.
+    // Whether a tile shows it as it is drawn: those turned only fill the patterns no tile draws.
     bool drawn = false;
 };
 
@@ -86,36 +94,47 @@ struct Candidate
                                                   const asset::TerrainSetData& set)
 {
     std::vector<Candidate> candidates;
-    const auto add = [&](TerrainPattern pattern, std::uint16_t cell, float probability, bool mirror) {
+    const auto add = [&](TerrainPattern pattern, std::uint32_t cell, float probability, bool turns) {
         auto found = std::ranges::find(candidates, pattern, &Candidate::pattern);
         if (found == candidates.end())
         {
             candidates.push_back(Candidate{.pattern = pattern});
             found = candidates.end() - 1;
         }
-        if (mirror && found->drawn)
+        if (turns && found->drawn)
         {
             return;
         }
-        found->drawn = found->drawn || !mirror;
+        found->drawn = found->drawn || !turns;
         found->variants.push_back({cell, probability});
     };
-    std::array<std::pair<bool, bool>, 4> mirrors{{{false, false}, {true, false}, {false, true}, {true, true}}};
-    for (const auto& [x, y] : mirrors)
+    // The mirrors the set allows, then each of them turned by quarters. Those that show a tile the same way count once.
+    std::vector<std::uint32_t> turns;
+    for (std::int32_t quarters = 0; quarters < (set.rotate && tileset.grid.shape == asset::TileShape::Square ? 4 : 1); ++quarters)
     {
-        if ((x && !set.mirrorX) || (y && !set.mirrorY))
+        for (const std::uint32_t mirror : {0U, tileFlipX, tileFlipY, tileFlipX | tileFlipY})
         {
-            continue;
+            if (((mirror & tileFlipX) != 0 && !set.mirrorX) || ((mirror & tileFlipY) != 0 && !set.mirrorY))
+            {
+                continue;
+            }
+            const std::uint32_t turn = turnedTile(mirror, quarters);
+            if (std::ranges::find(turns, turn) == turns.end())
+            {
+                turns.push_back(turn);
+            }
         }
+    }
+    for (const std::uint32_t turn : turns)
+    {
         for (const asset::TileData& tile : tileset.tiles)
         {
-            const TerrainPattern pattern = patternOf(tile, set);
+            const TerrainPattern pattern = patternOf(tile, tileset, set);
             if (tile.terrainSet != terrainSet || pattern == TerrainPattern{})
             {
                 continue;
             }
-            const auto cell = static_cast<std::uint16_t>((tile.id & tileIdMask) | (x ? tileFlipX : 0) | (y ? tileFlipY : 0));
-            add(mirrored(pattern, x, y), cell, tile.probability, x || y);
+            add(turned(pattern, turn), (tile.id & tileIdMask) | turn, tile.probability, turn != 0);
         }
     }
     // Emptiness is a pattern too: what cells become when nothing of the terrain reaches them.
@@ -127,7 +146,7 @@ struct Candidate
 }
 
 // The same cell always draws the same variant, so that painting again changes nothing.
-[[nodiscard]] std::uint16_t pickVariant(const Candidate& candidate, math::IVec2 cell) noexcept
+[[nodiscard]] std::uint32_t pickVariant(const Candidate& candidate, math::IVec2 cell) noexcept
 {
     if (candidate.variants.size() == 1)
     {
@@ -166,7 +185,7 @@ struct Constraint
 
 } // namespace
 
-std::optional<TerrainPattern> terrainPattern(const asset::TilesetData& tileset, std::int32_t terrainSet, std::uint16_t cell)
+std::optional<TerrainPattern> terrainPattern(const asset::TilesetData& tileset, std::int32_t terrainSet, std::uint32_t cell)
 {
     if (cell == 0)
     {
@@ -178,10 +197,10 @@ std::optional<TerrainPattern> terrainPattern(const asset::TilesetData& tileset, 
     {
         return std::nullopt;
     }
-    return mirrored(patternOf(*tile, *set), (cell & tileFlipX) != 0, (cell & tileFlipY) != 0);
+    return turned(patternOf(*tile, tileset, *set), cell);
 }
 
-std::pair<std::int32_t, std::int32_t> terrainOf(const asset::TilesetData& tileset, std::uint16_t cell)
+std::pair<std::int32_t, std::int32_t> terrainOf(const asset::TilesetData& tileset, std::uint32_t cell)
 {
     const asset::TileData* const tile = cell != 0 ? tileset.find(tileIdOf(cell)) : nullptr;
     if (tile == nullptr || tileset.terrainSet(tile->terrainSet) == nullptr)
@@ -205,10 +224,11 @@ std::vector<math::IVec2> paintTerrain(TileGrid& grid, const asset::TilesetData& 
     {
         return {};
     }
+    const asset::TileGridShape& shape = tileset.grid;
     std::array<bool, tileNeighborCount> matched{};
     for (std::size_t index = 0; index < tileNeighborCount; ++index)
     {
-        matched[index] = asset::matchesNeighbor(set->mode, static_cast<TileNeighbor>(index));
+        matched[index] = asset::matchesNeighbor(shape, set->mode, static_cast<TileNeighbor>(index));
     }
 
     // The cells painted, once each, then those around them, which may change to match.
@@ -227,10 +247,10 @@ std::vector<math::IVec2> paintTerrain(TileGrid& grid, const asset::TilesetData& 
     {
         for (std::size_t neighbor = 0; neighbor < tileNeighborCount; ++neighbor)
         {
-            const math::IVec2 next = order[index] + asset::neighborOffset(static_cast<TileNeighbor>(neighbor));
-            if (listed.insert(keyOf(next)).second)
+            const std::optional<math::IVec2> next = shape.neighborOf(order[index], static_cast<TileNeighbor>(neighbor));
+            if (next && listed.insert(keyOf(*next)).second)
             {
-                order.push_back(next);
+                order.push_back(*next);
             }
         }
     }
@@ -249,7 +269,7 @@ std::vector<math::IVec2> paintTerrain(TileGrid& grid, const asset::TilesetData& 
     };
     for (std::size_t index = 0; index < paintedCount; ++index)
     {
-        demand(middleOf(order[index]), terrain, paintedWeight);
+        demand(middleOf(shape, order[index]), terrain, paintedWeight);
     }
     if (terrain == noTerrain)
     {
@@ -260,7 +280,7 @@ std::vector<math::IVec2> paintTerrain(TileGrid& grid, const asset::TilesetData& 
             {
                 if (matched[neighbor])
                 {
-                    demand(pointOf(order[index], neighbor), noTerrain, paintedWeight);
+                    demand(pointOf(shape, order[index], neighbor), noTerrain, paintedWeight);
                 }
             }
         }
@@ -278,12 +298,15 @@ std::vector<math::IVec2> paintTerrain(TileGrid& grid, const asset::TilesetData& 
             const math::IVec2 cell = order[index];
             for (std::size_t neighbor = 0; neighbor < tileNeighborCount; ++neighbor)
             {
-                const math::IVec2 offset = asset::neighborOffset(static_cast<TileNeighbor>(neighbor));
-                const bool corner = neighbor % 2 != 0;
-                if (matched[neighbor] && joins(cell + offset) &&
-                    (!corner || (joins(cell + math::IVec2{offset.x, 0}) && joins(cell + math::IVec2{0, offset.y}))))
+                const auto across = [&](std::size_t way) {
+                    const std::optional<math::IVec2> beside = shape.neighborOf(cell, static_cast<TileNeighbor>(way % tileNeighborCount));
+                    return beside && joins(*beside);
+                };
+                // The sides that meet at a corner are the ways before it and after it.
+                if (matched[neighbor] && across(neighbor) &&
+                    (!shape.isCorner(static_cast<TileNeighbor>(neighbor)) || (across(neighbor + 1) && across(neighbor + tileNeighborCount - 1))))
                 {
-                    demand(pointOf(cell, neighbor), terrain, paintedWeight);
+                    demand(pointOf(shape, cell, neighbor), terrain, paintedWeight);
                 }
             }
         }
@@ -293,12 +316,11 @@ std::vector<math::IVec2> paintTerrain(TileGrid& grid, const asset::TilesetData& 
         // A path joins each cell to the one after it, when they touch.
         for (std::size_t index = 1; index < cells.size(); ++index)
         {
-            const math::IVec2 step = cells[index] - cells[index - 1];
             for (std::size_t neighbor = 0; neighbor < tileNeighborCount; ++neighbor)
             {
-                if (matched[neighbor] && asset::neighborOffset(static_cast<TileNeighbor>(neighbor)) == step)
+                if (matched[neighbor] && shape.neighborOf(cells[index - 1], static_cast<TileNeighbor>(neighbor)) == cells[index])
                 {
-                    demand(pointOf(cells[index - 1], neighbor), terrain, paintedWeight);
+                    demand(pointOf(shape, cells[index - 1], neighbor), terrain, paintedWeight);
                 }
             }
         }
@@ -309,7 +331,7 @@ std::vector<math::IVec2> paintTerrain(TileGrid& grid, const asset::TilesetData& 
     {
         for (std::size_t neighbor = 0; neighbor < tileNeighborCount; ++neighbor)
         {
-            const math::IVec2 point = pointOf(order[index], neighbor);
+            const math::IVec2 point = pointOf(shape, order[index], neighbor);
             if (!matched[neighbor] || constraints.contains(keyOf(point)))
             {
                 continue;
@@ -321,14 +343,22 @@ std::vector<math::IVec2> paintTerrain(TileGrid& grid, const asset::TilesetData& 
                 bool kept;
             };
             std::vector<Tally> tallies;
-            for (std::size_t from = 0; from < tileNeighborCount; ++from)
+            // The cells that meet there: the one painted, and those around it.
+            std::vector<std::pair<math::IVec2, std::size_t>> meeting;
+            for (std::size_t around = 0; around <= tileNeighborCount; ++around)
             {
-                const math::IVec2 twice = point - asset::neighborOffset(static_cast<TileNeighbor>(from)) - math::IVec2{1};
-                if ((twice.x & 1) != 0 || (twice.y & 1) != 0)
+                const std::optional<math::IVec2> beside =
+                    around == tileNeighborCount ? std::optional(order[index]) : shape.neighborOf(order[index], static_cast<TileNeighbor>(around));
+                for (std::size_t from = 0; beside && from < tileNeighborCount; ++from)
                 {
-                    continue;
+                    if (matched[from] && pointOf(shape, *beside, from) == point)
+                    {
+                        meeting.emplace_back(*beside, from);
+                    }
                 }
-                const math::IVec2 cell = twice / 2;
+            }
+            for (const auto& [cell, from] : meeting)
+            {
                 const std::optional<TerrainPattern>& pattern = patternBefore(cell);
                 const std::int32_t named = pattern ? pattern->bits[from] : noTerrain;
                 auto tally = std::ranges::find(tallies, named, &Tally::terrain);
@@ -388,12 +418,12 @@ std::vector<math::IVec2> paintTerrain(TileGrid& grid, const asset::TilesetData& 
                     valid = false;
                 }
             };
-            check(middleOf(cell), candidate.pattern.terrain, kept.terrain);
+            check(middleOf(shape, cell), candidate.pattern.terrain, kept.terrain);
             for (std::size_t neighbor = 0; neighbor < tileNeighborCount && valid; ++neighbor)
             {
                 if (matched[neighbor])
                 {
-                    check(pointOf(cell, neighbor), candidate.pattern.bits[neighbor], kept.bits[neighbor]);
+                    check(pointOf(shape, cell, neighbor), candidate.pattern.bits[neighbor], kept.bits[neighbor]);
                 }
             }
             if (valid && (score < bestScore || (score == bestScore && current && candidate.pattern == *current)))
@@ -406,12 +436,12 @@ std::vector<math::IVec2> paintTerrain(TileGrid& grid, const asset::TilesetData& 
         {
             continue;
         }
-        constraints[keyOf(middleOf(cell))] = {best->pattern.terrain, chosenWeight};
+        constraints[keyOf(middleOf(shape, cell))] = {best->pattern.terrain, chosenWeight};
         for (std::size_t neighbor = 0; neighbor < tileNeighborCount; ++neighbor)
         {
             if (matched[neighbor])
             {
-                constraints[keyOf(pointOf(cell, neighbor))] = {best->pattern.bits[neighbor], chosenWeight};
+                constraints[keyOf(pointOf(shape, cell, neighbor))] = {best->pattern.bits[neighbor], chosenWeight};
             }
         }
         chosen.emplace_back(cell, best);
@@ -426,7 +456,7 @@ std::vector<math::IVec2> paintTerrain(TileGrid& grid, const asset::TilesetData& 
         {
             continue;
         }
-        const std::uint16_t value = pickVariant(*candidate, cell);
+        const std::uint32_t value = pickVariant(*candidate, cell);
         if (value != grid.at(cell))
         {
             grid.set(cell, value);

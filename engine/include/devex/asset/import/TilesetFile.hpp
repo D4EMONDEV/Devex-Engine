@@ -15,7 +15,7 @@ namespace devex::asset {
 // are the terrains of its sides and corners, counterclockwise from the right (see TileNeighbor), -1
 // for none:
 //
-//     [tileset format=2]
+//     [tileset format=4 shape="isometric" layout="diamond" fit="sprite"]
 //
 //     [terrain_set mode="sides" mirror_x=true mirror_y=false]
 //
@@ -30,7 +30,14 @@ namespace devex::asset {
 //     data = "water"
 //     probability = 0.5
 //
-// Files of format 1, without terrains, still read.
+//     [tile id=3 sprite=asset("...") collision="none" prefab=asset("...")]
+//     offset = vec2(0, 0.25)
+//
+//     [stamp name="House"]
+//     cells = list(0, 0, 4, 1, 0, 5, 0, 1, 6)
+//
+// A stamp lists its cells as x, y and value. The shape of square cells, and the fit of tiles that fill theirs, are not written. Files
+// of formats 1 to 3 still read.
 [[nodiscard]] DEVEX_API core::Result<TilesetData> parseTilesetFile(std::string_view text);
 [[nodiscard]] DEVEX_API std::string writeTilesetFile(const TilesetData& tileset);
 

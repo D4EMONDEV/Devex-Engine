@@ -6,14 +6,19 @@
 #include "EditorLanguage.hpp"
 #include "TileCollisionEditor.hpp"
 
+#include <devex/asset/Artifact.hpp>
 #include <devex/asset/import/TilesetFile.hpp>
 #include <devex/core/File.hpp>
 #include <devex/core/Log.hpp>
+#include <devex/scene/Components.hpp>
+#include <devex/scene/SceneSerializer.hpp>
+#include <devex/scene/SpriteComponents.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cfloat>
 #include <format>
+#include <span>
 #include <string>
 #include <system_error>
 #include <tuple>
@@ -53,6 +58,36 @@ constexpr std::array modeChoices{
     ModeChoice{asset::TerrainMode::Corners, "Match Corners"},
     ModeChoice{asset::TerrainMode::Sides, "Match Sides"},
 };
+
+constexpr std::array<std::pair<asset::TileShape, const char*>, 4> shapeChoices{{
+    {asset::TileShape::Square, "Square"},
+    {asset::TileShape::Isometric, "Isometric"},
+    {asset::TileShape::HalfOffset, "Half-Offset Square"},
+    {asset::TileShape::Hexagon, "Hexagon"},
+}};
+constexpr std::array<std::pair<asset::TileLayout, const char*>, 2> layoutChoices{{
+    {asset::TileLayout::Diamond, "Diamond"},
+    {asset::TileLayout::Staggered, "Staggered"},
+}};
+constexpr std::array<std::pair<asset::TileAxis, const char*>, 2> axisChoices{{
+    {asset::TileAxis::Horizontal, "Rows"},
+    {asset::TileAxis::Vertical, "Columns"},
+}};
+constexpr std::array<std::pair<asset::TileFit, const char*>, 2> fitChoices{{
+    {asset::TileFit::Cell, "Fill the Cell"},
+    {asset::TileFit::Sprite, "Size of the Sprite"},
+}};
+
+template <typename Value, std::size_t Count>
+[[nodiscard]] std::vector<std::string> labelsOf(const std::array<std::pair<Value, const char*>, Count>& choices)
+{
+    std::vector<std::string> labels;
+    for (const auto& [value, label] : choices)
+    {
+        labels.emplace_back(label);
+    }
+    return labels;
+}
 
 // The colours new terrains take, in turn.
 constexpr std::array terrainColors{
@@ -129,6 +164,43 @@ void saveTileset(ToolsState& state)
     }
 }
 
+// The tilesets drawn in the file of an asset, as Aseprite holds them.
+[[nodiscard]] std::vector<asset::TilesetData> tilesetsOfFile(const ToolsState& state, asset::AssetId asset)
+{
+    std::vector<asset::TilesetData> tilesets;
+    const std::optional<asset::SourceFile> source = state.database->sourceOf(asset);
+    for (const asset::AssetId id : source ? source->assets : std::vector<asset::AssetId>{})
+    {
+        const asset::AssetInfo* const info = state.database->find(id);
+        if (info == nullptr || info->type != asset::AssetType::Tileset)
+        {
+            continue;
+        }
+        const core::Result<std::vector<std::byte>> bytes = state.database->loadArtifact(id);
+        core::Result<asset::TilesetData> tileset = bytes ? asset::decodeTileset(*bytes) : core::Result<asset::TilesetData>(std::unexpected(bytes.error()));
+        if (tileset)
+        {
+            tilesets.push_back(std::move(*tileset));
+        }
+    }
+    return tilesets;
+}
+
+// The sprites what is dropped on the tiles adds: the tiles drawn in a file that has some, otherwise its sprites.
+[[nodiscard]] std::vector<asset::AssetId> droppedTiles(const ToolsState& state, const ui::Drop& dropped)
+{
+    const std::optional<core::Uuid> uuid = dropped.type == "asset:texture" ? core::Uuid::parse(dropped.data) : std::nullopt;
+    std::vector<asset::AssetId> sprites;
+    for (const asset::TilesetData& tileset : uuid ? tilesetsOfFile(state, asset::AssetId{*uuid}) : std::vector<asset::TilesetData>{})
+    {
+        for (const asset::TileData& tile : tileset.tiles)
+        {
+            sprites.push_back(tile.sprite);
+        }
+    }
+    return sprites.empty() ? droppedSprites(state, dropped) : sprites;
+}
+
 // Adds a tile for each sprite the tileset does not show yet; returns the first one added.
 std::uint32_t addTiles(asset::TilesetData& tileset, const std::vector<asset::AssetId>& sprites)
 {
@@ -150,16 +222,34 @@ std::uint32_t addTiles(asset::TilesetData& tileset, const std::vector<asset::Ass
     return first;
 }
 
-// A list of sprites to choose from, with nothing first: all of them while it may open, the chosen one
-// otherwise, and the sprites it stands for.
-void fillSpriteChoice(InspectorUi& ui, const ToolsState& state, Entity list, asset::AssetId value, std::vector<asset::AssetId>& sprites)
+// The first sprite a prefab draws, which shows where a tile puts it.
+[[nodiscard]] asset::AssetId spriteOfPrefab(const ToolsState& state, asset::AssetId prefab)
+{
+    const core::Result<std::string> text = state.database->sceneText(prefab);
+    const core::Result<scene::Scene> scene = text ? scene::loadScene(*text, scene::PrefabLoading::KeepUnresolved) : core::Result<scene::Scene>(std::unexpected(text.error()));
+    if (scene)
+    {
+        for (const auto [entity, renderer] : scene->view<scene::SpriteRenderer>())
+        {
+            if (renderer.sprite.isValid())
+            {
+                return renderer.sprite;
+            }
+        }
+    }
+    return {};
+}
+
+// A list of assets to choose from, with nothing first: all of them while it may open, the chosen one
+// otherwise, and the assets it stands for.
+void fillAssetChoice(InspectorUi& ui, const ToolsState& state, Entity list, asset::AssetType type, asset::AssetId value, std::vector<asset::AssetId>& sprites)
 {
     const ui::UiWorld& world = ui.panel.world();
     const bool full = world.hovered() == list || world.focused() == list || world.listedDropdown() == list;
     sprites.assign(1, asset::AssetId{});
     if (full && state.database != nullptr)
     {
-        for (const asset::AssetInfo& info : state.database->assets(asset::AssetType::Sprite))
+        for (const asset::AssetInfo& info : state.database->assets(type))
         {
             sprites.push_back(info.id);
         }
@@ -202,7 +292,8 @@ void fillSpriteChoice(InspectorUi& ui, const ToolsState& state, Entity list, ass
     const asset::AssetInfo* const info = state.database != nullptr ? state.database->find(tile.sprite) : nullptr;
     return editorFormat("Tile {}: {}\nCollision: {}{}{}{}{}", tile.id, info != nullptr ? info->name : std::string("(no sprite)"),
                         asset::toString(tile.collision), tile.occluder ? "\nOccludes the 2D lights" : "", tile.frames.empty() ? "" : "\nAnimated",
-                        tile.data.empty() ? std::string{} : editorFormat("\nData: {}", tile.data),
+                        (tile.prefab.isValid() ? std::string(editorText("\nPuts a prefab in its cell")) : std::string{}) +
+                            (tile.data.empty() ? std::string{} : editorFormat("\nData: {}", tile.data)),
                         tile.terrainSet == asset::noTerrain ? std::string{}
                                                             : editorFormat("\nTerrain: {}", terrainLabel(tileset, tile.terrainSet, tile.terrain)));
 }
@@ -241,6 +332,10 @@ public:
         {
             return {};
         }
+        if (!source->path.ends_with(asset::tilesetExtension))
+        {
+            return "drawn in " + source->path;
+        }
         loadTileset(state, *source);
         const TilesetEditor& editor = state.tilesetEditor;
         const asset::TileData* const tile = editor.tileset.find(editor.selectedTile);
@@ -249,7 +344,7 @@ public:
         {
             terrains += std::format("{},", set.terrains.size());
         }
-        return std::format("{}|{}|{}|{}|{}|{}|{}", editor.tileset.tiles.size(),
+        return std::format("{}|{}|{}|{}|{}|{}|{}|{}", static_cast<int>(editor.tileset.grid.shape), editor.tileset.tiles.size(),
                            tile != nullptr ? tile->id : 0u,
                            tile != nullptr ? tile->frames.size() : 0u, editor.error.empty(),
                            terrains, editor.paintSet != asset::noTerrain,
@@ -274,12 +369,25 @@ public:
             return;
         }
         ui.heading(kit, icons::Grid, colors.texture, info->name, source->path);
+        m_makeFile = {};
+        if (!source->path.ends_with(asset::tilesetExtension))
+        {
+            // Drawn in an Aseprite file, which says nothing else of its tiles.
+            ui.note(nullptr, "The tiles are those of the Aseprite file, and follow it. A Tilemap can paint with them as they are; collisions, terrains, "
+                             "stamps and the shape of the cells are for a tileset of the project, which shows the same drawings.",
+                    "dim", 4.0f);
+            const Entity actions = ui.actions(nullptr);
+            m_makeFile = ui.action(kit, actions, Icon::Plus, "Make a Tileset of the Project", "primary");
+            ui.tooltip(m_makeFile.entity, "Writes a .dvxtileset beside the file, with the same tiles under the same numbers: a Tilemap painted with the one can take the other");
+            return;
+        }
         if (!editor.error.empty())
         {
             ui.note(nullptr, editorFormat("The file could not be read: {}", editor.error), "error", 2.0f);
             ui.note(nullptr, "Editing the tileset writes a new one over it.");
         }
 
+        buildGrid(ui, kit, editor.tileset);
         ui.card(kit, "Tiles");
         m_tilesCard = ui.sections.size() - 1;
         Section& tiles = ui.sections[m_tilesCard];
@@ -288,7 +396,12 @@ public:
         ui.tooltip(paintRow.editor, "Choose a terrain to paint it on the middle, the sides and the corners of the tiles below");
         m_paintHint = ui.note(&tiles, "", "dim", 2.0f);
         ui.spriteGrid(kit, tiles, m_tiles, editor.tileset.tiles.size(), std::round(ui.font * 3.2f), true);
-        ui.tooltip(m_tiles->drop, "Drop sprites from the FileSystem here, or a texture to add a tile for each of its sprites");
+        ui.tooltip(m_tiles->drop, "Drop sprites from the FileSystem here, a texture to add a tile for each of its sprites, or a prefab to put it in cells");
+        for (const Entity target : m_tiles->cells)
+        {
+            ui.scene().get<scene::UiDropTarget>(target).accepts.emplace_back("asset:scene");
+        }
+        ui.scene().get<scene::UiDropTarget>(m_tiles->drop).accepts.emplace_back("asset:scene");
         if (editor.paintSet != asset::noTerrain)
         {
             // The parts of each tile take the brush; the clicks reach them rather than the tile.
@@ -324,6 +437,19 @@ public:
             const math::Vec4 accent = linearColor(colors.accent);
             ui.scene().add<scene::UiDropTarget>(m_sprite, scene::UiDropTarget{.accepts = {"asset:sprite"},
                                                                               .highlightColor = math::Vec4{accent.x, accent.y, accent.z, 0.35f}});
+            const std::array<std::string_view, 2> axes{"x", "y"};
+            const FormRow offsetRow = ui.formRow(card, "Offset");
+            m_offset = ui.numbers(offsetRow.editor, axes, {.minValue = -64.0f, .maxValue = 64.0f, .dragSpeed = 0.01f, .decimals = 3});
+            ui.tooltip(offsetRow.editor, "Moves the tile from its place in its cell, in cells: a block whose sides go under its cell takes a y below 0");
+            const FormRow sortRow = ui.formRow(card, "Y Sort Origin");
+            m_ySortOrigin = ui.numbers(sortRow.editor, std::array<std::string_view, 1>{""}, {.minValue = -64.0f, .maxValue = 64.0f, .dragSpeed = 0.01f, .decimals = 3}).front();
+            ui.tooltip(sortRow.editor, "Under a YSort, moves up or down where the tile goes behind the others, in cells");
+            ui.addGroup(card, "Prefab");
+            const FormRow prefabRow = ui.formRow(card, "Prefab");
+            m_prefab = ui.asWritten(ui.choice(prefabRow.editor));
+            ui.scene().add<scene::UiDropTarget>(m_prefab, scene::UiDropTarget{.accepts = {"asset:scene"},
+                                                                              .highlightColor = math::Vec4{accent.x, accent.y, accent.z, 0.35f}});
+            ui.tooltip(prefabRow.editor, "Stands in the cell while the game runs, in place of the tile, which shows where it goes in the editor: chests, torches, enemies");
             ui.addGroup(card, "Collision and Occlusion");
             const FormRow collisionRow = ui.formRow(card, "Collision");
             std::vector<std::string> labels;
@@ -376,8 +502,7 @@ public:
             m_hasCollisionEditor = true;
         }
         buildTerrains(ui, state, kit);
-        ui.note(nullptr, "A Tilemap that names this tileset paints its cells with these tiles: select it, then choose a tool under it in the "
-                         "inspector.",
+        ui.note(nullptr, "A Tilemap that names this tileset paints its cells with these tiles: select it, and the Tiles panel opens under the view.",
                 "dim", 2.0f);
     }
 
@@ -389,6 +514,7 @@ public:
         {
             return;
         }
+        syncGrid(ui, tileset);
         syncTerrains(ui, editor);
         // Animated tiles play in the palette as in the game.
         const double seconds = state.input.time();
@@ -411,7 +537,11 @@ public:
         }
         const ui::UiWorld& world = ui.panel.world();
         ui.scene().get<scene::UiText>(ui.sections[m_tileCard].title).text = editorFormat("Tile {}", tile->id);
-        fillSpriteChoice(ui, state, m_sprite, tile->sprite, m_sprites);
+        fillAssetChoice(ui, state, m_sprite, asset::AssetType::Sprite, tile->sprite, m_sprites);
+        fillAssetChoice(ui, state, m_prefab, asset::AssetType::Scene, tile->prefab, m_prefabs);
+        ui.setNumber(m_offset[0], tile->offset.x);
+        ui.setNumber(m_offset[1], tile->offset.y);
+        ui.setNumber(m_ySortOrigin, tile->ySortOrigin);
         const auto chosen = std::ranges::find(collisionChoices, tile->collision, &CollisionChoice::collision);
         ui.scene().get<scene::UiDropdown>(m_collision).selected =
             chosen != collisionChoices.end() ? static_cast<std::int32_t>(chosen - collisionChoices.begin()) : -1;
@@ -442,6 +572,14 @@ public:
 
     void answer(InspectorUi& ui, ToolsState& state, EditorUiKit&) override
     {
+        if (m_makeFile.entity.isValid())
+        {
+            if (ui.panel.world().wasClicked(m_makeFile.entity))
+            {
+                makeTilesetFile(state);
+            }
+            return;
+        }
         TilesetEditor& editor = state.tilesetEditor;
         asset::TilesetData& tileset = editor.tileset;
         if (m_tiles == nullptr || m_tiles->cells.size() != tileset.tiles.size())
@@ -449,8 +587,10 @@ public:
             return;
         }
         const ui::UiWorld& world = ui.panel.world();
+        answerGrid(ui, editor);
         answerTerrains(ui, editor);
         std::vector<asset::AssetId> dropped;
+        asset::AssetId prefab;
         for (std::size_t index = 0; index < tileset.tiles.size(); ++index)
         {
             if (world.wasClicked(m_tiles->cells[index]))
@@ -459,12 +599,20 @@ public:
             }
             if (world.wasDropped(m_tiles->cells[index]) && world.dropped() != nullptr)
             {
-                dropped = droppedSprites(state, *world.dropped());
+                dropped = droppedTiles(state, *world.dropped());
+                prefab = droppedPrefab(*world.dropped());
             }
         }
         if (world.wasDropped(m_tiles->drop) && world.dropped() != nullptr)
         {
-            dropped = droppedSprites(state, *world.dropped());
+            dropped = droppedTiles(state, *world.dropped());
+            prefab = droppedPrefab(*world.dropped());
+        }
+        if (prefab.isValid() && tileset.nextId() <= asset::maxTileId)
+        {
+            tileset.tiles.push_back({.id = tileset.nextId(), .sprite = spriteOfPrefab(state, prefab), .prefab = prefab});
+            editor.selectedTile = tileset.tiles.back().id;
+            m_dirty = true;
         }
         if (!dropped.empty())
         {
@@ -499,6 +647,24 @@ public:
     }
 
 private:
+    // The tileset of an Aseprite file as a file of the project, beside it.
+    static void makeTilesetFile(ToolsState& state)
+    {
+        const asset::AssetInfo* const info = state.database->find(state.selectedAsset);
+        const std::optional<asset::SourceFile> source = state.database->sourceOf(state.selectedAsset);
+        const core::Result<std::vector<std::byte>> bytes = state.database->loadArtifact(state.selectedAsset);
+        const core::Result<asset::TilesetData> tileset = bytes ? asset::decodeTileset(*bytes) : core::Result<asset::TilesetData>(std::unexpected(bytes.error()));
+        if (info == nullptr || !source || !tileset)
+        {
+            return;
+        }
+        const std::string folder = source->path.substr(0, source->path.rfind('/'));
+        if (const auto made = writeNewAssetFile(state, folder, {}, info->name, asset::tilesetExtension, asset::writeTilesetFile(*tileset)); !made)
+        {
+            DEVEX_LOG_ERROR("{}", made.error());
+        }
+    }
+
     // One terrain of a set: its name, its colour, and the button that removes it.
     struct TerrainRow
     {
@@ -512,10 +678,85 @@ private:
         Entity mode;
         Entity mirrorX;
         Entity mirrorY;
+        // On square cells only.
+        Entity rotate;
         std::vector<TerrainRow> terrains;
         Button addTerrain;
         Button remove;
     };
+
+    [[nodiscard]] static asset::AssetId droppedPrefab(const ui::Drop& dropped)
+    {
+        const std::optional<core::Uuid> uuid = dropped.type == "asset:scene" ? core::Uuid::parse(dropped.data) : std::nullopt;
+        return uuid ? asset::AssetId{*uuid} : asset::AssetId{};
+    }
+
+    // The shape of the cells, which every Tilemap of the tileset takes, and the size its tiles are drawn at.
+    void buildGrid(InspectorUi& ui, EditorUiKit& kit, const asset::TilesetData& tileset)
+    {
+        Section& card = ui.card(kit, "Grid");
+        m_layout = {};
+        m_axis = {};
+        const FormRow shapeRow = ui.formRow(card, "Shape");
+        m_shape = ui.choice(shapeRow.editor, labelsOf(shapeChoices));
+        ui.tooltip(shapeRow.editor, "The shape of the cells of the Tilemaps that name this tileset");
+        if (tileset.grid.shape == asset::TileShape::Isometric)
+        {
+            const FormRow layoutRow = ui.formRow(card, "Layout");
+            m_layout = ui.choice(layoutRow.editor, labelsOf(layoutChoices));
+            ui.tooltip(layoutRow.editor, "Diamond: x goes up to the right and y up to the left, as a square map turned. Staggered: rows across the screen, "
+                                         "every other one shifted by half a cell");
+        }
+        else if (tileset.grid.hasSixSides())
+        {
+            const FormRow axisRow = ui.formRow(card, "Shifted Lines");
+            m_axis = ui.choice(axisRow.editor, labelsOf(axisChoices));
+            ui.tooltip(axisRow.editor, "Every other row is shifted to the right, and hexagons stand on a point; or every other column upwards, and they lie on a side");
+        }
+        const FormRow fitRow = ui.formRow(card, "Tile Size");
+        m_fit = ui.choice(fitRow.editor, labelsOf(fitChoices));
+        ui.tooltip(fitRow.editor, "Tiles are stretched over their cell, or as large as their sprite, standing on the bottom of their cell: trees, walls, isometric blocks");
+    }
+
+    void syncGrid(InspectorUi& ui, const asset::TilesetData& tileset)
+    {
+        ui.scene().get<scene::UiDropdown>(m_shape).selected = static_cast<std::int32_t>(tileset.grid.shape);
+        ui.scene().get<scene::UiDropdown>(m_fit).selected = static_cast<std::int32_t>(tileset.fit);
+        if (m_layout.isValid())
+        {
+            ui.scene().get<scene::UiDropdown>(m_layout).selected = static_cast<std::int32_t>(tileset.grid.layout);
+        }
+        if (m_axis.isValid())
+        {
+            ui.scene().get<scene::UiDropdown>(m_axis).selected = static_cast<std::int32_t>(tileset.grid.axis);
+        }
+    }
+
+    void answerGrid(InspectorUi& ui, TilesetEditor& editor)
+    {
+        const ui::UiWorld& world = ui.panel.world();
+        asset::TilesetData& tileset = editor.tileset;
+        const auto chosen = [&](Entity list, const auto& choices) {
+            const std::int32_t index = list.isValid() && world.wasChanged(list) ? ui.scene().get<scene::UiDropdown>(list).selected : -1;
+            return index >= 0 && static_cast<std::size_t>(index) < choices.size() ? std::optional(choices[static_cast<std::size_t>(index)].first) : std::nullopt;
+        };
+        asset::TileGridShape grid = tileset.grid;
+        grid.shape = chosen(m_shape, shapeChoices).value_or(grid.shape);
+        grid.layout = chosen(m_layout, layoutChoices).value_or(grid.layout);
+        grid.axis = chosen(m_axis, axisChoices).value_or(grid.axis);
+        if (grid != tileset.grid)
+        {
+            // Isometric tiles are seldom drawn as the box of their cell: they have sides, and things stand on them.
+            tileset.fit = grid.shape == asset::TileShape::Isometric && tileset.grid.shape != grid.shape ? asset::TileFit::Sprite : tileset.fit;
+            tileset.reshape(grid);
+            m_dirty = true;
+        }
+        if (const std::optional<asset::TileFit> fit = chosen(m_fit, fitChoices))
+        {
+            tileset.fit = *fit;
+            m_dirty = true;
+        }
+    }
 
     void buildTerrains(InspectorUi& ui, const ToolsState& state, EditorUiKit& kit)
     {
@@ -547,6 +788,12 @@ private:
             const FormRow mirrorYRow = ui.formRow(card, "Flip Y");
             rows.mirrorY = ui.toggle(mirrorYRow.editor);
             ui.tooltip(mirrorYRow.editor, "Brushes may mirror the tiles from top to bottom");
+            if (tileset.grid.shape == asset::TileShape::Square)
+            {
+                const FormRow rotateRow = ui.formRow(card, "Rotate");
+                rows.rotate = ui.toggle(rotateRow.editor);
+                ui.tooltip(rotateRow.editor, "Brushes may turn the tiles by quarters: one corner serves the four, and five pieces make every road");
+            }
             for (std::size_t terrain = 0; terrain < tileset.terrainSets[set].terrains.size(); ++terrain)
             {
                 TerrainRow& row = rows.terrains.emplace_back();
@@ -619,6 +866,10 @@ private:
             ui.scene().get<scene::UiDropdown>(rows.mode).selected = static_cast<std::int32_t>(mode - modeChoices.begin());
             ui.setToggle(rows.mirrorX, data.mirrorX);
             ui.setToggle(rows.mirrorY, data.mirrorY);
+            if (rows.rotate.isValid())
+            {
+                ui.setToggle(rows.rotate, data.rotate);
+            }
             for (std::size_t terrain = 0; terrain < rows.terrains.size() && terrain < data.terrains.size(); ++terrain)
             {
                 ui.setText(rows.terrains[terrain].name, data.terrains[terrain].name);
@@ -645,7 +896,7 @@ private:
         {
             const std::size_t neighbor = partNeighbors[index];
             const bool shown = data != nullptr && (neighbor == middlePart ||
-                                                   asset::matchesNeighbor(data->mode, static_cast<asset::TileNeighbor>(neighbor)));
+                                                   asset::matchesNeighbor(tileset.grid, data->mode, static_cast<asset::TileNeighbor>(neighbor)));
             ui.scene().get<scene::UiRect>(parts[index]).visible = shown;
             const std::int32_t terrain = tile.terrainSet != set ? asset::noTerrain
                                          : neighbor == middlePart ? tile.terrain
@@ -742,6 +993,11 @@ private:
                 data.mirrorY = ui.scene().get<scene::UiToggle>(rows.mirrorY).value;
                 m_dirty = true;
             }
+            if (rows.rotate.isValid() && world.wasChanged(rows.rotate))
+            {
+                data.rotate = ui.scene().get<scene::UiToggle>(rows.rotate).value;
+                m_dirty = true;
+            }
             for (std::size_t terrain = 0; terrain < rows.terrains.size() && terrain < data.terrains.size(); ++terrain)
             {
                 TerrainRow& row = rows.terrains[terrain];
@@ -804,6 +1060,17 @@ private:
         }
     }
 
+    // A tile without a sprite takes the one its prefab draws.
+    void setPrefab(const ToolsState& state, asset::TileData& tile, asset::AssetId prefab)
+    {
+        tile.prefab = prefab;
+        if (prefab.isValid() && !tile.sprite.isValid())
+        {
+            tile.sprite = spriteOfPrefab(state, prefab);
+        }
+        m_dirty = true;
+    }
+
     void answerTile(InspectorUi& ui, ToolsState& state, asset::TileData& tile)
     {
         TilesetEditor& editor = state.tilesetEditor;
@@ -825,6 +1092,31 @@ private:
                 m_dirty = true;
             }
         }
+        if (world.wasChanged(m_prefab))
+        {
+            const std::int32_t selected = ui.scene().get<scene::UiDropdown>(m_prefab).selected;
+            if (selected >= 0 && static_cast<std::size_t>(selected) < m_prefabs.size())
+            {
+                setPrefab(state, tile, m_prefabs[static_cast<std::size_t>(selected)]);
+            }
+        }
+        if (world.wasDropped(m_prefab) && world.dropped() != nullptr)
+        {
+            setPrefab(state, tile, droppedPrefab(*world.dropped()));
+        }
+        for (int axis = 0; axis < 2; ++axis)
+        {
+            if (world.wasChanged(m_offset[static_cast<std::size_t>(axis)]))
+            {
+                tile.offset[axis] = ui.scene().get<scene::UiNumberField>(m_offset[static_cast<std::size_t>(axis)]).value;
+                m_dirty = true;
+            }
+        }
+        if (world.wasChanged(m_ySortOrigin))
+        {
+            tile.ySortOrigin = ui.scene().get<scene::UiNumberField>(m_ySortOrigin).value;
+            m_dirty = true;
+        }
         if (world.wasChanged(m_collision))
         {
             const std::int32_t selected = ui.scene().get<scene::UiDropdown>(m_collision).selected;
@@ -832,7 +1124,13 @@ private:
             {
                 tile.collision = collisionChoices[static_cast<std::size_t>(selected)].collision;
                 if (tile.collision == asset::TileCollision::Polygon && tile.collisionPoints.empty())
-                    tile.collisionPoints = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+                {
+                    // The whole cell, to start from.
+                    for (const math::Vec2 corner : editor.tileset.grid.outline())
+                    {
+                        tile.collisionPoints.push_back(corner + 0.5f);
+                    }
+                }
                 m_dirty = true;
             }
         }
@@ -901,11 +1199,21 @@ private:
         }
     }
 
+    // Shown alone for a tileset drawn in an Aseprite file.
+    Button m_makeFile;
     std::unique_ptr<SpriteGrid> m_tiles;
     std::size_t m_tilesCard = 0;
     std::size_t m_tileCard = 0;
     Entity m_sprite;
     std::vector<asset::AssetId> m_sprites;
+    Entity m_shape;
+    Entity m_layout;
+    Entity m_axis;
+    Entity m_fit;
+    std::vector<Entity> m_offset;
+    Entity m_ySortOrigin;
+    Entity m_prefab;
+    std::vector<asset::AssetId> m_prefabs;
     Entity m_collision;
     TileCollisionEditor m_collisionEditor;
     std::uint32_t m_shownTile = 0;
@@ -950,7 +1258,22 @@ core::Result<std::filesystem::path> createTilesetFile(ToolsState& state, std::st
     asset::TilesetData tileset;
     if (texture != nullptr)
     {
-        static_cast<void>(addTiles(tileset, spritesOfTexture(state, fromTexture)));
+        // The tiles drawn in an Aseprite file, under their numbers, or a tile for each sprite of an image.
+        if (std::vector<asset::TilesetData> drawn = tilesetsOfFile(state, fromTexture); !drawn.empty())
+        {
+            tileset = std::move(drawn.front());
+            for (const asset::TilesetData& other : std::span(drawn).subspan(1))
+            {
+                for (const asset::TileData& tile : other.tiles)
+                {
+                    static_cast<void>(addTiles(tileset, {tile.sprite}));
+                }
+            }
+        }
+        else
+        {
+            static_cast<void>(addTiles(tileset, spritesOfTexture(state, fromTexture)));
+        }
     }
     return writeNewAssetFile(state, folder, name, baseName, asset::tilesetExtension, asset::writeTilesetFile(tileset));
 }

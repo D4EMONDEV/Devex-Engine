@@ -1,0 +1,28 @@
+[tileset format=4]
+
+[terrain_set mode="sides" mirror_x=false mirror_y=false rotate=true]
+
+[terrain name="Road" color=vec4(0.35, 0.18, 0.08, 1)]
+
+[tile id=1 sprite=asset("41ddff90-ad68-517f-8726-d5f98ba90fc7") collision="none" terrain_set=0 terrain=0]
+bits = list(0, -1, -1, -1, -1, -1, -1, -1)
+
+[tile id=2 sprite=asset("d34a102c-d676-5ffc-a856-7206ea73699f") collision="none" terrain_set=0 terrain=0]
+bits = list(0, -1, -1, -1, 0, -1, -1, -1)
+
+[tile id=3 sprite=asset("7f1652a4-dcb1-5c30-b6c3-c3b9ccdecf15") collision="none" terrain_set=0 terrain=0]
+bits = list(0, -1, 0, -1, -1, -1, -1, -1)
+
+[tile id=4 sprite=asset("afb4a2f8-db5b-5761-aaef-f7b999b77063") collision="none" terrain_set=0 terrain=0]
+bits = list(0, -1, 0, -1, 0, -1, -1, -1)
+
+[tile id=5 sprite=asset("b01dd556-b023-5964-94b1-35e801aaf790") collision="none" terrain_set=0 terrain=0]
+bits = list(0, -1, 0, -1, 0, -1, 0, -1)
+
+[tile id=6 sprite=asset("ce8b50e5-892a-54fd-881e-4dcc7b08428f") collision="none"]
+probability = 6
+
+[tile id=7 sprite=asset("c6076897-8e1c-5d10-b9cd-825e400c86c5") collision="none"]
+probability = 2
+
+[tile id=8 sprite=asset("bc6326ca-6e9e-52e6-8b88-08ab85ee7bc2") collision="none"]

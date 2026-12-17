@@ -1520,10 +1520,6 @@ void InspectorUi::syncExtras(ToolsState& state, EditorUiKit& kit, scene::Scene& 
         enable(section.restart, world != nullptr);
         enable(section.stop, world != nullptr);
     }
-    if (section.painter != nullptr)
-    {
-        syncTilePainter(*this, state, kit, edited, active, section);
-    }
     if (section.terrainPainter != nullptr)
     {
         syncTerrainPainter(*this, state, edited, active, section);
@@ -2090,7 +2086,7 @@ void InspectorUi::answer(ToolsState& state, EditorUiKit& kit, scene::Scene& edit
     {
         if (section.painter != nullptr)
         {
-            answerTilePainter(*this, state, section);
+            answerTilePainter(*this, state, edited, active, section);
         }
         if (section.terrainPainter != nullptr)
         {

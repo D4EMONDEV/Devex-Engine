@@ -62,20 +62,50 @@ TEST_CASE("Sprites are drawn by layer, then by order, then the farthest first", 
 TEST_CASE("A tilemap is one batch, with the tiles the camera sees", "[render][sprites]")
 {
     RenderWorld world;
+    const auto at = [](float x, float y, float ground = 0.0f) { return devex::render::RenderTile{.center = {x + 0.5f, y + 0.5f}, .ground = ground}; };
     devex::render::RenderTilemap tilemap;
-    tilemap.cellSize = math::Vec2{1.0f};
-    tilemap.firstTile = 0;
-    tilemap.tileCount = 3;
+    tilemap.tiles = devex::render::makeTiles({devex::render::makeTileBlock({at(0, 0), at(1, 0)}), devex::render::makeTileBlock({at(5000, 0)}), nullptr}, false);
+    CHECK(tilemap.tiles->blocks.size() == 2);
+    CHECK(tilemap.tiles->high == math::Vec2{5001.0f, 1.0f});
     world.tilemaps.push_back(tilemap);
-    world.tiles.push_back({.cell = {0, 0}});
-    world.tiles.push_back({.cell = {1, 0}});
-    world.tiles.push_back({.cell = {5000, 0}});
     devex::render::SpriteFrame frame;
     devex::render::gatherSprites(world, seeing(), resources(), frame);
     REQUIRE(frame.batches.size() == 1);
     CHECK(frame.batches[0].kind == devex::render::SpriteSource::Tilemap);
     CHECK(frame.batches[0].count == 2);
     CHECK(frame.sprites.size() == 2);
+
+    // Tiles that overlap are drawn from the highest to the lowest, whatever their block; those of a row under a Y sort make a batch.
+    world.tilemaps.front().tiles =
+        devex::render::makeTiles({devex::render::makeTileBlock({at(0, 0, 0.0f), at(0, 1, 1.0f)}), devex::render::makeTileBlock({at(1, 2, 2.0f), at(1, 0, 0.0f)})}, true);
+    devex::render::gatherSprites(world, seeing(), resources(), frame);
+    REQUIRE(frame.tiles.size() == 4);
+    CHECK(frame.tiles[0]->ground == 2.0f);
+    CHECK(frame.tiles[1]->ground == 1.0f);
+    CHECK(frame.tiles[3]->center.x == 1.5f);
+    world.tilemaps.front().ySort.group = 1;
+    world.tilemaps.front().sortRows = true;
+    devex::render::gatherSprites(world, seeing(), resources(), frame);
+    REQUIRE(frame.batches.size() == 3);
+    CHECK(frame.batches[0].y == 2.0f);
+    CHECK(frame.batches[2].count == 2);
+}
+
+TEST_CASE("A tile swapped across its diagonal is drawn in a plane whose axes are swapped", "[render][sprites]")
+{
+    RenderWorld world;
+    devex::render::RenderTilemap tilemap;
+    tilemap.tiles = devex::render::makeTiles({devex::render::makeTileBlock({{.center = {2.0f, 1.0f}, .size = {1.0f, 3.0f}, .transposed = true}})}, true);
+    world.tilemaps.push_back(tilemap);
+    devex::render::SpriteFrame frame;
+    devex::render::gatherSprites(world, seeing(), resources(), frame);
+    REQUIRE(frame.sprites.size() == 1);
+    const auto& sprite = frame.sprites.front();
+    CHECK(sprite.size == math::Vec2{3.0f, 1.0f});
+    // Its far corner along its width is at the top left of the box it fills.
+    const math::Vec4 along = sprite.world * math::Vec4{3.0f, 0.0f, 0.0f, 1.0f};
+    CHECK(along.x == 1.5f);
+    CHECK(along.y == 2.5f);
 }
 
 TEST_CASE("The interface of a frame counts each surface from its own vertices", "[render][ui]")

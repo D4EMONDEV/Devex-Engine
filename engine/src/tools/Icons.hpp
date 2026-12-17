@@ -13,7 +13,7 @@
 
 namespace devex::tools::detail {
 
-// The icons of the editor: Lucide SVG icons (third_party/lucide) and the Devex PNG logo.
+// The icons of the editor: Lucide SVG icons (third_party/lucide), those of Devex in the same style (resources/icons), and its PNG logo.
 // Each icon is a character of Unicode's private use area, in this order, so that it can be written
 // in any text of the editor and follows the size of the font.
 #define DEVEX_EDITOR_ICONS(ICON)                     \
@@ -27,6 +27,7 @@ namespace devex::tools::detail {
     ICON(Bone, "bone")                               \
     ICON(Box, "box")                                 \
     ICON(BrushCleaning, "brush-cleaning")            \
+    ICON(Bucket, "tile-bucket")                      \
     ICON(Bug, "bug")                                 \
     ICON(Check, "check")                             \
     ICON(ChevronDown, "chevron-down")                \
@@ -50,7 +51,9 @@ namespace devex::tools::detail {
     ICON(Cuboid, "cuboid")                           \
     ICON(Cylinder, "cylinder")                       \
     ICON(Diamond, "diamond")                         \
+    ICON(Dice, "dice")                               \
     ICON(Ear, "ear")                                 \
+    ICON(Eraser, "tile-eraser")                      \
     ICON(Ellipsis, "ellipsis-vertical")              \
     ICON(ExternalLink, "external-link")              \
     ICON(Eye, "eye")                                 \
@@ -81,6 +84,7 @@ namespace devex::tools::detail {
     ICON(Layers, "layers")                           \
     ICON(LayoutDashboard, "layout-dashboard")        \
     ICON(Lightbulb, "lightbulb")                     \
+    ICON(LineTool, "tile-line")                      \
     ICON(Link, "link")                               \
     ICON(ListTree, "list-tree")                      \
     ICON(ListX, "list-x")                            \
@@ -88,6 +92,8 @@ namespace devex::tools::detail {
     ICON(LogOut, "log-out")                          \
     ICON(Magnet, "magnet")                           \
     ICON(Minus, "minus")                             \
+    ICON(MirrorX, "mirror-x")                        \
+    ICON(MirrorY, "mirror-y")                        \
     ICON(Monitor, "monitor")                         \
     ICON(Mountain, "mountain-snow")                  \
     ICON(Move, "move")                               \
@@ -98,6 +104,7 @@ namespace devex::tools::detail {
     ICON(Pencil, "pencil")                           \
     ICON(PersonStanding, "person-standing")          \
     ICON(Pin, "pin")                                 \
+    ICON(Pipette, "tile-pipette")                    \
     ICON(Play, "play")                               \
     ICON(Plus, "plus")                               \
     ICON(Pointer, "mouse-pointer-2")                 \
@@ -117,6 +124,7 @@ namespace devex::tools::detail {
     ICON(Sparkles, "sparkles")                       \
     ICON(Square, "square")                           \
     ICON(SquareDashed, "square-dashed")              \
+    ICON(Stamp, "stamp")                             \
     ICON(Star, "star")                               \
     ICON(StepForward, "step-forward")                \
     ICON(Sun, "sun")                                 \
@@ -124,6 +132,8 @@ namespace devex::tools::detail {
     ICON(TextCursor, "text-cursor-input")            \
     ICON(Trash, "trash")                             \
     ICON(TriangleAlert, "triangle-alert")            \
+    ICON(TurnLeft, "turn-left")                      \
+    ICON(TurnRight, "turn-right")                    \
     ICON(Type, "type")                               \
     ICON(Undo, "undo-2")                             \
     ICON(Unlink, "unlink")                           \

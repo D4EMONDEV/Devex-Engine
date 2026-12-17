@@ -300,7 +300,7 @@ TEST_CASE("C# addon commands edit a scene without running the game and reload cl
 TEST_CASE("The C# runtime registers components and runs them", "[runtime][managed]")
 {
     const std::unique_ptr<ManagedGame> game = startRuntime();
-    CHECK(game->componentTypes().size() == 36);
+    CHECK(game->componentTypes().size() == 37);
 
     devex::scene::ComponentRegistry& registry = devex::scene::componentRegistry();
     const devex::scene::ComponentType* const mover = registry.find("Mover");
@@ -354,9 +354,10 @@ TEST_CASE("Global scripts start before level scripts and can be found after rena
           "[runtime][managed][globals]")
 {
     const auto game = startRuntime();
+    // Before any component is found: registering another moves them.
+    devex::runtime::detail::registerGlobalRoot();
     const auto* probe = devex::scene::componentRegistry().find("AutoloadProbe");
     REQUIRE(probe != nullptr);
-    devex::runtime::detail::registerGlobalRoot();
     Scene scene;
     // Storage order deliberately differs from the hierarchy order.
     const auto level = scene.createEntity("Level");
@@ -375,10 +376,10 @@ TEST_CASE("Autoload C# objects retain private fields and start only once across 
           "[runtime][managed][globals]")
 {
     const auto game = startRuntime();
+    devex::runtime::detail::registerGlobalRoot();
     auto& registry = devex::scene::componentRegistry();
     const auto* patrol = registry.find("Patrol");
     REQUIRE(patrol != nullptr);
-    devex::runtime::detail::registerGlobalRoot();
     Scene scene;
     const auto global = scene.createEntity("State");
     scene.add<devex::runtime::detail::GlobalRoot>(global,
@@ -1485,6 +1486,7 @@ public:
             }
             tileset.tiles.push_back(tile);
         }
+        tileset.stamps.push_back({.name = "Pair", .cells = {{{0, 0}, 1}, {{0, 1}, 2}}});
         m_bytes = devex::asset::encodeTileset(tileset);
     }
 
@@ -1531,6 +1533,33 @@ private:
 };
 
 } // namespace
+
+TEST_CASE("C# code turns tiles, puts stamps and finds the cells around one", "[runtime][managed][tilemap]")
+{
+    const std::unique_ptr<ManagedGame> game = startRuntime();
+    const devex::scene::ComponentType* const type = devex::scene::componentRegistry().find("Stamper");
+    REQUIRE(type != nullptr);
+    OneTileset source;
+    devex::runtime::AssetManager assets(nullptr, &source);
+    Scene scene;
+    const Entity entity = scene.createEntity("Level");
+    scene.add<devex::scene::Tilemap>(entity, devex::scene::Tilemap{.tileset = source.id});
+    REQUIRE(type->emplace(scene, entity) != nullptr);
+    const auto value = [&]<typename T>(const char* name, T) -> T& { return field<T>(*type, const_cast<void*>(type->find(scene, entity)), name); };
+    ManagedGame::Frame frame{.scene = &scene, .delta = devex::core::Duration(0.1), .assetManager = &assets};
+    game->runPhase(frame, SystemPhase::Update);
+    const devex::scene::Tilemap& tilemap = scene.get<devex::scene::Tilemap>(entity);
+    CHECK(devex::scene::tileAt(tilemap, {0, 0}) == devex::scene::turnedTile(3, 1));
+    CHECK(value("laid", std::int32_t{}) == static_cast<std::int32_t>(devex::scene::turnedTile(3, 1)));
+    CHECK(value("around", std::int32_t{}) == 4);
+    CHECK(value("first_x", std::int32_t{}) == 2);
+    CHECK(value("placed", bool{}));
+    CHECK_FALSE(value("missing", bool{}));
+    CHECK(value("no_prefab", bool{}));
+    CHECK(devex::scene::tileAt(tilemap, {5, 1}) == 1);
+    CHECK(devex::scene::tileAt(tilemap, {5, 2}) == 2);
+    game->unloadAssembly();
+}
 
 TEST_CASE("C# code paints terrains on a tilemap and reads them", "[runtime][managed][tilemap][terrain]")
 {

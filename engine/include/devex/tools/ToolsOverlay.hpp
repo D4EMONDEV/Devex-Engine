@@ -111,6 +111,8 @@ enum class EditorWindow : std::uint8_t
     Translations,
     // The panel that cuts images into sprites.
     Sprites,
+    // The tiles, the terrains and the stamps that paint the selected tilemap.
+    Tiles,
 };
 
 // The menus of the menu bar of the editor, in the order of their titles. The tools over a game have

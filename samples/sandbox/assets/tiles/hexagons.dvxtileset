@@ -1,0 +1,22 @@
+[tileset format=4 shape="hexagon" axis="horizontal"]
+
+[tile id=1 sprite=asset("7f3837eb-f888-5f12-94e7-49f3237ee0c1") collision="none"]
+data = "meadow"
+
+[tile id=2 sprite=asset("bb94a27a-47e9-555e-afce-9e2eb993945e") collision="none"]
+data = "forest"
+
+[tile id=3 sprite=asset("8d5073e0-899a-5e1b-bd7a-70bc8f319ebc") collision="none"]
+data = "hills"
+
+[tile id=4 sprite=asset("558e70fd-938c-5eb2-be71-d4cc56beaeb4") collision="full"]
+data = "mountain"
+
+[tile id=5 sprite=asset("7f213faa-6e27-5615-8540-a6a7dac20f20") collision="none"]
+data = "sand"
+
+[tile id=6 sprite=asset("c0174beb-1635-57f3-bf26-d06644aef970") collision="full"]
+data = "sea"
+
+[tile id=7 sprite=asset("e103f99d-4f0b-5b10-a663-f9f3558bfb40") collision="none"]
+data = "village"

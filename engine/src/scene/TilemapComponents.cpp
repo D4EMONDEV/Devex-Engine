@@ -7,12 +7,13 @@
 #include <cmath>
 #include <format>
 #include <optional>
+#include <utility>
 
 namespace devex::scene {
 namespace {
 
 constexpr std::int32_t blockSize = TileGrid::blockSize;
-constexpr std::size_t blockCells = static_cast<std::size_t>(blockSize * blockSize);
+constexpr std::size_t cellCount = static_cast<std::size_t>(blockSize * blockSize);
 
 [[nodiscard]] constexpr std::int32_t floorDivide(std::int32_t value, std::int32_t divisor) noexcept
 {
@@ -35,8 +36,9 @@ constexpr std::size_t blockCells = static_cast<std::size_t>(blockSize * blockSiz
     return error == std::errc{} && end == text.data() + text.size() ? std::optional(value) : std::nullopt;
 }
 
-// "x,y:cells": the coordinates of the block and its cells, or nothing when the text is not one.
-[[nodiscard]] std::optional<std::pair<std::pair<std::int32_t, std::int32_t>, std::array<std::uint16_t, blockCells>>>
+// "x,y:cells", or "x,y,32:cells" when they take four bytes: the coordinates of the block and its cells, or nothing when the text is
+// not one.
+[[nodiscard]] std::optional<std::pair<std::pair<std::int32_t, std::int32_t>, std::array<std::uint32_t, cellCount>>>
 decodeBlock(std::string_view text)
 {
     const std::size_t colon = text.find(':');
@@ -45,36 +47,66 @@ decodeBlock(std::string_view text)
     {
         return std::nullopt;
     }
+    const std::size_t second = text.substr(0, colon).find(',', comma + 1);
+    const bool wide = second != std::string_view::npos;
     const std::optional<std::int32_t> x = parseInteger(text.substr(0, comma));
-    const std::optional<std::int32_t> y = parseInteger(text.substr(comma + 1, colon - comma - 1));
+    const std::optional<std::int32_t> y = parseInteger(text.substr(comma + 1, (wide ? second : colon) - comma - 1));
     const std::optional<std::vector<std::byte>> bytes = core::decodeBase64(text.substr(colon + 1));
-    if (!x || !y || !bytes || bytes->size() != blockCells * 2)
+    const std::size_t width = wide ? 4 : 2;
+    if (!x || !y || !bytes || bytes->size() != cellCount * width || (wide && text.substr(second + 1, colon - second - 1) != "32"))
     {
         return std::nullopt;
     }
-    std::array<std::uint16_t, blockCells> cells{};
-    for (std::size_t index = 0; index < blockCells; ++index)
+    std::array<std::uint32_t, cellCount> cells{};
+    for (std::size_t index = 0; index < cellCount; ++index)
     {
-        cells[index] = static_cast<std::uint16_t>(std::to_integer<std::uint16_t>((*bytes)[index * 2]) |
-                                                  (std::to_integer<std::uint16_t>((*bytes)[index * 2 + 1]) << 8));
+        for (std::size_t byte = 0; byte < width; ++byte)
+        {
+            cells[index] |= std::to_integer<std::uint32_t>((*bytes)[index * width + byte]) << (byte * 8);
+        }
     }
     return std::pair{std::pair{*x, *y}, cells};
 }
 
-[[nodiscard]] std::string encodeBlock(std::pair<std::int32_t, std::int32_t> key, const std::array<std::uint16_t, blockCells>& cells)
+[[nodiscard]] std::string encodeBlock(std::pair<std::int32_t, std::int32_t> key, const std::array<std::uint32_t, cellCount>& cells)
 {
-    std::array<std::byte, blockCells * 2> bytes{};
-    for (std::size_t index = 0; index < blockCells; ++index)
+    // Two bytes hold a cell that is not swapped across its diagonal, as they always did.
+    const bool wide = std::ranges::any_of(cells, [](std::uint32_t cell) { return cell > 0xFFFF; });
+    const std::size_t width = wide ? 4 : 2;
+    std::vector<std::byte> bytes(cellCount * width);
+    for (std::size_t index = 0; index < cellCount; ++index)
     {
-        bytes[index * 2] = static_cast<std::byte>(cells[index] & 0xFF);
-        bytes[index * 2 + 1] = static_cast<std::byte>(cells[index] >> 8);
+        for (std::size_t byte = 0; byte < width; ++byte)
+        {
+            bytes[index * width + byte] = static_cast<std::byte>((cells[index] >> (byte * 8)) & 0xFF);
+        }
     }
-    return std::format("{},{}:{}", key.first, key.second, core::encodeBase64(bytes));
+    return std::format("{},{}{}:{}", key.first, key.second, wide ? ",32" : "", core::encodeBase64(bytes));
 }
 
-[[nodiscard]] bool isEmpty(const std::array<std::uint16_t, blockCells>& cells) noexcept
+// Adds the painted cells of a block.
+void addCells(std::vector<TileCell>& cells, std::pair<std::int32_t, std::int32_t> key, const std::array<std::uint32_t, cellCount>& block)
 {
-    return std::ranges::all_of(cells, [](std::uint16_t cell) { return cell == 0; });
+    for (std::size_t index = 0; index < cellCount; ++index)
+    {
+        if (block[index] != 0)
+        {
+            const auto local = static_cast<std::int32_t>(index);
+            cells.push_back({.cell = {key.first * blockSize + local % blockSize, key.second * blockSize + local / blockSize}, .value = block[index]});
+        }
+    }
+}
+
+// Whether the text is the block of these coordinates, whatever the width of its cells.
+[[nodiscard]] bool isBlock(std::string_view text, std::string_view coordinates) noexcept
+{
+    return text.size() > coordinates.size() && text.starts_with(coordinates) &&
+           (text[coordinates.size()] == ':' || text[coordinates.size()] == ',');
+}
+
+[[nodiscard]] bool isEmpty(const std::array<std::uint32_t, cellCount>& cells) noexcept
+{
+    return std::ranges::all_of(cells, [](std::uint32_t cell) { return cell == 0; });
 }
 
 // The world transform with the cells scaled in: cell coordinates to the world.
@@ -121,14 +153,14 @@ TileGrid TileGrid::read(const Tilemap& tilemap)
     return grid;
 }
 
-std::uint16_t TileGrid::at(math::IVec2 cell) const noexcept
+std::uint32_t TileGrid::at(math::IVec2 cell) const noexcept
 {
     const auto [key, index] = locate(cell);
     const auto found = m_blocks.find({key.second, key.first});
     return found != m_blocks.end() ? found->second[index] : 0;
 }
 
-void TileGrid::set(math::IVec2 cell, std::uint16_t value)
+void TileGrid::set(math::IVec2 cell, std::uint32_t value)
 {
     const auto [key, index] = locate(cell);
     const std::pair<std::int32_t, std::int32_t> row{key.second, key.first};
@@ -158,15 +190,7 @@ std::vector<TileCell> TileGrid::cells() const
     std::vector<TileCell> cells;
     for (const auto& [row, block] : m_blocks)
     {
-        for (std::size_t index = 0; index < blockCells; ++index)
-        {
-            if (block[index] != 0)
-            {
-                const auto local = static_cast<std::int32_t>(index);
-                cells.push_back({.cell = {row.second * blockSize + local % blockSize, row.first * blockSize + local / blockSize},
-                                 .value = block[index]});
-            }
-        }
+        addCells(cells, {row.second, row.first}, block);
     }
     return cells;
 }
@@ -176,7 +200,7 @@ std::size_t TileGrid::count() const noexcept
     std::size_t count = 0;
     for (const auto& [row, block] : m_blocks)
     {
-        count += static_cast<std::size_t>(std::ranges::count_if(block, [](std::uint16_t cell) { return cell != 0; }));
+        count += static_cast<std::size_t>(std::ranges::count_if(block, [](std::uint32_t cell) { return cell != 0; }));
     }
     return count;
 }
@@ -214,13 +238,36 @@ void TileGrid::write(Tilemap& tilemap) const
     }
 }
 
-std::uint16_t tileAt(const Tilemap& tilemap, math::IVec2 cell)
+std::vector<TileCell> blockCells(std::string_view block)
+{
+    std::vector<TileCell> cells;
+    if (const auto decoded = decodeBlock(block))
+    {
+        addCells(cells, decoded->first, decoded->second);
+    }
+    return cells;
+}
+
+std::optional<math::IVec2> blockPlace(std::string_view block)
+{
+    const std::size_t comma = block.find(',');
+    const std::size_t end = comma == std::string_view::npos ? comma : block.find_first_of(",:", comma + 1);
+    if (end == std::string_view::npos)
+    {
+        return std::nullopt;
+    }
+    const std::optional<std::int32_t> x = parseInteger(block.substr(0, comma));
+    const std::optional<std::int32_t> y = parseInteger(block.substr(comma + 1, end - comma - 1));
+    return x && y ? std::optional(math::IVec2{*x, *y}) : std::nullopt;
+}
+
+std::uint32_t tileAt(const Tilemap& tilemap, math::IVec2 cell)
 {
     const auto [key, index] = locate(cell);
-    const std::string prefix = std::format("{},{}:", key.first, key.second);
+    const std::string coordinates = std::format("{},{}", key.first, key.second);
     for (const std::string& text : tilemap.blocks)
     {
-        if (text.starts_with(prefix))
+        if (isBlock(text, coordinates))
         {
             const auto block = decodeBlock(text);
             return block ? block->second[index] : 0;
@@ -229,18 +276,18 @@ std::uint16_t tileAt(const Tilemap& tilemap, math::IVec2 cell)
     return 0;
 }
 
-void setTile(Tilemap& tilemap, math::IVec2 cell, std::uint16_t value)
+void setTile(Tilemap& tilemap, math::IVec2 cell, std::uint32_t value)
 {
     const auto [key, index] = locate(cell);
-    const std::string prefix = std::format("{},{}:", key.first, key.second);
+    const std::string coordinates = std::format("{},{}", key.first, key.second);
     for (auto text = tilemap.blocks.begin(); text != tilemap.blocks.end(); ++text)
     {
-        if (!text->starts_with(prefix))
+        if (!isBlock(*text, coordinates))
         {
             continue;
         }
         auto block = decodeBlock(*text);
-        std::array<std::uint16_t, blockCells> cells = block ? block->second : std::array<std::uint16_t, blockCells>{};
+        std::array<std::uint32_t, cellCount> cells = block ? block->second : std::array<std::uint32_t, cellCount>{};
         cells[index] = value;
         if (isEmpty(cells))
         {
@@ -261,16 +308,93 @@ void setTile(Tilemap& tilemap, math::IVec2 cell, std::uint16_t value)
     }
 }
 
-math::IVec2 cellAt(const Tilemap& tilemap, const math::Mat4& world, math::Vec3 point) noexcept
+std::uint32_t turnedTile(std::uint32_t cell, std::int32_t quarters) noexcept
 {
-    const math::Vec3 local = math::Vec3(math::inverse(cellsToWorld(tilemap, world)) * math::Vec4(point, 1.0f));
-    return {static_cast<std::int32_t>(std::floor(local.x)), static_cast<std::int32_t>(std::floor(local.y))};
+    for (std::int32_t turn = 0; turn < (quarters & 3); ++turn)
+    {
+        // A quarter counterclockwise swaps the axes of the cell, then mirrors it across.
+        const bool flipX = (cell & tileFlipX) != 0;
+        const bool flipY = (cell & tileFlipY) != 0;
+        cell = (cell & ~(tileFlipX | tileFlipY)) ^ tileTransposed;
+        cell |= (flipY ? 0U : tileFlipX) | (flipX ? tileFlipY : 0U);
+    }
+    return cell;
 }
 
-math::Vec3 cellCenter(const Tilemap& tilemap, const math::Mat4& world, math::IVec2 cell) noexcept
+std::uint32_t mirroredTile(std::uint32_t cell, bool acrossX, bool acrossY) noexcept
 {
-    return math::Vec3(cellsToWorld(tilemap, world) *
-                      math::Vec4(static_cast<float>(cell.x) + 0.5f, static_cast<float>(cell.y) + 0.5f, 0.0f, 1.0f));
+    return cell ^ (acrossX ? tileFlipX : 0U) ^ (acrossY ? tileFlipY : 0U);
+}
+
+math::Vec2 turnedPoint(std::uint32_t cell, math::Vec2 point) noexcept
+{
+    if ((cell & tileTransposed) != 0)
+    {
+        std::swap(point.x, point.y);
+    }
+    return {(cell & tileFlipX) != 0 ? -point.x : point.x, (cell & tileFlipY) != 0 ? -point.y : point.y};
+}
+
+math::IVec2 cellAt(const Tilemap& tilemap, const math::Mat4& world, math::Vec3 point, const asset::TileGridShape& grid) noexcept
+{
+    const math::Vec3 local = math::Vec3(math::inverse(cellsToWorld(tilemap, world)) * math::Vec4(point, 1.0f));
+    return grid.cellAt(math::Vec2(local));
+}
+
+math::Vec3 cellCenter(const Tilemap& tilemap, const math::Mat4& world, math::IVec2 cell, const asset::TileGridShape& grid) noexcept
+{
+    return math::Vec3(cellsToWorld(tilemap, world) * math::Vec4(grid.middleOf(cell), 0.0f, 1.0f));
+}
+
+void placeStamp(TileGrid& grid, const asset::TileGridShape& shape, const asset::TileStamp& stamp, math::IVec2 at)
+{
+    for (const auto& [cell, value] : stamp.cells)
+    {
+        if (value != 0)
+        {
+            grid.set(shape.moved(cell, at), value);
+        }
+    }
+}
+
+void placeStamp(Tilemap& tilemap, const asset::TileGridShape& shape, const asset::TileStamp& stamp, math::IVec2 at)
+{
+    TileGrid grid = TileGrid::read(tilemap);
+    placeStamp(grid, shape, stamp, at);
+    grid.write(tilemap);
+}
+
+asset::TileStamp turnedStamp(const asset::TileStamp& stamp, const asset::TileGridShape& shape, std::int32_t quarters)
+{
+    asset::TileStamp turned = stamp;
+    if (shape.shape != asset::TileShape::Square)
+    {
+        return turned;
+    }
+    for (auto& [cell, value] : turned.cells)
+    {
+        for (std::int32_t turn = 0; turn < (quarters & 3); ++turn)
+        {
+            cell = {-cell.y, cell.x};
+        }
+        value = turnedTile(value, quarters);
+    }
+    return turned;
+}
+
+asset::TileStamp mirroredStamp(const asset::TileStamp& stamp, const asset::TileGridShape& shape, bool acrossX, bool acrossY)
+{
+    asset::TileStamp mirrored = stamp;
+    const math::Vec2 origin = shape.middleOf({0, 0});
+    for (auto& [cell, value] : mirrored.cells)
+    {
+        // Across the middle of the cell (0, 0), as it is seen.
+        math::Vec2 middle = shape.middleOf(cell) - origin;
+        middle = {acrossX ? -middle.x : middle.x, acrossY ? -middle.y : middle.y};
+        cell = shape.cellAt(origin + middle);
+        value = mirroredTile(value, acrossX, acrossY);
+    }
+    return mirrored;
 }
 
 } // namespace devex::scene

@@ -237,6 +237,7 @@ struct DEVEX_API ViewportMarks
 struct AnimatorUi;
 struct ShaderGraphUi;
 struct SpritesUi;
+struct TilesUi;
 struct TranslationsUi;
 struct MenuBarUi;
 struct StatusBarUi;
@@ -257,6 +258,7 @@ inline constexpr const char* translationsWindow = "Translations";
 inline constexpr const char* animatorWindow = "Animator";
 inline constexpr const char* shaderGraphWindow = "Shader Graph";
 inline constexpr const char* spritesWindow = "Sprites";
+inline constexpr const char* tilesWindow = "Tiles";
 inline constexpr const char* textEditorWindow = "Text Editor";
 inline constexpr const char* profilerWindow = "Profiler";
 
@@ -669,37 +671,65 @@ enum class TileTool : std::uint8_t
     // The viewport selects and moves entities, as usual.
     None,
     Paint,
-    Erase,
+    // Paints the line dragged.
+    Line,
     // Fills the rectangle dragged.
     Rectangle,
     // Fills the cells like the one clicked that touch it.
     Fill,
-    // Takes the tile of the cell clicked, then paints with it.
+    Erase,
+    // Takes the tile of the cell clicked, or the tiles of the rectangle dragged, then paints with them.
     Pick,
+    // Selects the painted cells of the rectangle dragged, then moves, copies or deletes them.
+    Select,
+};
+
+// What the Tiles panel shows, and what its tools paint with.
+enum class TilePalette : std::uint8_t
+{
+    Tiles,
+    Terrains,
+    Stamps,
 };
 
 struct DEVEX_API TilePainter
 {
     TileTool tool = TileTool::None;
-    // The tile painted with, and how it is mirrored.
-    std::uint32_t tile = 0;
-    bool flipX = false;
-    bool flipY = false;
-    // Painting terrains rather than tiles: the terrain set and the terrain of the brush, and whether a
-    // stroke joins only the cells that follow each other, as a path.
-    bool terrains = false;
+    TilePalette palette = TilePalette::Tiles;
+    // The tileset the brush and the terrain are of, and the cells of the tilemap painted last with it.
+    asset::AssetId tileset;
+    math::Vec2 cellSize{1.0f};
+    // The tiles painted with, around the one under the mouse: one, or those of a stamp.
+    asset::TileStamp brush;
+    // Each cell takes one of them by chance, drawn again for each stroke.
+    bool scatter = false;
+    std::uint32_t seed = 1;
+    // The terrain set and the terrain of the brush, and whether a stroke joins only the cells that follow each other, as a path.
     std::int32_t terrainSet = 0;
     std::int32_t terrain = 0;
     bool path = false;
-    // While the mouse is held: the tilemap painted, its cells before, the cell the stroke reached,
-    // and where a rectangle started.
+    // While the mouse is held: the tilemap painted, its cells before, the cell the stroke started at and the one it reached.
     bool stroking = false;
     core::Uuid target;
     serialization::TextValue before;
+    math::IVec2 startCell{0};
     math::IVec2 lastCell{0};
-    std::optional<math::IVec2> rectangleStart;
     // The cell under the mouse, shown in the viewport.
     std::optional<math::IVec2> hovered;
+    // The cells selected in a tilemap, and those lifted from it while they are dragged elsewhere.
+    core::Uuid selectedIn;
+    std::vector<math::IVec2> selection;
+    std::optional<asset::TileStamp> lifted;
+    // What Copy took last.
+    asset::TileStamp copied;
+    // Whether the other layers of the map are shown faint while one is painted.
+    bool dimOthers = true;
+    // The view or the panel took the keys this frame: Copy and Delete are for the cells rather than for the entities.
+    bool takesKeys = false;
+    // The panel came by itself as a tilemap was selected, and goes the same way: the entity it answered, and the tab it stands over.
+    bool cameByItself = false;
+    core::Uuid shownFor;
+    std::string frontBefore;
 };
 
 // How the viewport sculpts and paints the selected terrain.
@@ -902,6 +932,7 @@ struct DEVEX_API ToolsState
     ViewportMarks viewportMarks;
     std::shared_ptr<AnimatorUi> animatorUi;
     std::shared_ptr<ShaderGraphUi> shaderGraphUi;
+    std::shared_ptr<TilesUi> tilesUi;
     std::shared_ptr<SpritesUi> spritesUi;
     std::shared_ptr<TranslationsUi> translationsUi;
     // The frame of the editor: its bars, the header of the view, and the layer of their menus.
@@ -1074,6 +1105,7 @@ struct DEVEX_API ToolsState
     bool showAnimator = false;
     bool showShaderGraph = false;
     bool showSprites = false;
+    bool showTiles = false;
     bool showTranslations = false;
     // The table of translations the Translations panel shows.
     asset::AssetId translationTable;
@@ -1090,6 +1122,7 @@ struct DEVEX_API ToolsState
     bool focusAnimation = false;
     bool focusAnimator = false;
     bool focusShaderGraph = false;
+    bool focusTiles = false;
     bool focusSprites = false;
     bool focusTranslations = false;
     ProfilerView profiler;
@@ -1415,6 +1448,10 @@ DEVEX_API core::Result<std::filesystem::path> createShaderGraphFile(ToolsState& 
                                                                     asset::ShaderKind kind);
 // Whether an asset is a shader graph rather than a shader written as code.
 [[nodiscard]] DEVEX_API bool isShaderGraph(const ToolsState& state, asset::AssetId id);
+// The Tiles panel: the tools that paint the selected tilemap, the tiles, the terrains and the stamps of its tileset, and the layers of
+// its map.
+DEVEX_API void drawTilesPanel(ToolsState& state, scene::Scene& scene);
+DEVEX_API void renderTilesPanel(ToolsState& state, render::RenderWorld& world);
 // The Sprites panel: the texture selected in the FileSystem, cut into sprites by hand.
 DEVEX_API void drawSpritesPanel(ToolsState& state);
 DEVEX_API void renderSpritesPanel(ToolsState& state, render::RenderWorld& world);

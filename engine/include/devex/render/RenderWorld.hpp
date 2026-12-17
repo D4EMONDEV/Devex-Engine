@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -606,27 +607,53 @@ struct DEVEX_API RenderSprite
     std::uint32_t instanceParameters = noInstanceParameters;
 };
 
-// A tile of a tilemap: a rectangle of a texture filling a cell.
+// A tile as the renderer draws it, in meters of the plane of its tilemap.
 struct DEVEX_API RenderTile
 {
-    math::IVec2 cell{0};
+    // The middle and the size of the box it fills, as it is seen.
+    math::Vec2 center{0.0f};
+    math::Vec2 size{1.0f};
     // Texture coordinates of the top-left corner, then of the bottom-right one; swapped to mirror.
     math::Vec4 uvRect{0.0f, 0.0f, 1.0f, 1.0f};
     TextureHandle texture;
     TextureHandle normalTexture;
+    // Where it meets the ground: the tiles of a map that overlap, and the rows of one under a Y sort, are drawn from the highest to
+    // the lowest.
+    float ground = 0.0f;
+    // Whether it is then swapped across its diagonal, its right becoming its top.
+    bool transposed = false;
 };
 
-// A grid of tiles in the XY plane of its transform, cell (x, y) covering [x, x + 1) by [y, y + 1)
-// cells from its origin. It sorts among the sprites as one of them.
+// Tiles that stay together: those of a block of cells, made again only when one of them changes.
+struct DEVEX_API RenderTileBlock
+{
+    std::vector<RenderTile> tiles;
+    // The box that holds them all.
+    math::Vec2 low{0.0f};
+    math::Vec2 high{0.0f};
+};
+
+// What a tilemap draws, shared with the frames that come as long as it stays the same.
+struct DEVEX_API RenderTiles
+{
+    std::vector<std::shared_ptr<const RenderTileBlock>> blocks;
+    math::Vec2 low{0.0f};
+    math::Vec2 high{0.0f};
+    // Whether some reach past their cell, over those beside it.
+    bool overlap = false;
+};
+
+// Makes a block of tiles, with the box around them, and a tilemap of blocks.
+[[nodiscard]] DEVEX_API std::shared_ptr<const RenderTileBlock> makeTileBlock(std::vector<RenderTile> tiles);
+[[nodiscard]] DEVEX_API std::shared_ptr<const RenderTiles> makeTiles(std::vector<std::shared_ptr<const RenderTileBlock>> blocks, bool overlap);
+
+// Tiles in the XY plane of its transform. It sorts among the sprites as one of them.
 struct DEVEX_API RenderTilemap
 {
     math::Mat4 transform{1.0f};
-    math::Vec2 cellSize{1.0f};
     // Linear color with straight alpha, relative to the exposure unless lit.
     math::Vec4 color{1.0f};
-    // Its tiles, in RenderWorld::tiles.
-    std::uint32_t firstTile = 0;
-    std::uint32_t tileCount = 0;
+    std::shared_ptr<const RenderTiles> tiles;
     SpriteBlend blend = SpriteBlend::Alpha;
     bool lit = false;
     bool unshaded = false;
@@ -635,11 +662,10 @@ struct DEVEX_API RenderTilemap
     MaterialHandle material;
     std::int32_t layer = 0;
     std::int32_t order = 0;
-    // Under a Y sort: each row of tiles is a block of its own when it says so, as high as its bottom edge plus the origin,
-    // in meters of the tilemap; otherwise the whole of it is one, as ySort says.
+    // Under a Y sort: each row of tiles is a block of its own when it says so, as high as their ground; otherwise the whole of it is
+    // one, as ySort says.
     RenderYSort ySort;
     bool sortRows = false;
-    float rowOrigin = 0.0f;
     std::uint32_t objectId = 0;
     bool outlined = false;
     // The values its tiles give the instance uniforms of its shader.
@@ -921,7 +947,6 @@ struct DEVEX_API RenderWorld
     std::vector<ParticleDraw> particleDraws;
     std::vector<RenderSprite> sprites;
     std::vector<RenderTilemap> tilemaps;
-    std::vector<RenderTile> tiles;
     std::vector<RenderShape> shapes;
     std::vector<RenderShapePatch> shapePatches;
     // The light of the 2D plane: its lights, the edges that hide them, and the tint of every sprite
@@ -1087,14 +1112,12 @@ struct DEVEX_API RenderWorld
         std::vector<ParticleDraw> particleDrawStorage = std::move(particleDraws);
         std::vector<RenderSprite> spriteStorage = std::move(sprites);
         std::vector<RenderTilemap> tilemapStorage = std::move(tilemaps);
-        std::vector<RenderTile> tileStorage = std::move(tiles);
         std::vector<RenderShape> shapeStorage = std::move(shapes);
         std::vector<RenderShapePatch> shapePatchStorage = std::move(shapePatches);
         shapeStorage.clear();
         shapePatchStorage.clear();
         spriteStorage.clear();
         tilemapStorage.clear();
-        tileStorage.clear();
         particleStorage.clear();
         trailPointStorage.clear();
         trailSegmentStorage.clear();
@@ -1135,7 +1158,6 @@ struct DEVEX_API RenderWorld
         particleDraws = std::move(particleDrawStorage);
         sprites = std::move(spriteStorage);
         tilemaps = std::move(tilemapStorage);
-        tiles = std::move(tileStorage);
         shapes = std::move(shapeStorage);
         shapePatches = std::move(shapePatchStorage);
         sceneLines = std::move(sceneLineStorage);

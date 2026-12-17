@@ -143,8 +143,9 @@ std::uint32_t artifactVersion(AssetType type) noexcept
     case AssetType::SpriteFrames:
         return 3;
     // 2: terrains. 3: the tiles that occlude. 4: custom collision outlines.
+    // 5: the shape of the cells, the size of the tiles, stamps, prefabs.
     case AssetType::Tileset:
-        return 4;
+        return 5;
     // 2: the normal map.
     case AssetType::Sprite:
         return 2;
@@ -963,11 +964,15 @@ core::Result<AnimationLibraryData> decodeAnimationLibrary(std::span<const std::b
 std::vector<std::byte> encodeTileset(const TilesetData& tileset)
 {
     BinaryWriter writer = beginArtifact(AssetType::Tileset);
+    writer.write(tileset.grid.shape);
+    writer.write(tileset.grid.layout);
+    writer.write(tileset.grid.axis);
+    writer.write(tileset.fit);
     writer.write(static_cast<std::uint32_t>(tileset.terrainSets.size()));
     for (const TerrainSetData& set : tileset.terrainSets)
     {
         writer.write(set.mode);
-        writer.write(static_cast<std::uint8_t>((set.mirrorX ? 1 : 0) | (set.mirrorY ? 2 : 0)));
+        writer.write(static_cast<std::uint8_t>((set.mirrorX ? 1 : 0) | (set.mirrorY ? 2 : 0) | (set.rotate ? 4 : 0)));
         writer.write(static_cast<std::uint32_t>(set.terrains.size()));
         for (const TerrainData& terrain : set.terrains)
         {
@@ -991,6 +996,20 @@ std::vector<std::byte> encodeTileset(const TilesetData& tileset)
         writer.write(static_cast<std::uint8_t>(tile.occluder ? 1 : 0));
         writer.writeArray(std::span<const math::Vec2>(tile.collisionPoints));
         writer.write(static_cast<std::uint8_t>(tile.collisionOneWay ? 1 : 0));
+        writer.write(tile.prefab);
+        writer.write(tile.offset);
+        writer.write(tile.ySortOrigin);
+    }
+    writer.write(static_cast<std::uint32_t>(tileset.stamps.size()));
+    for (const TileStamp& stamp : tileset.stamps)
+    {
+        writer.writeString(stamp.name);
+        writer.write(static_cast<std::uint32_t>(stamp.cells.size()));
+        for (const auto& [cell, value] : stamp.cells)
+        {
+            writer.write(cell);
+            writer.write(value);
+        }
     }
     return writer.take();
 }
@@ -1003,6 +1022,10 @@ core::Result<TilesetData> decodeTileset(std::span<const std::byte> bytes)
         return std::unexpected(header.error());
     }
     TilesetData tileset;
+    tileset.grid.shape = reader.read<TileShape>();
+    tileset.grid.layout = reader.read<TileLayout>();
+    tileset.grid.axis = reader.read<TileAxis>();
+    tileset.fit = reader.read<TileFit>();
     const auto sets = reader.read<std::uint32_t>();
     for (std::uint32_t index = 0; index < sets && index <= maxTerrainSets && !reader.failed(); ++index)
     {
@@ -1011,6 +1034,7 @@ core::Result<TilesetData> decodeTileset(std::span<const std::byte> bytes)
         const auto mirror = reader.read<std::uint8_t>();
         set.mirrorX = (mirror & 1) != 0;
         set.mirrorY = (mirror & 2) != 0;
+        set.rotate = (mirror & 4) != 0;
         const auto terrains = reader.read<std::uint32_t>();
         for (std::uint32_t terrain = 0; terrain < terrains && terrain <= maxTerrains && !reader.failed(); ++terrain)
         {
@@ -1036,7 +1060,22 @@ core::Result<TilesetData> decodeTileset(std::span<const std::byte> bytes)
         tile.occluder = reader.read<std::uint8_t>() != 0;
         tile.collisionPoints = reader.readArray<math::Vec2>();
         tile.collisionOneWay = reader.read<std::uint8_t>() != 0;
+        tile.prefab = reader.read<AssetId>();
+        tile.offset = reader.read<math::Vec2>();
+        tile.ySortOrigin = reader.read<float>();
         tileset.tiles.push_back(std::move(tile));
+    }
+    const auto stamps = reader.read<std::uint32_t>();
+    for (std::uint32_t index = 0; index < stamps && index <= maxStamps && !reader.failed(); ++index)
+    {
+        TileStamp& stamp = tileset.stamps.emplace_back();
+        stamp.name = reader.readString();
+        const auto cells = reader.read<std::uint32_t>();
+        for (std::uint32_t at = 0; at < cells && at <= maxStampCells && !reader.failed(); ++at)
+        {
+            const auto cell = reader.read<math::IVec2>();
+            stamp.cells.emplace_back(cell, reader.read<std::uint32_t>());
+        }
     }
     if (reader.failed())
     {

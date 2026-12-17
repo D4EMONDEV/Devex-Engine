@@ -4,6 +4,7 @@
 #include "EditorModal.hpp"
 #include "EditorUi.hpp"
 #include "SettingsUi.hpp"
+#include "TilePainting.hpp"
 #include "ToolsState.hpp"
 #include "TwoDScreen.hpp"
 
@@ -407,6 +408,7 @@ void updateEditor(ToolsState& state, scene::Scene& scene, PlayState playState)
     {
         detail::focusPanel(state, detail::windowOf(state.mainScreen));
     }
+    state.tilePainter.takesKeys = false;
     detail::drawStatusBar(state, scene);
     detail::drawEditorDock(state);
     handleShortcuts(state, scene);
@@ -444,6 +446,7 @@ void updateEditor(ToolsState& state, scene::Scene& scene, PlayState playState)
     detail::drawAnimatorPanel(state, scene);
     detail::drawShaderGraphPanel(state);
     detail::drawSpritesPanel(state);
+    detail::drawTilesPanel(state, scene);
     detail::drawTranslationsPanel(state);
     detail::drawEditorPopups(state, scene);
     detail::handleEntityShortcuts(state, scene);
@@ -455,8 +458,9 @@ void updateEditor(ToolsState& state, scene::Scene& scene, PlayState playState)
     }
     if (state.requests.play)
     {
-        // The game starts from the scene, not from the pose.
+        // The game starts from the scene, not from the pose, nor from tiles in the air.
         detail::stopAnimationPreview(state, scene);
+        detail::cancelTileStroke(state, scene);
     }
     detail::updateAutosave(state, scene);
     detail::updateWindowTitle(state, scene);
@@ -740,6 +744,7 @@ void ToolsOverlay::prepareRender(scene::Scene& scene, render::RenderWorld& world
     detail::renderAnimatorPanel(state, world);
     detail::renderShaderGraphPanel(state, world);
     detail::renderSpritesPanel(state, world);
+    detail::renderTilesPanel(state, world);
     detail::renderTranslationsPanel(state, world);
     detail::renderTextEditor(state, world);
     detail::renderViewportOverlay(state, world);
@@ -806,7 +811,6 @@ void ToolsOverlay::prepareRender(scene::Scene& scene, render::RenderWorld& world
             world.particleDraws.clear();
             world.sprites.clear();
             world.tilemaps.clear();
-            world.tiles.clear();
             world.sceneLines.clear();
         }
         if (state.database != nullptr)
@@ -1130,6 +1134,11 @@ void ToolsOverlay::openWindow(EditorWindow window)
     case EditorWindow::Translations:
         m_state->showTranslations = true;
         m_state->focusTranslations = true;
+        break;
+    case EditorWindow::Tiles:
+        m_state->showTiles = true;
+        m_state->focusTiles = true;
+        m_state->tilePainter.cameByItself = false;
         break;
     case EditorWindow::Sprites:
         m_state->showSprites = true;

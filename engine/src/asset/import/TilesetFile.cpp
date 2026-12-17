@@ -10,8 +10,9 @@
 namespace devex::asset {
 namespace {
 
-// 2: terrains. 3: custom collision outlines.
-constexpr std::int64_t tilesetFormat = 3;
+// 2: terrains. 3: custom collision outlines. 4: the shape of the cells, the size of the tiles, terrains that turn, offsets, prefabs
+// and stamps.
+constexpr std::int64_t tilesetFormat = 4;
 
 [[nodiscard]] serialization::TextValue assetValue(AssetId id)
 {
@@ -46,6 +47,84 @@ constexpr std::int64_t tilesetFormat = 3;
         return std::nullopt;
     }
     return static_cast<std::int32_t>(*number);
+}
+
+[[nodiscard]] std::optional<math::Vec2> readPoint(const serialization::TextValue& value)
+{
+    const serialization::TextCall* const call = serialization::asCall(value, "vec2");
+    if (call == nullptr || call->arguments.size() != 2)
+    {
+        return std::nullopt;
+    }
+    const std::optional<double> x = serialization::asNumber(call->arguments[0]);
+    const std::optional<double> y = serialization::asNumber(call->arguments[1]);
+    return x && y ? std::optional(math::Vec2{static_cast<float>(*x), static_cast<float>(*y)}) : std::nullopt;
+}
+
+// The shape of the cells and the size of the tiles, which the first line of the file holds.
+[[nodiscard]] core::Result<void> readGrid(const serialization::TextSection& section, TilesetData& tileset)
+{
+    const auto read = [&section](std::string_view name, auto parse, auto& value) {
+        const serialization::TextValue* const attribute = section.findAttribute(name);
+        if (attribute == nullptr)
+        {
+            return true;
+        }
+        const std::string* const text = serialization::asString(*attribute);
+        const auto parsed = text != nullptr ? parse(*text) : std::nullopt;
+        value = parsed.value_or(value);
+        return parsed.has_value();
+    };
+    if (!read("shape", parseTileShape, tileset.grid.shape))
+    {
+        return core::makeError(core::ErrorCode::Parse, "line {}: shape is \"square\", \"isometric\", \"half_offset\" or \"hexagon\"",
+                               section.line);
+    }
+    if (!read("layout", parseTileLayout, tileset.grid.layout))
+    {
+        return core::makeError(core::ErrorCode::Parse, "line {}: layout is \"diamond\" or \"staggered\"", section.line);
+    }
+    if (!read("axis", parseTileAxis, tileset.grid.axis))
+    {
+        return core::makeError(core::ErrorCode::Parse, "line {}: axis is \"horizontal\" or \"vertical\"", section.line);
+    }
+    if (!read("fit", parseTileFit, tileset.fit))
+    {
+        return core::makeError(core::ErrorCode::Parse, "line {}: fit is \"cell\" or \"sprite\"", section.line);
+    }
+    return {};
+}
+
+// A stamp: its cells as x, y and value, one after the other.
+[[nodiscard]] core::Result<TileStamp> readStamp(const serialization::TextSection& section)
+{
+    TileStamp stamp;
+    if (const serialization::TextValue* const name = section.findAttribute("name"))
+    {
+        if (const std::string* const named = serialization::asString(*name))
+        {
+            stamp.name = *named;
+        }
+    }
+    const serialization::TextValue* const cells = section.findProperty("cells");
+    const serialization::TextCall* const list = cells != nullptr ? serialization::asCall(*cells, "list") : nullptr;
+    if (list == nullptr || list->arguments.size() % 3 != 0 || list->arguments.size() / 3 > maxStampCells)
+    {
+        return core::makeError(core::ErrorCode::Parse, "line {}: the cells of a stamp are a list of x, y and tile, at most {} of them",
+                               section.line, maxStampCells);
+    }
+    for (std::size_t index = 0; index < list->arguments.size(); index += 3)
+    {
+        const std::optional<std::int64_t> x = serialization::asInteger(list->arguments[index]);
+        const std::optional<std::int64_t> y = serialization::asInteger(list->arguments[index + 1]);
+        const std::optional<std::int64_t> value = serialization::asInteger(list->arguments[index + 2]);
+        if (!x || !y || !value || *value < 0)
+        {
+            return core::makeError(core::ErrorCode::Parse, "line {}: the cells of a stamp are whole numbers", section.line);
+        }
+        stamp.cells.emplace_back(math::IVec2{static_cast<std::int32_t>(*x), static_cast<std::int32_t>(*y)}, static_cast<std::uint32_t>(*value));
+    }
+    return stamp;
 }
 
 // The terrains of a tile: its set, its middle and its sides and corners.
@@ -113,8 +192,22 @@ core::Result<TilesetData> parseTilesetFile(std::string_view text)
         return core::makeError(core::ErrorCode::Unsupported, "the tileset needs a newer version of Devex");
     }
     TilesetData tileset;
+    if (core::Result<void> grid = readGrid(document->sections.front(), tileset); !grid)
+    {
+        return std::unexpected(grid.error());
+    }
     for (const serialization::TextSection& section : document->sections)
     {
+        if (section.type == "stamp")
+        {
+            core::Result<TileStamp> stamp = readStamp(section);
+            if (!stamp)
+            {
+                return std::unexpected(stamp.error());
+            }
+            tileset.stamps.push_back(std::move(*stamp));
+            continue;
+        }
         if (section.type == "terrain_set")
         {
             TerrainSetData& set = tileset.terrainSets.emplace_back();
@@ -133,6 +226,8 @@ core::Result<TilesetData> parseTilesetFile(std::string_view text)
             const serialization::TextValue* const mirrorY = section.findAttribute("mirror_y");
             set.mirrorX = mirrorX != nullptr && serialization::asBool(*mirrorX).value_or(false);
             set.mirrorY = mirrorY != nullptr && serialization::asBool(*mirrorY).value_or(false);
+            const serialization::TextValue* const rotate = section.findAttribute("rotate");
+            set.rotate = rotate != nullptr && serialization::asBool(*rotate).value_or(false);
             continue;
         }
         if (section.type == "terrain")
@@ -258,6 +353,28 @@ core::Result<TilesetData> parseTilesetFile(std::string_view text)
         {
             tile.occluder = serialization::asBool(*occluder).value_or(false);
         }
+        if (const serialization::TextValue* const prefab = section.findAttribute("prefab"))
+        {
+            const std::optional<AssetId> asset = readAsset(*prefab);
+            if (!asset)
+            {
+                return core::makeError(core::ErrorCode::Parse, "line {}: the prefab is an asset(\"uuid\")", section.line);
+            }
+            tile.prefab = *asset;
+        }
+        if (const serialization::TextValue* const offset = section.findProperty("offset"))
+        {
+            const std::optional<math::Vec2> read = readPoint(*offset);
+            if (!read)
+            {
+                return core::makeError(core::ErrorCode::Parse, "line {}: the offset of a tile is a vec2(x, y)", section.line);
+            }
+            tile.offset = *read;
+        }
+        if (const serialization::TextValue* const origin = section.findProperty("y_sort_origin"))
+        {
+            tile.ySortOrigin = static_cast<float>(serialization::asNumber(*origin).value_or(0.0));
+        }
         if (core::Result<void> terrains = readTileTerrains(section, tile); !terrains)
         {
             return std::unexpected(terrains.error());
@@ -284,6 +401,23 @@ std::string writeTilesetFile(const TilesetData& tileset)
     serialization::TextSection& header = document.sections.emplace_back();
     header.type = "tileset";
     header.attributes.push_back({"format", serialization::TextValue(tilesetFormat)});
+    // The shape of the cells when they are not squares, and only what it reads.
+    if (tileset.grid.shape != TileShape::Square)
+    {
+        header.attributes.push_back({"shape", serialization::TextValue(std::string(toString(tileset.grid.shape)))});
+        if (tileset.grid.shape == TileShape::Isometric)
+        {
+            header.attributes.push_back({"layout", serialization::TextValue(std::string(toString(tileset.grid.layout)))});
+        }
+        else
+        {
+            header.attributes.push_back({"axis", serialization::TextValue(std::string(toString(tileset.grid.axis)))});
+        }
+    }
+    if (tileset.fit != TileFit::Cell)
+    {
+        header.attributes.push_back({"fit", serialization::TextValue(std::string(toString(tileset.fit)))});
+    }
     for (const TerrainSetData& set : tileset.terrainSets)
     {
         serialization::TextSection& setSection = document.sections.emplace_back();
@@ -291,6 +425,10 @@ std::string writeTilesetFile(const TilesetData& tileset)
         setSection.attributes.push_back({"mode", serialization::TextValue(std::string(toString(set.mode)))});
         setSection.attributes.push_back({"mirror_x", serialization::TextValue(set.mirrorX)});
         setSection.attributes.push_back({"mirror_y", serialization::TextValue(set.mirrorY)});
+        if (set.rotate)
+        {
+            setSection.attributes.push_back({"rotate", serialization::TextValue(true)});
+        }
         for (const TerrainData& terrain : set.terrains)
         {
             serialization::TextSection& terrainSection = document.sections.emplace_back();
@@ -322,6 +460,19 @@ std::string writeTilesetFile(const TilesetData& tileset)
         if (tile.occluder)
         {
             section.attributes.push_back({"occluder", serialization::TextValue(true)});
+        }
+        if (tile.prefab.isValid())
+        {
+            section.attributes.push_back({"prefab", assetValue(tile.prefab)});
+        }
+        if (tile.offset != math::Vec2{0.0f})
+        {
+            section.properties.push_back(
+                {"offset", serialization::makeCall("vec2", {serialization::shortestNumber(tile.offset.x), serialization::shortestNumber(tile.offset.y)})});
+        }
+        if (tile.ySortOrigin != 0.0f)
+        {
+            section.properties.push_back({"y_sort_origin", serialization::shortestNumber(tile.ySortOrigin)});
         }
         if (tile.terrainSet != noTerrain)
         {
@@ -355,6 +506,21 @@ std::string writeTilesetFile(const TilesetData& tileset)
         {
             section.properties.push_back({"probability", serialization::shortestNumber(tile.probability)});
         }
+    }
+    for (const TileStamp& stamp : tileset.stamps)
+    {
+        serialization::TextSection& section = document.sections.emplace_back();
+        section.type = "stamp";
+        section.attributes.push_back({"name", serialization::TextValue(stamp.name)});
+        std::vector<serialization::TextValue> cells;
+        cells.reserve(stamp.cells.size() * 3);
+        for (const auto& [cell, value] : stamp.cells)
+        {
+            cells.emplace_back(static_cast<std::int64_t>(cell.x));
+            cells.emplace_back(static_cast<std::int64_t>(cell.y));
+            cells.emplace_back(static_cast<std::int64_t>(value));
+        }
+        section.properties.push_back({"cells", serialization::makeCall("list", std::move(cells))});
     }
     return serialization::writeText(document);
 }

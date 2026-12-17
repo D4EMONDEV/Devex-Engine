@@ -1,0 +1,23 @@
+[scene format=1 kind="2d"]
+
+[entity uuid="0dc1c51f-dfcc-5257-9345-501ffad2b7b0" name="Torch"]
+
+[component type="Transform"]
+position = vec3(0, 0, 0)
+scale = vec3(1, 1, 1)
+
+[component type="SpriteRenderer"]
+sprite = asset("c557be82-22a6-5976-b27c-a1af309a8e50")
+
+[entity uuid="0b9822b1-e1cd-5696-9eed-70d1ceb74e67" name="Flame"]
+parent = "0dc1c51f-dfcc-5257-9345-501ffad2b7b0"
+
+[component type="Transform"]
+position = vec3(0, 0.75, 0)
+scale = vec3(1, 1, 1)
+
+[component type="PointLight2D"]
+color = vec3(1, 0.62, 0.28)
+energy = 1.7
+radius = 2.6
+falloff = 1.3

@@ -1,51 +1,37 @@
-#include "InspectorUi.hpp"
+// Painting the selected tilemap in the view, with the tools, the brush and the palette of the Tiles panel (TilesPanel.cpp): strokes,
+// each one step to undo, the cells selected, the layers of the map, and what the view shows of all that.
 #include "EditorLanguage.hpp"
-#include "TileAtlasPalette.hpp"
+#include "InspectorUi.hpp"
+#include "TilePainting.hpp"
 
+#include <devex/asset/import/TilesetFile.hpp>
+#include <devex/core/File.hpp>
+#include <devex/core/Log.hpp>
+#include <devex/runtime/SceneExtraction.hpp>
+#include <devex/scene/Camera2DComponents.hpp>
 #include <devex/scene/ComponentRegistry.hpp>
 #include <devex/scene/FieldValue.hpp>
+#include <devex/scene/SceneSerializer.hpp>
 #include <devex/scene/TileTerrain.hpp>
-#include <devex/scene/TilemapComponents.hpp>
 #include <devex/tools/SceneCommands.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
-#include <deque>
 #include <format>
 #include <set>
+#include <utility>
 
 namespace devex::tools::detail {
 namespace {
 
-// Flood fills stop there, and fills of the empty cells stay within the cells already painted.
-constexpr std::size_t maxFilledCells = 65536;
+using math::IVec2;
+using math::Vec2;
 
-struct ToolChoice
-{
-    TileTool tool;
-    const char* label;
-    const char* tooltip;
-};
-
-constexpr std::array toolChoices{
-    ToolChoice{TileTool::Paint, "Paint", "Paint cells under the mouse, dragging (Shift erases, Ctrl picks)"},
-    ToolChoice{TileTool::Erase, "Erase", "Empty cells under the mouse, dragging"},
-    ToolChoice{TileTool::Rectangle, "Rectangle", "Fill the rectangle dragged (Shift empties it)"},
-    ToolChoice{TileTool::Fill, "Fill", "Fill the cells like the one clicked that touch it"},
-    ToolChoice{TileTool::Pick, "Pick", "Take the tile or the terrain of the cell clicked, then paint with it"},
-};
-
-[[nodiscard]] const reflection::FieldInfo* blocksField()
+[[nodiscard]] const reflection::FieldInfo* fieldOfTilemap(const char* name)
 {
     const scene::ComponentType* const type = scene::componentRegistry().find("Tilemap");
-    return type != nullptr ? type->type->findField("blocks") : nullptr;
-}
-
-// The tilemap of the active entity, which the tools paint.
-[[nodiscard]] scene::Tilemap* paintedTilemap(const ToolsState& state, scene::Scene& scene, scene::Entity& entity)
-{
-    entity = scene.findEntity(state.selection.active());
-    return entity.isValid() ? scene.tryGet<scene::Tilemap>(entity) : nullptr;
+    return type != nullptr ? type->type->findField(name) : nullptr;
 }
 
 [[nodiscard]] math::Mat4 worldOf(const scene::Scene& scene, scene::Entity entity)
@@ -54,14 +40,9 @@ constexpr std::array toolChoices{
     return world != nullptr ? world->matrix : math::Mat4{1.0f};
 }
 
-[[nodiscard]] std::shared_ptr<const asset::TilesetData> tilesetOf(const ToolsState& state, const scene::Tilemap& tilemap)
-{
-    return state.tilesets && tilemap.tileset.isValid() ? state.tilesets(tilemap.tileset) : nullptr;
-}
-
 // The cell under a pixel: where its ray meets the plane of the tilemap.
-[[nodiscard]] std::optional<math::IVec2> cellUnder(const scene::Tilemap& tilemap, const math::Mat4& world,
-                                                   const ViewportView& view, math::Vec2 pixel)
+[[nodiscard]] std::optional<IVec2> cellUnder(const scene::Tilemap& tilemap, const asset::TileGridShape& shape, const math::Mat4& world,
+                                             const ViewportView& view, Vec2 pixel)
 {
     const Ray ray = view.ray(pixel);
     const math::Vec3 normal = math::normalize(math::Mat3(world) * math::Vec3{0.0f, 0.0f, 1.0f});
@@ -70,135 +51,21 @@ constexpr std::array toolChoices{
     {
         return std::nullopt;
     }
-    return scene::cellAt(tilemap, world, *point);
+    return scene::cellAt(tilemap, world, *point, shape);
 }
 
-[[nodiscard]] std::uint16_t brushValue(const TilePainter& painter) noexcept
+// The brush as it is laid from a cell.
+[[nodiscard]] TileBrush brushFrom(const TilePainter& painter, const asset::TilesetData* tileset, const asset::TileGridShape& shape, IVec2 anchor)
 {
-    if (painter.tile == 0)
-    {
-        return 0;
-    }
-    return static_cast<std::uint16_t>((painter.tile & scene::tileIdMask) | (painter.flipX ? scene::tileFlipX : 0) |
-                                      (painter.flipY ? scene::tileFlipY : 0));
+    return TileBrush{.shape = shape, .stamp = &painter.brush, .anchor = anchor, .scatter = painter.scatter, .seed = painter.seed, .tileset = tileset};
 }
 
-// The cells from one to the other, both included, without gaps.
-template <typename Visit>
-void visitLine(math::IVec2 from, math::IVec2 to, Visit&& visit)
+// The cells of the same terrain as `start` that touch it: of the same tile for one outside the terrains.
+[[nodiscard]] std::vector<IVec2> terrainRegion(const scene::TileGrid& grid, const asset::TilesetData& tileset, IVec2 start)
 {
-    const math::IVec2 delta = math::abs(to - from);
-    const math::IVec2 step{to.x > from.x ? 1 : -1, to.y > from.y ? 1 : -1};
-    std::int32_t error = delta.x - delta.y;
-    math::IVec2 cell = from;
-    while (true)
-    {
-        visit(cell);
-        if (cell == to)
-        {
-            return;
-        }
-        const std::int32_t twice = error * 2;
-        if (twice > -delta.y)
-        {
-            error -= delta.y;
-            cell.x += step.x;
-        }
-        if (twice < delta.x)
-        {
-            error += delta.x;
-            cell.y += step.y;
-        }
-    }
-}
-
-// The same through the sides of the cells only, so that a path of terrain turns at right angles
-// rather than touching by a corner.
-template <typename Visit>
-void visitSteps(math::IVec2 from, math::IVec2 to, Visit&& visit)
-{
-    const math::IVec2 delta = math::abs(to - from);
-    const math::IVec2 step{to.x > from.x ? 1 : -1, to.y > from.y ? 1 : -1};
-    math::IVec2 cell = from;
-    visit(cell);
-    for (std::int32_t x = 0, y = 0; x < delta.x || y < delta.y;)
-    {
-        // Steps along the axis that lags behind the straight line.
-        if ((1 + 2 * x) * delta.y < (1 + 2 * y) * delta.x)
-        {
-            cell.x += step.x;
-            ++x;
-        }
-        else
-        {
-            cell.y += step.y;
-            ++y;
-        }
-        visit(cell);
-    }
-}
-
-[[nodiscard]] bool outside(math::IVec2 cell, const std::pair<math::IVec2, math::IVec2>& bounds) noexcept
-{
-    return cell.x < bounds.first.x || cell.y < bounds.first.y || cell.x > bounds.second.x || cell.y > bounds.second.y;
-}
-
-// The cells like `start` that touch it through their sides. Empty cells are taken within the
-// rectangle of the painted ones only, which bounds the fill.
-template <typename Same>
-[[nodiscard]] std::vector<math::IVec2> floodRegion(const scene::TileGrid& grid, math::IVec2 start, Same&& same)
-{
-    const std::optional<std::pair<math::IVec2, math::IVec2>> bounds = grid.bounds();
-    const bool empty = grid.at(start) == 0;
-    if (empty && (!bounds || outside(start, *bounds)))
-    {
-        return {start};
-    }
-    std::vector<math::IVec2> region;
-    std::deque<math::IVec2> pending{start};
-    std::set<std::pair<std::int32_t, std::int32_t>> seen{{start.x, start.y}};
-    while (!pending.empty() && region.size() < maxFilledCells)
-    {
-        const math::IVec2 cell = pending.front();
-        pending.pop_front();
-        region.push_back(cell);
-        for (const math::IVec2 offset : {math::IVec2{1, 0}, math::IVec2{-1, 0}, math::IVec2{0, 1}, math::IVec2{0, -1}})
-        {
-            const math::IVec2 next = cell + offset;
-            if (empty && bounds && outside(next, *bounds))
-            {
-                continue;
-            }
-            if (same(grid.at(next)) && seen.insert({next.x, next.y}).second)
-            {
-                pending.push_back(next);
-            }
-        }
-    }
-    return region;
-}
-
-// Replaces the cells like `start` that touch it with a tile.
-void floodFill(scene::TileGrid& grid, math::IVec2 start, std::uint16_t value)
-{
-    const std::uint16_t replaced = grid.at(start);
-    if (replaced == value)
-    {
-        return;
-    }
-    for (const math::IVec2 cell : floodRegion(grid, start, [replaced](std::uint16_t other) { return other == replaced; }))
-    {
-        grid.set(cell, value);
-    }
-}
-
-// The cells of the same terrain as `start` that touch it, painted with a terrain: the same tile for
-// a tile outside the terrains.
-[[nodiscard]] std::vector<math::IVec2> terrainRegion(const scene::TileGrid& grid, const asset::TilesetData& tileset, math::IVec2 start)
-{
-    const std::uint16_t first = grid.at(start);
+    const std::uint32_t first = grid.at(start);
     const std::pair<std::int32_t, std::int32_t> kind = scene::terrainOf(tileset, first);
-    return floodRegion(grid, start, [&](std::uint16_t other) {
+    return regionOf(grid, tileset.grid, start, [&](std::uint32_t other) {
         if (other == 0 || first == 0)
         {
             return other == first;
@@ -207,305 +74,593 @@ void floodFill(scene::TileGrid& grid, math::IVec2 start, std::uint16_t value)
     });
 }
 
+void beginStroke(TilePainter& painter, const scene::Scene& scene, scene::Entity entity, const scene::Tilemap& tilemap, IVec2 cell)
+{
+    painter.stroking = true;
+    painter.target = scene.uuid(entity);
+    painter.before = scene::writeFieldValue(*fieldOfTilemap("blocks"), &tilemap.blocks);
+    painter.startCell = cell;
+    painter.lastCell = cell;
+}
+
 // Records the change of a stroke as one undoable step.
 void finishStroke(ToolsState& state, scene::Tilemap& tilemap)
 {
     TilePainter& painter = state.tilePainter;
     painter.stroking = false;
-    painter.rectangleStart.reset();
-    const reflection::FieldInfo* const field = blocksField();
-    if (field == nullptr)
-    {
-        return;
-    }
-    serialization::TextValue after = scene::writeFieldValue(*field, &tilemap.blocks);
+    // Scattered tiles fall otherwise the next time.
+    ++painter.seed;
+    serialization::TextValue after = scene::writeFieldValue(*fieldOfTilemap("blocks"), &tilemap.blocks);
     if (after != painter.before)
     {
-        state.history.recordApplied(
-            makeSetFieldCommand(painter.target, "Tilemap", "blocks", std::move(painter.before), std::move(after)));
+        state.history.recordApplied(makeSetFieldCommand(painter.target, "Tilemap", "blocks", std::move(painter.before), std::move(after)));
     }
 }
 
-// The tile that shows a terrain best: one of it on every side, else any of it.
-[[nodiscard]] const asset::TileData* terrainTile(const asset::TilesetData& tileset, std::int32_t set, std::int32_t terrain)
+// Changes the cells of the tilemap painted as one undoable step.
+void changeCells(ToolsState& state, scene::Scene& scene, const std::function<void(scene::TileGrid&)>& change)
 {
-    const asset::TerrainSetData* const terrains = tileset.terrainSet(set);
-    const asset::TileData* any = nullptr;
-    for (const asset::TileData& tile : tileset.tiles)
-    {
-        if (terrains == nullptr || tile.terrainSet != set || tile.terrain != terrain)
-        {
-            continue;
-        }
-        any = any != nullptr ? any : &tile;
-        bool whole = true;
-        for (std::size_t index = 0; index < asset::tileNeighborCount; ++index)
-        {
-            whole = whole && (!asset::matchesNeighbor(terrains->mode, static_cast<asset::TileNeighbor>(index)) ||
-                              tile.terrainBits[index] == terrain);
-        }
-        if (whole)
-        {
-            return &tile;
-        }
-    }
-    return any;
-}
-
-[[nodiscard]] std::string_view modeLabel(asset::TerrainMode mode) noexcept
-{
-    switch (mode)
-    {
-    case asset::TerrainMode::CornersAndSides:
-        return "corners and sides";
-    case asset::TerrainMode::Corners:
-        return "corners";
-    case asset::TerrainMode::Sides:
-        return "sides";
-    }
-    return "";
-}
-
-} // namespace
-
-// The tools that paint the tilemap, under its card: the tool, tiles or terrains, how a tile is
-// mirrored or how a terrain joins, the palette of the tiles or of the terrains of its tileset, and
-// what the tool does.
-struct TilePainterUi
-{
-    std::array<PanelButton, toolChoices.size()> tools;
-    PanelButton tilesTab;
-    PanelButton terrainsTab;
-    scene::Entity cells;
-    scene::Entity flips;
-    PanelButton flipX;
-    PanelButton flipY;
-    scene::Entity joins;
-    PanelButton connect;
-    PanelButton path;
-    scene::Entity message;
-    scene::Entity hint;
-    TileAtlasPalette palette;
-    std::unique_ptr<SpriteGrid> terrainPalette;
-    // The colour of each terrain, under its tile.
-    std::vector<scene::Entity> terrainColors;
-    std::vector<std::pair<std::int32_t, std::int32_t>> terrainIds;
-};
-
-void addTilePainter(InspectorUi& ui, EditorUiKit& kit, Section& section)
-{
-    auto painter = std::make_shared<TilePainterUi>();
-    const auto firstLine = section.lines.size();
-    const int group = ui.addGroup(section, "Paint");
-    // The tools, in rows of three however narrow the panel.
-    const scene::Entity tools = ui.add(section.card, "Tools", rects::wide(ui.line * 2.0f + ui.gap * 3.0f));
-    ui.scene().add<scene::UiLayout>(tools, scene::UiLayout{.kind = scene::UiLayoutKind::Grid,
-                                                           .spacing = ui.gap * 3.0f,
-                                                           .padding = {ui.font * 0.35f, 0.0f, 0.0f, 0.0f},
-                                                           .columns = 3,
-                                                           .equalSize = true});
-    section.lines.push_back(Line{.entity = tools});
-    for (std::size_t index = 0; index < toolChoices.size(); ++index)
-    {
-        painter->tools[index] = ui.button(kit, tools, std::nullopt, toolChoices[index].label, "button", 0.0f, ui.line - 4.0f);
-        ui.tooltip(painter->tools[index].entity, toolChoices[index].tooltip);
-    }
-    const scene::Entity modes = ui.actions(&section);
-    painter->tilesTab = ui.action(kit, modes, std::nullopt, "Tiles");
-    ui.tooltip(painter->tilesTab.entity, "Paint the tiles themselves");
-    painter->terrainsTab = ui.action(kit, modes, std::nullopt, "Terrains");
-    ui.tooltip(painter->terrainsTab.entity, "Paint terrains: each cell takes the tile that matches the cells around it, and they follow");
-    painter->cells = ui.text(modes, rects::middle({ui.font * 7.0f, ui.line}), "", "dim");
-    painter->flips = ui.actions(&section);
-    painter->flipX = ui.action(kit, painter->flips, std::nullopt, "Flip X");
-    ui.tooltip(painter->flipX.entity, "Mirror the tile across");
-    painter->flipY = ui.action(kit, painter->flips, std::nullopt, "Flip Y");
-    ui.tooltip(painter->flipY.entity, "Mirror the tile up and down");
-    painter->joins = ui.actions(&section);
-    painter->connect = ui.action(kit, painter->joins, std::nullopt, "Connect");
-    ui.tooltip(painter->connect.entity, "The cells painted join each other and the cells of the same terrain around them");
-    painter->path = ui.action(kit, painter->joins, std::nullopt, "Path");
-    ui.tooltip(painter->path.entity, "Each cell of a stroke joins only the one before it and the one after it: roads, rivers");
-    painter->message = ui.note(&section, "", "dim", 2.0f);
-    painter->palette.build(ui, kit, section);
-    ui.spriteGrid(kit, section, painter->terrainPalette, 0, std::round(ui.font * 2.6f), false);
-    painter->hint = ui.note(&section, "", "dim", 3.0f);
-    for (std::size_t i = firstLine + 1; i < section.lines.size(); ++i)
-        section.lines[i].group = group;
-    section.painter = std::move(painter);
-}
-
-void syncTilePainter(InspectorUi& ui, ToolsState& state, EditorUiKit& kit, scene::Scene& edited, scene::Entity entity, Section& section)
-{
-    static_cast<void>(kit);
-    TilePainterUi& shown = *section.painter;
-    const scene::Tilemap* const tilemap = edited.tryGet<scene::Tilemap>(entity);
+    scene::Entity entity;
+    scene::Tilemap* const tilemap = paintedTilemap(state, scene, entity);
     if (tilemap == nullptr)
     {
         return;
     }
-    TilePainter& painter = state.tilePainter;
-    const auto styleOf = [&](const PanelButton& button, bool on) {
-        ui.scene().get<scene::UiRect>(button.entity).style = on ? "primary" : "button";
-    };
-    for (std::size_t index = 0; index < toolChoices.size(); ++index)
-    {
-        styleOf(shown.tools[index], painter.tool == toolChoices[index].tool);
-    }
-    styleOf(shown.tilesTab, !painter.terrains);
-    styleOf(shown.terrainsTab, painter.terrains);
-    styleOf(shown.flipX, painter.flipX);
-    styleOf(shown.flipY, painter.flipY);
-    styleOf(shown.connect, !painter.path);
-    styleOf(shown.path, painter.path);
-    ui.showLine(section, shown.flips, !painter.terrains);
-    ui.showLine(section, shown.joins, painter.terrains);
-    const scene::TileGrid grid = scene::TileGrid::read(*tilemap);
-    ui.scene().get<scene::UiText>(shown.cells).text = editorFormat("{} {}", grid.count(), grid.count() == 1 ? "cell" : "cells");
+    beginStroke(state.tilePainter, scene, entity, *tilemap, {});
+    scene::TileGrid grid = scene::TileGrid::read(*tilemap);
+    change(grid);
+    grid.write(*tilemap);
+    finishStroke(state, *tilemap);
+}
 
-    const std::shared_ptr<const asset::TilesetData> tileset = tilesetOf(state, *tilemap);
-    const double seconds = state.input.time();
-    shown.terrainIds.clear();
-    if (!painter.terrains)
+// What the tool in hand does with the keys held: Ctrl picks and Shift erases, whatever it is.
+struct Gesture
+{
+    TileTool tool = TileTool::None;
+    bool erasing = false;
+};
+
+[[nodiscard]] Gesture gestureOf(const ToolsState& state)
+{
+    const TileTool tool = state.tilePainter.tool;
+    if (state.input.ctrl() && tool != TileTool::Fill && tool != TileTool::Select && !state.tilePainter.stroking)
     {
-        const bool tiles = tileset != nullptr && !tileset->tiles.empty();
-        ui.scene().get<scene::UiText>(shown.message).text = tileset == nullptr ? "Choose a tileset to paint with."
-                                                            : !tiles           ? "The tileset has no tile yet: add some in its inspector."
-                                                                               : "";
-        ui.showLine(section, shown.message, !tiles);
-        shown.palette.show(ui, section, tiles);
-        ui.showLine(section, shown.terrainPalette->grid, false);
-        if (tiles)
+        return {.tool = TileTool::Pick};
+    }
+    return {.tool = tool, .erasing = tool == TileTool::Erase || (state.input.shift() && tool != TileTool::Select && tool != TileTool::Pick)};
+}
+
+// The cells a stroke would change if it ended at a cell.
+[[nodiscard]] std::vector<IVec2> cellsReached(const TilePainter& painter, const Gesture& gesture, const asset::TileGridShape& shape, IVec2 cell)
+{
+    if (painter.stroking && gesture.tool == TileTool::Rectangle)
+    {
+        return cellsWithin(painter.startCell, cell);
+    }
+    if (painter.stroking && gesture.tool == TileTool::Line)
+    {
+        return painter.palette == TilePalette::Terrains && painter.path ? stepsBetween(shape, painter.startCell, cell)
+                                                                        : cellsBetween(shape, painter.startCell, cell);
+    }
+    return {cell};
+}
+
+// The Select tool: a rectangle drawn around cells takes those painted, and a drag from one of them moves them all.
+void answerSelecting(ToolsState& state, scene::Scene& scene, scene::Entity entity, scene::Tilemap& tilemap, const asset::TileGridShape& shape,
+                     bool hovered, std::optional<IVec2> cell)
+{
+    TilePainter& painter = state.tilePainter;
+    if (painter.selectedIn != scene.uuid(entity))
+    {
+        painter.selection.clear();
+        painter.selectedIn = scene.uuid(entity);
+    }
+    if (!painter.stroking)
+    {
+        if (!hovered || !cell || !state.input.clicked(Mouse::Left))
         {
-            if (tileset->find(painter.tile) == nullptr)
-            {
-                painter.tile = tileset->tiles.front().id;
-            }
-            shown.palette.sync(ui, section, state, tileset, painter.tile);
+            return;
         }
+        state.hosts.focusCurrent();
+        beginStroke(painter, scene, entity, tilemap, *cell);
+        painter.lifted.reset();
+        if (!state.input.shift() && std::ranges::find(painter.selection, *cell) != painter.selection.end())
+        {
+            scene::TileGrid grid = scene::TileGrid::read(tilemap);
+            asset::TileStamp lifted;
+            for (const IVec2 selected : painter.selection)
+            {
+                lifted.cells.emplace_back(shape.relativeTo(selected, *cell), grid.at(selected));
+                // With Ctrl, a copy goes and the cells stay.
+                if (!state.input.ctrl())
+                {
+                    grid.set(selected, 0);
+                }
+            }
+            grid.write(tilemap);
+            painter.lifted = std::move(lifted);
+        }
+        else if (!state.input.shift())
+        {
+            painter.selection.clear();
+        }
+        return;
+    }
+    painter.lastCell = cell.value_or(painter.lastCell);
+    if (state.input.down(Mouse::Left))
+    {
+        return;
+    }
+    if (painter.lifted)
+    {
+        scene::TileGrid grid = scene::TileGrid::read(tilemap);
+        painter.selection.clear();
+        for (const auto& [place, value] : painter.lifted->cells)
+        {
+            const IVec2 at = shape.moved(place, painter.lastCell);
+            if (value != 0)
+            {
+                grid.set(at, value);
+            }
+            painter.selection.push_back(at);
+        }
+        grid.write(tilemap);
+        painter.lifted.reset();
     }
     else
     {
-        if (tileset != nullptr)
+        const scene::TileGrid grid = scene::TileGrid::read(tilemap);
+        for (const IVec2 taken : cellsWithin(painter.startCell, painter.lastCell))
         {
-            for (std::size_t set = 0; set < tileset->terrainSets.size(); ++set)
+            if (grid.at(taken) != 0 && std::ranges::find(painter.selection, taken) == painter.selection.end())
             {
-                for (std::size_t terrain = 0; terrain < tileset->terrainSets[set].terrains.size(); ++terrain)
-                {
-                    shown.terrainIds.emplace_back(static_cast<std::int32_t>(set), static_cast<std::int32_t>(terrain));
-                }
-            }
-        }
-        const bool terrains = !shown.terrainIds.empty();
-        ui.scene().get<scene::UiText>(shown.message).text =
-            tileset == nullptr ? "Choose a tileset to paint with."
-            : !terrains        ? "The tileset has no terrain yet: add a terrain set in its inspector, then paint its terrains on the tiles."
-                               : "";
-        ui.showLine(section, shown.message, !terrains);
-        shown.palette.show(ui, section, false);
-        ui.showLine(section, shown.terrainPalette->grid, terrains);
-        if (terrains)
-        {
-            if (tileset->terrain(painter.terrainSet, painter.terrain) == nullptr)
-            {
-                painter.terrainSet = shown.terrainIds.front().first;
-                painter.terrain = shown.terrainIds.front().second;
-            }
-            SpriteGrid& palette = *shown.terrainPalette;
-            ui.gridCells(palette, shown.terrainIds.size(), false);
-            while (shown.terrainColors.size() < palette.cells.size())
-            {
-                const scene::Entity cell = palette.cells[shown.terrainColors.size()];
-                const float inset = std::round(palette.size * 0.08f);
-                const scene::Entity color = ui.add(cell, "Color",
-                                                   scene::UiRect{.anchorMin = {0.0f, 1.0f},
-                                                                 .anchorMax = {1.0f, 1.0f},
-                                                                 .offsetMin = {inset, -inset - std::round(palette.size * 0.12f)},
-                                                                 .offsetMax = {-inset, -inset}});
-                ui.scene().add<scene::UiImage>(color, scene::UiImage{.raycastTarget = false});
-                shown.terrainColors.push_back(color);
-            }
-            for (std::size_t index = 0; index < shown.terrainIds.size(); ++index)
-            {
-                const auto [set, terrain] = shown.terrainIds[index];
-                const asset::TerrainData& data = *tileset->terrain(set, terrain);
-                const asset::TileData* const tile = terrainTile(*tileset, set, terrain);
-                ui.showSprite(palette.images[index], tile != nullptr ? tile->spriteAt(seconds) : asset::AssetId{});
-                ui.scene().get<scene::UiImage>(shown.terrainColors[index]).color = data.color;
-                const bool chosen = set == painter.terrainSet && terrain == painter.terrain;
-                ui.scene().get<scene::UiRect>(palette.cells[index]).style = chosen ? "row_selected" : "row";
-                ui.tooltip(palette.cells[index],
-                           editorFormat("{}\nTerrain set {}, matching {}{}", data.name.empty() ? editorText("(unnamed)") : std::string_view(data.name), set,
-                                        editorText(modeLabel(tileset->terrainSets[static_cast<std::size_t>(set)].mode)),
-                                        tile == nullptr ? "\nNo tile shows it yet" : ""));
+                painter.selection.push_back(taken);
             }
         }
     }
-    ui.scene().get<scene::UiText>(shown.hint).text =
-        painter.tool == TileTool::None ? (painter.terrains ? "Choose a tool or a terrain to paint the tilemap in the view."
-                                                           : "Choose a tool or a tile to paint the tilemap in the view.")
-        : painter.terrains ? "Left drag paints the terrain in the view, Shift erases, Ctrl picks a terrain: each cell takes the tile "
-                             "that matches its neighbours, and they follow. Escape stops painting. Each stroke is one step to undo."
-                           : "Left drag paints in the view, Shift erases, Ctrl picks; right or middle drag slides the view; "
-                             "Escape stops painting. Each stroke is one step to undo.";
+    finishStroke(state, tilemap);
 }
 
-void answerTilePainter(InspectorUi& ui, ToolsState& state, Section& section)
+// Ctrl or the Pick tool: the terrain of a cell, its tile, or all the tiles of a rectangle as a brush.
+void pick(ToolsState& state, const scene::Tilemap& tilemap, const asset::TilesetData* tileset, const asset::TileGridShape& shape, IVec2 from, IVec2 to)
 {
-    TilePainterUi& shown = *section.painter;
     TilePainter& painter = state.tilePainter;
-    const ui::UiWorld& world = ui.panel.world();
-    for (std::size_t index = 0; index < toolChoices.size(); ++index)
+    if (painter.palette == TilePalette::Terrains)
     {
-        if (world.wasClicked(shown.tools[index].entity))
+        const auto [set, kind] = tileset != nullptr ? scene::terrainOf(*tileset, scene::tileAt(tilemap, to)) : std::pair(asset::noTerrain, asset::noTerrain);
+        if (set != asset::noTerrain && kind != asset::noTerrain)
         {
-            painter.tool = painter.tool == toolChoices[index].tool ? TileTool::None : toolChoices[index].tool;
+            painter.terrainSet = set;
+            painter.terrain = kind;
+            painter.tool = painter.tool == TileTool::Pick || painter.tool == TileTool::Erase ? TileTool::Paint : painter.tool;
+        }
+        return;
+    }
+    const std::vector<IVec2> cells = cellsWithin(from, to);
+    if (const asset::TileStamp taken = stampOf(scene::TileGrid::read(tilemap), shape, cells); !taken.cells.empty())
+    {
+        takeBrush(painter, taken, shape);
+        painter.palette = taken.cells.size() == 1 ? TilePalette::Tiles : painter.palette;
+    }
+}
+
+} // namespace
+
+scene::Tilemap* paintedTilemap(const ToolsState& state, scene::Scene& scene, scene::Entity& entity)
+{
+    entity = scene.findEntity(state.selection.active());
+    return entity.isValid() ? scene.tryGet<scene::Tilemap>(entity) : nullptr;
+}
+
+std::shared_ptr<const asset::TilesetData> tilesetOf(const ToolsState& state, const scene::Tilemap& tilemap)
+{
+    return state.tilesets && tilemap.tileset.isValid() ? state.tilesets(tilemap.tileset) : nullptr;
+}
+
+void cancelTileStroke(ToolsState& state, scene::Scene& scene)
+{
+    TilePainter& painter = state.tilePainter;
+    const scene::Entity entity = painter.stroking ? scene.findEntity(painter.target) : scene::Entity{};
+    if (scene::Tilemap* const tilemap = entity.isValid() ? scene.tryGet<scene::Tilemap>(entity) : nullptr; tilemap != nullptr)
+    {
+        if (const core::Result<void> restored = scene::readFieldValue(*fieldOfTilemap("blocks"), painter.before, &tilemap->blocks); !restored)
+        {
+            DEVEX_LOG_ERROR("{}", restored.error());
         }
     }
-    if (world.wasClicked(shown.tilesTab.entity))
+    painter.stroking = false;
+    painter.lifted.reset();
+}
+
+std::optional<math::Vec2> cellSizeFor(const ToolsState& state, const asset::TilesetData& tileset)
+{
+    std::vector<std::pair<math::Vec2, int>> sizes;
+    for (const asset::TileData& tile : tileset.tiles)
     {
-        painter.terrains = false;
-    }
-    if (world.wasClicked(shown.terrainsTab.entity))
-    {
-        painter.terrains = true;
-    }
-    if (world.wasClicked(shown.flipX.entity))
-    {
-        painter.flipX = !painter.flipX;
-    }
-    if (world.wasClicked(shown.flipY.entity))
-    {
-        painter.flipY = !painter.flipY;
-    }
-    if (world.wasClicked(shown.connect.entity))
-    {
-        painter.path = false;
-    }
-    if (world.wasClicked(shown.path.entity))
-    {
-        painter.path = true;
-    }
-    const auto paintWith = [&] {
-        if (painter.tool == TileTool::None || painter.tool == TileTool::Erase || painter.tool == TileTool::Pick)
+        const asset::AssetId shown = tile.spriteAt(0.0);
+        if (const std::shared_ptr<const asset::SpriteData> sprite = shown.isValid() && state.sprites ? state.sprites(shown) : nullptr)
         {
-            painter.tool = TileTool::Paint;
+            const auto found = std::ranges::find(sizes, sprite->size(), &std::pair<math::Vec2, int>::first);
+            ++(found != sizes.end() ? *found : sizes.emplace_back(sprite->size(), 0)).second;
+        }
+    }
+    if (sizes.empty())
+    {
+        return std::nullopt;
+    }
+    const math::Vec2 size = std::ranges::max_element(sizes, {}, &std::pair<math::Vec2, int>::second)->first;
+    // What stands on a diamond goes over it: the diamonds are drawn twice as wide as they are high.
+    return tileset.grid.shape == asset::TileShape::Isometric ? math::Vec2{size.x, size.x * 0.5f} : size;
+}
+
+void followTileset(TilePainter& painter, const scene::Tilemap& tilemap)
+{
+    painter.cellSize = tilemap.cellSize;
+    if (painter.tileset != tilemap.tileset)
+    {
+        painter.tileset = tilemap.tileset;
+        painter.brush.cells.clear();
+        painter.copied.cells.clear();
+        painter.terrainSet = 0;
+        painter.terrain = 0;
+    }
+}
+
+void answerTileKeys(ToolsState& state, scene::Scene& scene)
+{
+    TilePainter& painter = state.tilePainter;
+    if (painter.tool == TileTool::None || state.typing || state.flying || painter.stroking)
+    {
+        return;
+    }
+    painter.takesKeys = true;
+    const auto pressed = [&state](Shortcut shortcut) { return shortcutPressed(state.input, state.shortcuts, shortcut); };
+    if (pressed(Shortcut::Copy))
+    {
+        copyTiles(state, scene);
+    }
+    else if (pressed(Shortcut::Cut))
+    {
+        copyTiles(state, scene);
+        deleteTiles(state, scene);
+    }
+    else if (pressed(Shortcut::Paste))
+    {
+        pasteTiles(state, scene);
+    }
+    else if (pressed(Shortcut::Delete))
+    {
+        deleteTiles(state, scene);
+    }
+    else if (pressed(Shortcut::SelectAll))
+    {
+        scene::Entity entity;
+        if (const scene::Tilemap* const tilemap = paintedTilemap(state, scene, entity); tilemap != nullptr)
+        {
+            painter.tool = TileTool::Select;
+            painter.selectedIn = scene.uuid(entity);
+            painter.selection.clear();
+            for (const scene::TileCell& cell : scene::TileGrid::read(*tilemap).cells())
+            {
+                painter.selection.push_back(cell.cell);
+            }
+        }
+    }
+    else if (state.input.ctrl() || state.input.alt())
+    {
+        return;
+    }
+    else if (state.input.letterPressed('z'))
+    {
+        turnTiles(state, scene, 1);
+    }
+    else if (state.input.letterPressed('x'))
+    {
+        turnTiles(state, scene, -1);
+    }
+    else if (state.input.letterPressed('c'))
+    {
+        mirrorTiles(state, scene, true, false);
+    }
+    else if (state.input.letterPressed('v'))
+    {
+        mirrorTiles(state, scene, false, true);
+    }
+}
+
+std::uint32_t brushTile(const TilePainter& painter) noexcept
+{
+    return painter.brush.cells.size() == 1 ? scene::tileIdOf(painter.brush.cells.front().second) : 0;
+}
+
+void takeBrush(TilePainter& painter, const asset::TileStamp& stamp, const asset::TileGridShape& shape)
+{
+    painter.brush = centered(stamp, shape);
+    if (painter.tool == TileTool::None || painter.tool == TileTool::Erase || painter.tool == TileTool::Pick || painter.tool == TileTool::Select)
+    {
+        painter.tool = TileTool::Paint;
+    }
+}
+
+namespace {
+
+// Turns the brush, or the cells selected in their place.
+void turnWith(ToolsState& state, scene::Scene& scene, const std::function<asset::TileStamp(const asset::TileStamp&, const asset::TileGridShape&)>& turn)
+{
+    TilePainter& painter = state.tilePainter;
+    scene::Entity entity;
+    const scene::Tilemap* const tilemap = paintedTilemap(state, scene, entity);
+    const std::shared_ptr<const asset::TilesetData> tileset = tilemap != nullptr ? tilesetOf(state, *tilemap) : nullptr;
+    const asset::TileGridShape shape = tileset != nullptr ? tileset->grid : asset::TileGridShape{};
+    const std::vector<IVec2> selected = selectedCells(state, scene);
+    if (painter.tool != TileTool::Select || selected.empty())
+    {
+        painter.brush = turn(painter.brush, shape);
+        return;
+    }
+    changeCells(state, scene, [&](scene::TileGrid& grid) {
+        const asset::TileStamp before = stampOf(grid, shape, selected);
+        const asset::TileStamp middle = centered(before, shape);
+        if (middle.cells.empty())
+        {
+            return;
+        }
+        // Around the cell the middle of the stamp was on.
+        const IVec2 low = [&] {
+            IVec2 lowest = selected.front();
+            for (const IVec2 cell : selected)
+            {
+                lowest = math::min(lowest, cell);
+            }
+            return lowest;
+        }();
+        const IVec2 center = shape.moved(shape.relativeTo(before.cells.front().first, middle.cells.front().first), low);
+        for (const IVec2 cell : selected)
+        {
+            grid.set(cell, 0);
+        }
+        const asset::TileStamp turned = turn(middle, shape);
+        scene::placeStamp(grid, shape, turned, center);
+        painter.selection.clear();
+        for (const auto& [place, value] : turned.cells)
+        {
+            painter.selection.push_back(shape.moved(place, center));
+        }
+    });
+}
+
+} // namespace
+
+void turnTiles(ToolsState& state, scene::Scene& scene, std::int32_t quarters)
+{
+    turnWith(state, scene, [quarters](const asset::TileStamp& stamp, const asset::TileGridShape& shape) { return scene::turnedStamp(stamp, shape, quarters); });
+}
+
+void mirrorTiles(ToolsState& state, scene::Scene& scene, bool acrossX, bool acrossY)
+{
+    turnWith(state, scene,
+             [=](const asset::TileStamp& stamp, const asset::TileGridShape& shape) { return scene::mirroredStamp(stamp, shape, acrossX, acrossY); });
+}
+
+std::vector<IVec2> selectedCells(const ToolsState& state, scene::Scene& scene)
+{
+    scene::Entity entity;
+    return paintedTilemap(state, scene, entity) != nullptr && state.tilePainter.selectedIn == scene.uuid(entity) ? state.tilePainter.selection
+                                                                                                              : std::vector<IVec2>{};
+}
+
+void copyTiles(ToolsState& state, scene::Scene& scene)
+{
+    scene::Entity entity;
+    const scene::Tilemap* const tilemap = paintedTilemap(state, scene, entity);
+    const std::vector<IVec2> selected = selectedCells(state, scene);
+    if (tilemap == nullptr || selected.empty())
+    {
+        return;
+    }
+    const std::shared_ptr<const asset::TilesetData> tileset = tilesetOf(state, *tilemap);
+    state.tilePainter.copied = stampOf(scene::TileGrid::read(*tilemap), tileset != nullptr ? tileset->grid : asset::TileGridShape{}, selected);
+}
+
+void deleteTiles(ToolsState& state, scene::Scene& scene)
+{
+    const std::vector<IVec2> selected = selectedCells(state, scene);
+    if (selected.empty())
+    {
+        return;
+    }
+    changeCells(state, scene, [&](scene::TileGrid& grid) {
+        for (const IVec2 cell : selected)
+        {
+            grid.set(cell, 0);
+        }
+    });
+    state.tilePainter.selection.clear();
+}
+
+void pasteTiles(ToolsState& state, scene::Scene& scene)
+{
+    scene::Entity entity;
+    const scene::Tilemap* const tilemap = paintedTilemap(state, scene, entity);
+    if (tilemap == nullptr || state.tilePainter.copied.cells.empty())
+    {
+        return;
+    }
+    // In the hand, to be put where the next click says.
+    const std::shared_ptr<const asset::TilesetData> tileset = tilesetOf(state, *tilemap);
+    state.tilePainter.scatter = false;
+    takeBrush(state.tilePainter, state.tilePainter.copied, tileset != nullptr ? tileset->grid : asset::TileGridShape{});
+}
+
+std::vector<scene::Entity> tileLayers(const scene::Scene& scene, scene::Entity tilemap)
+{
+    // A YSort only groups what stands on the map: its layers are those around it too.
+    scene::Entity parent = scene.parent(tilemap);
+    while (parent.isValid() && scene.has<scene::YSort>(parent))
+    {
+        parent = scene.parent(parent);
+    }
+    std::vector<scene::Entity> layers;
+    const math::Vec2 cellSize = scene.get<scene::Tilemap>(tilemap).cellSize;
+    const auto gather = [&](const auto& self, scene::Entity first) -> void {
+        for (scene::Entity entity = first; entity.isValid(); entity = scene.nextSibling(entity))
+        {
+            // At the root of a scene, maps with other cells are other maps.
+            if (const scene::Tilemap* const layer = scene.tryGet<scene::Tilemap>(entity); layer != nullptr && (parent.isValid() || layer->cellSize == cellSize))
+            {
+                layers.push_back(entity);
+            }
+            if (scene.has<scene::YSort>(entity))
+            {
+                self(self, scene.firstChild(entity));
+            }
         }
     };
-    if (const auto tile = shown.palette.answer(ui, state))
+    gather(gather, parent.isValid() ? scene.firstChild(parent) : scene.firstRoot());
+    // Those drawn last are in front; with the same order, what comes after in the scene is.
+    std::ranges::reverse(layers);
+    std::ranges::stable_sort(layers, std::greater{}, [&scene](scene::Entity entity) { return scene.get<scene::Tilemap>(entity).order; });
+    return layers;
+}
+
+void addTileLayer(ToolsState& state, scene::Scene& scene, scene::Entity tilemap)
+{
+    scene::Scene scratch;
+    std::set<std::string> taken;
+    const std::vector<scene::Entity> layers = tileLayers(scene, tilemap);
+    for (const scene::Entity layer : layers)
     {
-        painter.tile = *tile;
-        paintWith();
+        taken.insert(std::string(scene.name(layer)));
     }
-    for (std::size_t index = 0; index < shown.terrainIds.size() && index < shown.terrainPalette->cells.size(); ++index)
+    std::string name;
+    for (std::size_t number = layers.size() + 1; name.empty() || taken.contains(name); ++number)
     {
-        if (world.wasClicked(shown.terrainPalette->cells[index]))
+        name = std::format("Layer {}", number);
+    }
+    const scene::Entity entity = scratch.createEntity(name);
+    const scene::Transform* const place = scene.tryGet<scene::Transform>(tilemap);
+    scratch.add<scene::Transform>(entity, place != nullptr ? *place : scene::Transform{});
+    scene::Tilemap layer = scene.get<scene::Tilemap>(tilemap);
+    layer.blocks.clear();
+    ++layer.order;
+    scratch.add<scene::Tilemap>(entity, layer);
+    const scene::Entity parent = scene.parent(tilemap);
+    const scene::Entity next = scene.nextSibling(tilemap);
+    const core::Uuid uuid = scratch.uuid(entity);
+    state.pendingCommand = makeCreateEntityTreeCommand(scene::saveEntityTree(scratch, entity), uuid, parent.isValid() ? scene.uuid(parent) : core::Uuid{},
+                                                       editorFormat("Create {}", name), next.isValid() ? scene.uuid(next) : core::Uuid{});
+    state.selection.set(uuid);
+}
+
+void moveTileLayer(ToolsState& state, scene::Scene& scene, scene::Entity tilemap, bool forward)
+{
+    std::vector<scene::Entity> layers = tileLayers(scene, tilemap);
+    const auto found = std::ranges::find(layers, tilemap);
+    if (found == layers.end() || (forward ? found == layers.begin() : found + 1 == layers.end()))
+    {
+        return;
+    }
+    std::iter_swap(found, forward ? found - 1 : found + 1);
+    // The orders they have go around again, from the one in front; those that share one are told apart.
+    std::vector<std::int32_t> orders;
+    for (const scene::Entity layer : layers)
+    {
+        orders.push_back(scene.get<scene::Tilemap>(layer).order);
+    }
+    std::ranges::sort(orders, std::greater{});
+    for (std::size_t index = orders.size(); index-- > 1;)
+    {
+        orders[index - 1] = std::max(orders[index - 1], orders[index] + 1);
+    }
+    const reflection::FieldInfo* const field = fieldOfTilemap("order");
+    std::vector<std::unique_ptr<Command>> commands;
+    for (std::size_t index = 0; index < layers.size(); ++index)
+    {
+        const std::int32_t before = scene.get<scene::Tilemap>(layers[index]).order;
+        if (before != orders[index])
         {
-            painter.terrainSet = shown.terrainIds[index].first;
-            painter.terrain = shown.terrainIds[index].second;
-            paintWith();
+            commands.push_back(makeSetFieldCommand(scene.uuid(layers[index]), "Tilemap", "order", scene::writeFieldValue(*field, &before),
+                                                   scene::writeFieldValue(*field, &orders[index])));
         }
     }
+    state.pendingCommand = makeCompositeCommand(std::move(commands), std::string(editorText("Move Layer")));
+}
+
+bool editTileset(ToolsState& state, asset::AssetId tileset, const std::function<void(asset::TilesetData&)>& change)
+{
+    const std::optional<asset::SourceFile> source = state.database != nullptr ? state.database->sourceOf(tileset) : std::nullopt;
+    const std::optional<std::filesystem::path> file = source ? state.database->project().absolutePath(source->path) : std::nullopt;
+    if (!file || file->extension() != asset::tilesetExtension)
+    {
+        DEVEX_LOG_WARNING("The tileset comes from another file, which holds no stamps");
+        return false;
+    }
+    const core::Result<std::string> text = core::readTextFile(*file);
+    core::Result<asset::TilesetData> data = text ? asset::parseTilesetFile(*text) : core::Result<asset::TilesetData>(std::unexpected(text.error()));
+    if (!data)
+    {
+        DEVEX_LOG_ERROR("Cannot read the tileset: {}", data.error());
+        return false;
+    }
+    change(*data);
+    if (core::Result<void> valid = asset::validate(*data); !valid)
+    {
+        DEVEX_LOG_WARNING("The tileset is not saved: {}", valid.error());
+        return false;
+    }
+    if (core::Result<void> written = core::writeTextFile(*file, asset::writeTilesetFile(*data)); !written)
+    {
+        DEVEX_LOG_ERROR("Cannot save the tileset: {}", written.error());
+        return false;
+    }
+    if (core::Result<void> queued = state.database->reimport(tileset); !queued)
+    {
+        DEVEX_LOG_WARNING("{}", queued.error());
+    }
+    return true;
+}
+
+namespace {
+
+// The tiles a stamp would keep.
+[[nodiscard]] asset::TileStamp tilesToKeep(const ToolsState& state, scene::Scene& scene)
+{
+    scene::Entity entity;
+    const scene::Tilemap* const tilemap = paintedTilemap(state, scene, entity);
+    const std::vector<IVec2> selected = selectedCells(state, scene);
+    if (tilemap == nullptr || state.tilePainter.tool != TileTool::Select || selected.empty())
+    {
+        return state.tilePainter.brush;
+    }
+    const std::shared_ptr<const asset::TilesetData> tileset = tilesetOf(state, *tilemap);
+    const asset::TileGridShape shape = tileset != nullptr ? tileset->grid : asset::TileGridShape{};
+    return centered(stampOf(scene::TileGrid::read(*tilemap), shape, selected), shape);
+}
+
+} // namespace
+
+bool canKeepStamp(const ToolsState& state, scene::Scene& scene)
+{
+    const asset::AssetId tileset = state.tilePainter.tileset;
+    const std::optional<asset::SourceFile> source = state.database != nullptr && tileset.isValid() ? state.database->sourceOf(tileset) : std::nullopt;
+    return source && source->path.ends_with(asset::tilesetExtension) && !tilesToKeep(state, scene).cells.empty();
+}
+
+std::string keepStamp(ToolsState& state, scene::Scene& scene)
+{
+    asset::TileStamp stamp = tilesToKeep(state, scene);
+    if (stamp.cells.empty())
+    {
+        return {};
+    }
+    const bool kept = editTileset(state, state.tilePainter.tileset, [&stamp](asset::TilesetData& tileset) {
+        for (std::size_t number = tileset.stamps.size() + 1; stamp.name.empty() || tileset.findStamp(stamp.name) != nullptr; ++number)
+        {
+            stamp.name = std::format("Stamp {}", number);
+        }
+        tileset.stamps.push_back(stamp);
+    });
+    return kept ? stamp.name : std::string{};
 }
 
 bool handleTilePainting(ToolsState& state, scene::Scene& scene, const ViewportView& view, math::Vec2 mouse, bool hovered)
@@ -513,42 +668,85 @@ bool handleTilePainting(ToolsState& state, scene::Scene& scene, const ViewportVi
     TilePainter& painter = state.tilePainter;
     scene::Entity entity;
     scene::Tilemap* const tilemap = paintedTilemap(state, scene, entity);
-    if (painter.tool == TileTool::None || tilemap == nullptr || state.playState != PlayState::Editing)
+    if (painter.tool == TileTool::None || tilemap == nullptr || state.playState != PlayState::Editing || fieldOfTilemap("blocks") == nullptr)
     {
         painter.hovered.reset();
-        painter.stroking = false;
-        painter.rectangleStart.reset();
+        cancelTileStroke(state, scene);
         return false;
     }
+    if (painter.stroking && painter.target != scene.uuid(entity))
+    {
+        cancelTileStroke(state, scene);
+    }
+    followTileset(painter, *tilemap);
     if (state.viewportFocused && !painter.stroking && state.input.pressed(platform::Key::Escape, true))
     {
+        // The cells selected first, then the tool.
+        if (painter.tool == TileTool::Select && !selectedCells(state, scene).empty())
+        {
+            painter.selection.clear();
+            return true;
+        }
         painter.tool = TileTool::None;
         painter.hovered.reset();
         return false;
     }
-    const math::Mat4 world = worldOf(scene, entity);
-    const std::optional<math::IVec2> cell = cellUnder(*tilemap, world, view, mouse);
+    if (state.viewportFocused)
+    {
+        answerTileKeys(state, scene);
+    }
+    const std::shared_ptr<const asset::TilesetData> tileset = tilesetOf(state, *tilemap);
+    const asset::TileGridShape shape = tileset != nullptr ? tileset->grid : asset::TileGridShape{};
+    const std::optional<IVec2> cell = cellUnder(*tilemap, shape, worldOf(scene, entity), view, mouse);
     painter.hovered = hovered || painter.stroking ? cell : std::nullopt;
 
-    TileTool tool = painter.tool;
-    if (state.input.ctrl() && tool != TileTool::Fill)
+    const Gesture gesture = gestureOf(state);
+    if (gesture.tool == TileTool::Select)
     {
-        tool = TileTool::Pick;
+        answerSelecting(state, scene, entity, *tilemap, shape, hovered, cell);
+        return hovered || painter.stroking;
     }
-    const bool erasing = tool == TileTool::Erase || (state.input.shift() && (tool == TileTool::Paint || tool == TileTool::Rectangle));
-    const std::uint16_t value = erasing ? std::uint16_t{0} : brushValue(painter);
     // Terrains paint with the terrain of the brush, or empty the cells, and the cells around follow.
-    const std::shared_ptr<const asset::TilesetData> tileset = painter.terrains ? tilesetOf(state, *tilemap) : nullptr;
-    const bool terrains = tileset != nullptr && tileset->terrainSet(painter.terrainSet) != nullptr;
-    if (painter.terrains && !terrains)
+    const bool terrains = painter.palette == TilePalette::Terrains;
+    if (terrains && (tileset == nullptr || tileset->terrainSet(painter.terrainSet) == nullptr))
     {
         return hovered;
     }
-    const std::int32_t terrain = erasing ? asset::noTerrain : painter.terrain;
-    const auto paintCells = [&](scene::TileGrid& grid, std::span<const math::IVec2> cells, scene::TerrainPaint mode) {
-        static_cast<void>(scene::paintTerrain(grid, *tileset, cells, painter.terrainSet, terrain, mode));
+    const auto lay = [&](scene::TileGrid& grid, std::span<const IVec2> cells, bool path) {
+        if (terrains)
+        {
+            static_cast<void>(scene::paintTerrain(grid, *tileset, cells, painter.terrainSet, gesture.erasing ? asset::noTerrain : painter.terrain,
+                                                  path ? scene::TerrainPaint::Path : scene::TerrainPaint::Connect));
+            return;
+        }
+        if (!gesture.erasing)
+        {
+            brushFrom(painter, tileset.get(), shape, painter.startCell).paint(grid, cells);
+            return;
+        }
+        for (const IVec2 emptied : cells)
+        {
+            grid.set(emptied, 0);
+        }
+    };
+    const auto change = [&](const auto& edit) {
+        scene::TileGrid grid = scene::TileGrid::read(*tilemap);
+        edit(grid);
+        grid.write(*tilemap);
+    };
+    // A stroke of the Paint tool lays the whole brush where it goes; erasing, and painting terrains, go cell by cell.
+    const auto stroked = [&](std::span<const IVec2> visited) {
+        std::vector<IVec2> cells;
+        const TileBrush brush = brushFrom(painter, tileset.get(), shape, painter.startCell);
+        for (const IVec2 at : visited)
+        {
+            const std::vector<IVec2> around = terrains || gesture.erasing ? std::vector{at} : brush.around(at);
+            cells.insert(cells.end(), around.begin(), around.end());
+        }
+        return cells;
     };
 
+    const bool dragged = gesture.tool == TileTool::Rectangle || gesture.tool == TileTool::Line || gesture.tool == TileTool::Pick;
     if (!painter.stroking)
     {
         if (!hovered || !cell || !state.input.clicked(Mouse::Left))
@@ -556,66 +754,24 @@ bool handleTilePainting(ToolsState& state, scene::Scene& scene, const ViewportVi
             return hovered;
         }
         state.hosts.focusCurrent();
-        if (tool == TileTool::Pick)
+        if (gesture.tool == TileTool::Pick && painter.tool != TileTool::Pick)
         {
-            const std::uint16_t picked = scene::tileAt(*tilemap, *cell);
-            if (terrains)
-            {
-                const auto [set, kind] = scene::terrainOf(*tileset, picked);
-                if (set != asset::noTerrain && kind != asset::noTerrain)
-                {
-                    painter.terrainSet = set;
-                    painter.terrain = kind;
-                    painter.tool = TileTool::Paint;
-                }
-            }
-            else if (scene::tileIdOf(picked) != 0)
-            {
-                painter.tile = scene::tileIdOf(picked);
-                painter.flipX = (picked & scene::tileFlipX) != 0;
-                painter.flipY = (picked & scene::tileFlipY) != 0;
-                painter.tool = TileTool::Paint;
-            }
+            pick(state, *tilemap, tileset.get(), shape, *cell, *cell);
             return true;
         }
-        const reflection::FieldInfo* const field = blocksField();
-        if (field == nullptr)
+        beginStroke(painter, scene, entity, *tilemap, *cell);
+        if (gesture.tool == TileTool::Fill)
         {
-            return true;
-        }
-        painter.stroking = true;
-        painter.target = scene.uuid(entity);
-        painter.before = scene::writeFieldValue(*field, &tilemap->blocks);
-        painter.lastCell = *cell;
-        if (tool == TileTool::Fill)
-        {
-            scene::TileGrid grid = scene::TileGrid::read(*tilemap);
-            if (terrains)
-            {
-                paintCells(grid, terrainRegion(grid, *tileset, *cell), scene::TerrainPaint::Connect);
-            }
-            else
-            {
-                floodFill(grid, *cell, value);
-            }
-            grid.write(*tilemap);
+            change([&](scene::TileGrid& grid) {
+                const std::uint32_t replaced = grid.at(*cell);
+                lay(grid, terrains ? terrainRegion(grid, *tileset, *cell) : regionOf(grid, shape, *cell, [replaced](std::uint32_t other) { return other == replaced; }),
+                    false);
+            });
             finishStroke(state, *tilemap);
-            return true;
         }
-        if (tool == TileTool::Rectangle)
+        else if (!dragged)
         {
-            painter.rectangleStart = *cell;
-            return true;
-        }
-        if (terrains)
-        {
-            scene::TileGrid grid = scene::TileGrid::read(*tilemap);
-            paintCells(grid, std::span(&*cell, 1), scene::TerrainPaint::Connect);
-            grid.write(*tilemap);
-        }
-        else
-        {
-            scene::setTile(*tilemap, *cell, value);
+            change([&](scene::TileGrid& grid) { lay(grid, stroked(std::span(&*cell, 1)), false); });
         }
         return true;
     }
@@ -625,59 +781,28 @@ bool handleTilePainting(ToolsState& state, scene::Scene& scene, const ViewportVi
     {
         if (cell && *cell != painter.lastCell)
         {
-            if (!painter.rectangleStart)
+            if (!dragged)
             {
-                scene::TileGrid grid = scene::TileGrid::read(*tilemap);
-                if (terrains)
-                {
-                    // A path goes on from the cell it reached, which joins the next one.
-                    std::vector<math::IVec2> cells;
-                    const auto add = [&](math::IVec2 visited) { cells.push_back(visited); };
-                    if (painter.path)
-                    {
-                        visitSteps(painter.lastCell, *cell, add);
-                    }
-                    else
-                    {
-                        visitLine(painter.lastCell, *cell, add);
-                    }
-                    paintCells(grid, cells, painter.path ? scene::TerrainPaint::Path : scene::TerrainPaint::Connect);
-                }
-                else
-                {
-                    visitLine(painter.lastCell, *cell, [&](math::IVec2 visited) { grid.set(visited, value); });
-                }
-                grid.write(*tilemap);
+                // A path goes on from the cell it reached, which joins the next one.
+                const std::vector<IVec2> visited =
+                    terrains && painter.path ? stepsBetween(shape, painter.lastCell, *cell) : cellsBetween(shape, painter.lastCell, *cell);
+                change([&](scene::TileGrid& grid) { lay(grid, stroked(visited), terrains && painter.path); });
             }
             painter.lastCell = *cell;
         }
         return true;
     }
-    if (painter.rectangleStart)
+    if (gesture.tool == TileTool::Pick)
     {
-        const math::IVec2 low = math::min(*painter.rectangleStart, painter.lastCell);
-        const math::IVec2 high = math::max(*painter.rectangleStart, painter.lastCell);
-        scene::TileGrid grid = scene::TileGrid::read(*tilemap);
-        std::vector<math::IVec2> cells;
-        for (std::int32_t y = low.y; y <= high.y; ++y)
-        {
-            for (std::int32_t x = low.x; x <= high.x; ++x)
-            {
-                cells.push_back({x, y});
-            }
-        }
-        if (terrains)
-        {
-            paintCells(grid, cells, scene::TerrainPaint::Connect);
-        }
-        else
-        {
-            for (const math::IVec2 filled : cells)
-            {
-                grid.set(filled, value);
-            }
-        }
-        grid.write(*tilemap);
+        painter.stroking = false;
+        pick(state, *tilemap, tileset.get(), shape, painter.startCell, painter.lastCell);
+        return true;
+    }
+    if (dragged)
+    {
+        change([&](scene::TileGrid& grid) {
+            lay(grid, cellsReached(painter, gesture, shape, painter.lastCell), terrains && painter.path && gesture.tool == TileTool::Line);
+        });
     }
     finishStroke(state, *tilemap);
     return true;
@@ -688,124 +813,207 @@ void addTilePainterOverlay(ToolsState& state, scene::Scene& scene, render::Rende
     const TilePainter& painter = state.tilePainter;
     scene::Entity entity;
     const scene::Tilemap* const tilemap = paintedTilemap(state, scene, entity);
-    if (painter.tool == TileTool::None || tilemap == nullptr || !painter.hovered)
-    {
-        return;
-    }
-    const math::Mat4 cells = worldOf(scene, entity) * math::scale(math::Mat4{1.0f}, math::Vec3{tilemap->cellSize, 1.0f});
-    const auto at = [&](float x, float y) { return math::Vec3(cells * math::Vec4(x, y, 0.0f, 1.0f)); };
-    const auto line = [&](math::Vec3 from, math::Vec3 to, math::Vec4 color) {
-        world.overlayLines.push_back({from, color});
-        world.overlayLines.push_back({to, color});
-    };
-
-    // The cells around the mouse, fading out.
-    constexpr std::int32_t reach = 10;
-    const math::IVec2 center = *painter.hovered;
-    for (std::int32_t offset = -reach; offset <= reach + 1; ++offset)
-    {
-        const float fade = 0.22f * (1.0f - static_cast<float>(std::abs(offset)) / static_cast<float>(reach + 2));
-        const math::Vec4 color{1.0f, 1.0f, 1.0f, fade};
-        const auto x = static_cast<float>(center.x + offset);
-        const auto y = static_cast<float>(center.y + offset);
-        line(at(x, static_cast<float>(center.y - reach)), at(x, static_cast<float>(center.y + reach + 1)), color);
-        line(at(static_cast<float>(center.x - reach), y), at(static_cast<float>(center.x + reach + 1), y), color);
-    }
-
-    // The cells the tool is about to change.
-    const bool erasing = painter.tool == TileTool::Erase || state.input.shift();
-    math::IVec2 low = center;
-    math::IVec2 high = center;
-    if (painter.rectangleStart)
-    {
-        low = math::min(*painter.rectangleStart, painter.lastCell);
-        high = math::max(*painter.rectangleStart, painter.lastCell);
-    }
-    const math::Vec4 outline = erasing ? math::Vec4{1.0f, 0.3f, 0.25f, 1.0f} : math::Vec4{1.0f, 0.6f, 0.1f, 1.0f};
-    const auto lowX = static_cast<float>(low.x);
-    const auto lowY = static_cast<float>(low.y);
-    const auto highX = static_cast<float>(high.x + 1);
-    const auto highY = static_cast<float>(high.y + 1);
-    line(at(lowX, lowY), at(highX, lowY), outline);
-    line(at(highX, lowY), at(highX, highY), outline);
-    line(at(highX, highY), at(lowX, highY), outline);
-    line(at(lowX, highY), at(lowX, lowY), outline);
-
-    // The tiles themselves, faint, over everything else.
-    if (painter.tool == TileTool::Pick || painter.tool == TileTool::Fill || !state.tilesets || !state.sprites || !state.textures)
+    if (painter.tool == TileTool::None || tilemap == nullptr || state.playState != PlayState::Editing)
     {
         return;
     }
     const std::shared_ptr<const asset::TilesetData> tileset = tilesetOf(state, *tilemap);
-    if (tileset == nullptr)
+    const asset::TileGridShape shape = tileset != nullptr ? tileset->grid : asset::TileGridShape{};
+    const math::Mat4 plane = worldOf(scene, entity);
+    const math::Mat4 cells = plane * math::scale(math::Mat4{1.0f}, math::Vec3{tilemap->cellSize, 1.0f});
+    const auto line = [&](Vec2 from, Vec2 to, math::Vec4 color) {
+        world.overlayLines.push_back({math::Vec3(cells * math::Vec4(from, 0.0f, 1.0f)), color});
+        world.overlayLines.push_back({math::Vec3(cells * math::Vec4(to, 0.0f, 1.0f)), color});
+    };
+    // Around some cells, unless there are too many for it to be read.
+    const auto outline = [&](std::span<const IVec2> region, math::Vec4 color) {
+        if (region.size() <= 20000)
+        {
+            for (const auto& [from, to] : outlineOf(shape, region))
+            {
+                line(from, to, color);
+            }
+        }
+    };
+
+    // The other layers of the map, faint behind the one painted.
+    if (painter.dimOthers)
     {
-        return;
+        const std::vector<scene::Entity> layers = tileLayers(scene, entity);
+        for (render::RenderTilemap& drawn : world.tilemaps)
+        {
+            if (drawn.objectId != entity.index + 1 &&
+                std::ranges::any_of(layers, [&](scene::Entity layer) { return layer.index + 1 == drawn.objectId; }))
+            {
+                drawn.color.a *= 0.35f;
+            }
+        }
     }
-    const auto showTile = [&](math::IVec2 cell, std::uint16_t value) {
-        const asset::TileData* const tile = tileset->find(scene::tileIdOf(value));
-        const std::shared_ptr<const asset::SpriteData> sprite = tile != nullptr ? state.sprites(tile->sprite) : nullptr;
-        const render::TextureHandle texture = sprite != nullptr ? state.textures(sprite->texture) : render::TextureHandle{};
+
+    // A tile as the tilemap would draw it, faint, over everything else.
+    const auto showTile = [&](IVec2 cell, std::uint32_t value, float opacity) {
+        const asset::TileData* const tile = tileset != nullptr ? tileset->find(scene::tileIdOf(value)) : nullptr;
+        const std::shared_ptr<const asset::SpriteData> sprite = tile != nullptr && state.sprites ? state.sprites(tile->spriteAt(0.0)) : nullptr;
+        const render::TextureHandle texture = sprite != nullptr && state.textures ? state.textures(sprite->texture) : render::TextureHandle{};
         if (!texture.isValid())
         {
             return;
         }
-        math::Vec4 uv = sprite->uvRect();
-        if ((value & scene::tileFlipX) != 0)
+        const runtime::TileBox box = runtime::tileBox(*tileset, *tile, tilemap->cellSize, {.cell = cell, .value = value}, sprite->size());
+        math::Mat4 place = math::translate(math::Mat4{1.0f}, math::Vec3{box.center - box.size * 0.5f, 0.01f});
+        math::Vec2 size = box.size;
+        if ((value & scene::tileTransposed) != 0)
         {
-            std::swap(uv.x, uv.z);
-        }
-        if ((value & scene::tileFlipY) != 0)
-        {
-            std::swap(uv.y, uv.w);
+            std::swap(place[0], place[1]);
+            std::swap(size.x, size.y);
         }
         world.sprites.push_back({
-            .transform = cells * math::translate(math::Mat4{1.0f}, math::Vec3{static_cast<float>(cell.x), static_cast<float>(cell.y), 0.01f}),
-            .size = math::Vec2{1.0f},
-            .pivot = math::Vec2{0.0f},
-            .uvRect = uv,
-            .naturalSize = math::Vec2{1.0f},
-            .color = math::Vec4{1.0f, 1.0f, 1.0f, 0.6f},
+            .transform = plane * place,
+            .size = size,
+            .pivot = Vec2{0.0f},
+            .uvRect = runtime::tileCoordinates(sprite->uvRect(), value),
+            .naturalSize = size,
+            .color = math::Vec4{1.0f, 1.0f, 1.0f, opacity},
             .texture = texture,
             .layer = 1 << 20,
         });
     };
-    if (painter.terrains)
+
+    const math::Vec4 accent = linearColor(themeColors().accent);
+    const std::vector<IVec2> selected = selectedCells(state, scene);
+    if (painter.tool == TileTool::Select)
     {
-        // What the brush would paint, and how the cells around would follow, unless a stroke paints
-        // already.
-        if (painter.stroking && !painter.rectangleStart)
+        if (!painter.lifted)
         {
-            return;
+            outline(selected, accent);
         }
-        if (tileset->terrainSet(painter.terrainSet) == nullptr)
+        if (painter.stroking && painter.lifted)
+        {
+            std::vector<IVec2> moved;
+            for (const auto& [place, value] : painter.lifted->cells)
+            {
+                moved.push_back(shape.moved(place, painter.lastCell));
+                showTile(moved.back(), value, 0.8f);
+            }
+            outline(moved, accent);
+        }
+        else if (painter.stroking)
+        {
+            outline(cellsWithin(painter.startCell, painter.lastCell), {1.0f, 1.0f, 1.0f, 0.8f});
+        }
+    }
+    if (!painter.hovered)
+    {
+        return;
+    }
+
+    // The cells around the mouse, fading out.
+    constexpr std::int32_t reach = 8;
+    const IVec2 center = *painter.hovered;
+    const Vec2 middle = shape.middleOf(center);
+    for (const IVec2 cell : cellsWithin(center - reach, center + reach))
+    {
+        const Vec2 at = shape.middleOf(cell);
+        const float fade = 0.2f * (1.0f - math::length(at - middle) / static_cast<float>(reach));
+        if (fade <= 0.0f)
+        {
+            continue;
+        }
+        // Each side once: those towards the right and the top, which the cells across share.
+        for (const asset::TileNeighbor way : {asset::TileNeighbor::Right, asset::TileNeighbor::TopRight, asset::TileNeighbor::Top, asset::TileNeighbor::TopLeft})
+        {
+            if (shape.isSide(way))
+            {
+                const auto [from, to] = shape.sideOf(way);
+                line(at + from, at + to, {1.0f, 1.0f, 1.0f, fade});
+            }
+        }
+    }
+    if (painter.tool == TileTool::Select)
+    {
+        return;
+    }
+
+    // The cells the tool is about to change, and the tiles they would take.
+    const Gesture gesture = gestureOf(state);
+    const bool terrains = painter.palette == TilePalette::Terrains;
+    const IVec2 anchor = painter.stroking ? painter.startCell : center;
+    const TileBrush brush = brushFrom(painter, tileset.get(), shape, anchor);
+    std::vector<IVec2> reached = cellsReached(painter, gesture, shape, painter.stroking ? painter.lastCell : center);
+    const bool laysBrush = gesture.tool == TileTool::Paint && !gesture.erasing && !terrains;
+    if (laysBrush)
+    {
+        reached = brush.around(reached.front());
+    }
+    outline(reached, gesture.erasing ? math::Vec4{1.0f, 0.3f, 0.25f, 1.0f} : math::Vec4{1.0f, 0.6f, 0.1f, 1.0f});
+    if (gesture.tool == TileTool::Pick || gesture.tool == TileTool::Fill || tileset == nullptr || reached.size() > 4096)
+    {
+        return;
+    }
+    if (terrains)
+    {
+        // What the brush would paint, and how the cells around would follow, unless a stroke paints already.
+        if ((painter.stroking && gesture.tool != TileTool::Rectangle && gesture.tool != TileTool::Line) ||
+            tileset->terrainSet(painter.terrainSet) == nullptr)
         {
             return;
         }
         scene::TileGrid preview = scene::TileGrid::read(*tilemap);
-        std::vector<math::IVec2> painted;
-        for (std::int32_t y = low.y; y <= high.y; ++y)
+        for (const IVec2 cell : scene::paintTerrain(preview, *tileset, reached, painter.terrainSet, gesture.erasing ? asset::noTerrain : painter.terrain,
+                                                    painter.path && gesture.tool == TileTool::Line ? scene::TerrainPaint::Path : scene::TerrainPaint::Connect))
         {
-            for (std::int32_t x = low.x; x <= high.x; ++x)
-            {
-                painted.push_back({x, y});
-            }
-        }
-        for (const math::IVec2 cell :
-             scene::paintTerrain(preview, *tileset, painted, painter.terrainSet, erasing ? asset::noTerrain : painter.terrain))
-        {
-            showTile(cell, preview.at(cell));
+            showTile(cell, preview.at(cell), 0.6f);
         }
         return;
     }
-    if (erasing)
+    if (!gesture.erasing)
     {
-        return;
-    }
-    for (std::int32_t y = low.y; y <= high.y; ++y)
-    {
-        for (std::int32_t x = low.x; x <= high.x; ++x)
+        // As the tilemap draws them: the highest first.
+        std::ranges::stable_sort(reached, std::greater{}, [&shape](IVec2 cell) { return shape.middleOf(cell).y; });
+        for (const IVec2 cell : reached)
         {
-            showTile({x, y}, brushValue(painter));
+            showTile(cell, brush.at(cell), 0.6f);
+        }
+    }
+}
+
+// Under the card of a tilemap in the inspector: the way to the panel that paints it, and the cells its tiles are drawn for.
+struct TilePainterUi
+{
+    PanelButton open;
+    PanelButton fit;
+};
+
+void addTilePainter(InspectorUi& ui, EditorUiKit& kit, Section& section)
+{
+    auto painter = std::make_shared<TilePainterUi>();
+    const scene::Entity actions = ui.actions(&section);
+    painter->open = ui.action(kit, actions, Icon::Grid, "Paint Tiles", "primary");
+    ui.tooltip(painter->open.entity, "Shows the Tiles panel: the tools, the tiles, the terrains, the stamps and the layers of the map");
+    painter->fit = ui.action(kit, actions, Icon::Scan, "Fit Cells");
+    ui.tooltip(painter->fit.entity, "Makes the cells as large as the tiles of the tileset are drawn; isometric cells are half as high as they are wide");
+    section.painter = std::move(painter);
+}
+
+void answerTilePainter(InspectorUi& ui, ToolsState& state, scene::Scene& edited, scene::Entity entity, Section& section)
+{
+    const ui::UiWorld& world = ui.panel.world();
+    if (world.wasClicked(section.painter->open.entity))
+    {
+        state.showTiles = true;
+        state.focusTiles = true;
+        state.tilePainter.cameByItself = false;
+    }
+    const scene::Tilemap* const tilemap = edited.tryGet<scene::Tilemap>(entity);
+    if (tilemap != nullptr && world.wasClicked(section.painter->fit.entity))
+    {
+        const std::shared_ptr<const asset::TilesetData> tileset = tilesetOf(state, *tilemap);
+        const std::optional<math::Vec2> size = tileset != nullptr ? cellSizeFor(state, *tileset) : std::nullopt;
+        if (size && *size != tilemap->cellSize)
+        {
+            const reflection::FieldInfo& field = *fieldOfTilemap("cell_size");
+            state.pendingCommand = makeSetFieldCommand(edited.uuid(entity), "Tilemap", "cell_size", scene::writeFieldValue(field, &tilemap->cellSize),
+                                                       scene::writeFieldValue(field, &*size));
         }
     }
 }

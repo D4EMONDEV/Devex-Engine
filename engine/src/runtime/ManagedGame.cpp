@@ -28,6 +28,7 @@
 #include <devex/scene/SpriteComponents.hpp>
 #include <devex/scene/TileTerrain.hpp>
 #include <devex/scene/Shape2DComponents.hpp>
+#include <devex/runtime/TilePrefabs.hpp>
 #include <devex/scene/TilemapComponents.hpp>
 #include <devex/scene/UiComponents.hpp>
 #include <devex/serialization/Text.hpp>
@@ -402,6 +403,10 @@ struct NativeApi
     void (*primaryCamera)(void* scene, Entity* camera);
     void (*screenToWorld)(void* scene, const math::Vec2* point, float z, math::Vec3* found);
     int (*worldToScreen)(void* scene, const math::Vec3* point, math::Vec2* found);
+    int (*turnedTile)(int cell, int quarters);
+    int (*tileNeighbors)(void* scene, Entity tilemap, int x, int y, int* cells);
+    int (*placeStamp)(void* scene, Entity tilemap, const char* name, int x, int y);
+    Entity (*tilePrefab)(void* scene, Entity tilemap, int x, int y);
 };
 
 // The functions the engine calls, in the order of Devex.Managed's ManagedApi.
@@ -417,7 +422,7 @@ struct ManagedApi
 };
 
 // Devex.Managed's Bootstrap.Version: both sides change it with the function tables.
-constexpr int bootstrapVersion = 43;
+constexpr int bootstrapVersion = 44;
 
 struct BootstrapArguments
 {
@@ -2993,21 +2998,35 @@ int apiAreParticlesPlaying(Entity entity)
 int apiTileAt(void* scene, Entity entity, int x, int y)
 {
     const scene::Tilemap* const tilemap = tilemapOf(scene, entity);
-    return tilemap != nullptr ? scene::tileAt(*tilemap, {x, y}) : 0;
+    return tilemap != nullptr ? static_cast<int>(scene::tileAt(*tilemap, {x, y})) : 0;
+}
+
+// The tileset of a tilemap; null without one, or before its asset loaded.
+[[nodiscard]] std::shared_ptr<const asset::TilesetData> tilesetOf(const scene::Tilemap& tilemap)
+{
+    AssetManager* const assets = currentFrame() != nullptr ? currentFrame()->assetManager : nullptr;
+    return assets != nullptr && tilemap.tileset.isValid() ? assets->tileset(tilemap.tileset) : nullptr;
+}
+
+// The shape of the cells of a tilemap: squares until its tileset is there.
+[[nodiscard]] asset::TileGridShape gridShapeOf(const scene::Tilemap& tilemap)
+{
+    const std::shared_ptr<const asset::TilesetData> tileset = tilesetOf(tilemap);
+    return tileset != nullptr ? tileset->grid : asset::TileGridShape{};
 }
 
 void apiSetTile(void* scene, Entity entity, int x, int y, int value)
 {
     if (scene::Tilemap* const tilemap = tilemapOf(scene, entity))
     {
-        scene::setTile(*tilemap, {x, y}, static_cast<std::uint16_t>(std::clamp(value, 0, 0xFFFF)));
+        scene::setTile(*tilemap, {x, y}, static_cast<std::uint32_t>(std::max(value, 0)) & (scene::tileIdMask | scene::tileTurnMask));
     }
 }
 
 void apiCellAt(void* scene, Entity entity, const math::Vec3* point, int* x, int* y)
 {
     const scene::Tilemap* const tilemap = tilemapOf(scene, entity);
-    const math::IVec2 cell = tilemap != nullptr && point != nullptr ? scene::cellAt(*tilemap, worldOf(scene, entity), *point)
+    const math::IVec2 cell = tilemap != nullptr && point != nullptr ? scene::cellAt(*tilemap, worldOf(scene, entity), *point, gridShapeOf(*tilemap))
                                                                     : math::IVec2{0};
     *x = cell.x;
     *y = cell.y;
@@ -3016,7 +3035,7 @@ void apiCellAt(void* scene, Entity entity, const math::Vec3* point, int* x, int*
 void apiCellCenter(void* scene, Entity entity, int x, int y, math::Vec3* center)
 {
     const scene::Tilemap* const tilemap = tilemapOf(scene, entity);
-    *center = tilemap != nullptr ? scene::cellCenter(*tilemap, worldOf(scene, entity), {x, y}) : math::Vec3{0.0f};
+    *center = tilemap != nullptr ? scene::cellCenter(*tilemap, worldOf(scene, entity), {x, y}, gridShapeOf(*tilemap)) : math::Vec3{0.0f};
 }
 
 // The tile of a cell as its tileset describes it; null without a tile, a tileset or its asset.
@@ -3051,11 +3070,50 @@ const char* apiTileData(void* scene, Entity entity, int x, int y)
     return data.c_str();
 }
 
-// The tileset of a tilemap; null without one, or before its asset loaded.
-[[nodiscard]] std::shared_ptr<const asset::TilesetData> tilesetOf(const scene::Tilemap& tilemap)
+int apiTurnedTile(int cell, int quarters)
 {
-    AssetManager* const assets = currentFrame() != nullptr ? currentFrame()->assetManager : nullptr;
-    return assets != nullptr && tilemap.tileset.isValid() ? assets->tileset(tilemap.tileset) : nullptr;
+    return static_cast<int>(scene::turnedTile(static_cast<std::uint32_t>(std::max(cell, 0)), quarters));
+}
+
+// The cells across the sides of a cell, two numbers each, at most eight of them; how many there are.
+int apiTileNeighbors(void* scene, Entity entity, int x, int y, int* cells)
+{
+    const scene::Tilemap* const tilemap = tilemapOf(scene, entity);
+    if (tilemap == nullptr)
+    {
+        return 0;
+    }
+    const asset::TileGridShape shape = gridShapeOf(*tilemap);
+    int count = 0;
+    for (std::size_t index = 0; index < asset::tileNeighborCount; ++index)
+    {
+        const auto way = static_cast<asset::TileNeighbor>(index);
+        if (const std::optional<math::IVec2> across = shape.isSide(way) ? shape.neighborOf({x, y}, way) : std::nullopt)
+        {
+            cells[count * 2] = across->x;
+            cells[count * 2 + 1] = across->y;
+            ++count;
+        }
+    }
+    return count;
+}
+
+int apiPlaceStamp(void* scene, Entity entity, const char* name, int x, int y)
+{
+    scene::Tilemap* const tilemap = tilemapOf(scene, entity);
+    const std::shared_ptr<const asset::TilesetData> tileset = tilemap != nullptr ? tilesetOf(*tilemap) : nullptr;
+    const asset::TileStamp* const stamp = tileset != nullptr && name != nullptr ? tileset->findStamp(name) : nullptr;
+    if (stamp == nullptr)
+    {
+        return 0;
+    }
+    scene::placeStamp(*tilemap, tileset->grid, *stamp, {x, y});
+    return 1;
+}
+
+Entity apiTilePrefab(void* scene, Entity entity, int x, int y)
+{
+    return tilemapOf(scene, entity) != nullptr ? toScene(scene)->findEntity(tilePrefabId(toScene(scene)->uuid(entity), {x, y})) : Entity{};
 }
 
 void apiTileTerrain(void* scene, Entity entity, int x, int y, int* set, int* terrain)
@@ -3588,6 +3646,10 @@ int apiRaycastSolid(const math::Vec3* origin, const math::Vec3* direction, float
         .primaryCamera = &apiPrimaryCamera,
         .screenToWorld = &apiScreenToWorld,
         .worldToScreen = &apiWorldToScreen,
+        .turnedTile = &apiTurnedTile,
+        .tileNeighbors = &apiTileNeighbors,
+        .placeStamp = &apiPlaceStamp,
+        .tilePrefab = &apiTilePrefab,
     };
 }
 

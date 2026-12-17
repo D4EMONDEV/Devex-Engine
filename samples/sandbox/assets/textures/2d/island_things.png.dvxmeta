@@ -1,0 +1,27 @@
+# Devex import settings: keep this file next to its asset in version control.
+[asset format=1 uuid="75af8dd5-aa62-533d-8c2d-dfe2c56cc482" importer="texture"]
+srgb = true
+normal_map = false
+mipmaps = false
+compress = false
+quality = "normal"
+filter = "nearest"
+sprite_mode = "grid"
+pixels_per_unit = 32
+pivot = vec2(0.5, 0.1667)
+columns = 7
+rows = 1
+
+[subasset type="sprite" key="0" uuid="80ccccc2-aac4-564d-af0e-adc3a7425a45"]
+
+[subasset type="sprite" key="1" uuid="b451f7fd-ebb0-52f8-86e9-8b68cb4b2159"]
+
+[subasset type="sprite" key="2" uuid="3732f24d-b762-547d-89a7-d6fcc5472ccd"]
+
+[subasset type="sprite" key="3" uuid="49989061-f3af-5b45-babe-3b4a76726003"]
+
+[subasset type="sprite" key="4" uuid="ff48e907-fd1c-5dc8-a377-f569d3bd87c4"]
+
+[subasset type="sprite" key="5" uuid="1533d013-6789-5631-804d-f83e2b7be4b5"]
+
+[subasset type="sprite" key="6" uuid="c557be82-22a6-5976-b27c-a1af309a8e50"]

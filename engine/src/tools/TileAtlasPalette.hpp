@@ -1,21 +1,18 @@
 #pragma once
 
-#include "EditorUi.hpp"
+#include <devex/core/Export.hpp>
 
 #include <devex/asset/SpriteData.hpp>
 #include <devex/asset/TilesetData.hpp>
+#include <devex/math/Math.hpp>
 
 #include <functional>
 #include <memory>
-#include <optional>
+#include <span>
 #include <vector>
 
 namespace devex::tools::detail
 {
-
-struct FormUi;
-struct Section;
-struct ToolsState;
 
 struct TileAtlasRegion
 {
@@ -34,6 +31,10 @@ struct DEVEX_API TileAtlasSource
 
     // Half-open rectangles: a shared edge belongs to the tile on its right or below it.
     [[nodiscard]] std::uint32_t tileAt(math::Vec2 pixel) const noexcept;
+    // All of those there, the smallest first: tiles may share a place, with other data.
+    [[nodiscard]] std::vector<std::uint32_t> tilesAt(math::Vec2 pixel) const;
+    // Those a rectangle between two corners touches.
+    [[nodiscard]] std::vector<std::uint32_t> tilesWithin(math::Vec2 from, math::Vec2 to) const;
 };
 
 using PaletteSpriteSource = std::function<std::shared_ptr<const asset::SpriteData>(asset::AssetId)>;
@@ -41,7 +42,7 @@ using PaletteSpriteSource = std::function<std::shared_ptr<const asset::SpriteDat
 makeTileAtlases(std::span<const asset::TileData> tiles, const PaletteSpriteSource& sprites);
 
 // A pixel-accurate view of an atlas. Zoom keeps the pixel under the pointer still; panning is
-// bounded so the image cannot be lost outside the inspector.
+// bounded so the image cannot be lost outside the panel.
 struct DEVEX_API TileAtlasView
 {
     math::Vec2 pixels{1};
@@ -60,48 +61,7 @@ struct DEVEX_API TileAtlasView
     void clamp() noexcept;
 };
 
-// One continuous source image in the Paint group, rather than a rearranged grid of thumbnails.
-class TileAtlasPalette
-{
-  public:
-    void build(FormUi& ui, EditorUiKit& kit, Section& section);
-    void show(FormUi& ui, Section& section, bool visible);
-    void sync(FormUi& ui, Section& section, const ToolsState& state,
-              const std::shared_ptr<const asset::TilesetData>& tileset, std::uint32_t tile);
-    [[nodiscard]] std::optional<std::uint32_t> answer(FormUi& ui, ToolsState& state);
-
-  private:
-    [[nodiscard]] const TileAtlasSource* source() const noexcept;
-    void place(FormUi& ui, std::uint32_t tile);
-
-    std::vector<TileAtlasSource> m_sources;
-    std::shared_ptr<const asset::TilesetData> m_tileset;
-    std::uint64_t m_revision = 0;
-    double m_retryAt = 0;
-    bool m_missing = false;
-    std::size_t m_source = 0;
-    std::uint32_t m_lastTile = 0;
-    std::optional<std::uint32_t> m_hovered;
-    TileAtlasView m_view;
-    std::optional<Mouse> m_panning;
-    math::Vec2 m_lastPointer{0};
-    std::vector<scene::Entity> m_lines;
-    scene::Entity m_sourceRow;
-    scene::Entity m_sourceChoice;
-    scene::Entity m_toolbar;
-    scene::Entity m_percent;
-    scene::Entity m_pane;
-    scene::Entity m_sheet;
-    scene::Entity m_image;
-    scene::Entity m_selected;
-    scene::Entity m_hover;
-    scene::Entity m_tileChoice;
-    std::vector<scene::Entity> m_gridLines;
-    PanelButton m_zoomOut;
-    PanelButton m_zoomIn;
-    PanelButton m_fit;
-    PanelButton m_grid;
-    bool m_showGrid = false;
-};
+// The tiles of an image as a brush, each where the image has it: the columns and the rows of their places, without the gaps between.
+[[nodiscard]] DEVEX_API asset::TileStamp stampFromAtlas(const TileAtlasSource& source, std::span<const std::uint32_t> tiles);
 
 } // namespace devex::tools::detail

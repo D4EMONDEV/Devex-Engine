@@ -172,12 +172,24 @@ struct ShapePart
     Entity entity;
 };
 
+// The shapes of a part of a tilemap, shared from a step to the next, and what places them in the frame of the body.
+struct TilePart
+{
+    Entity entity;
+    bool trigger = false;
+    math::Mat4 toBody{1.0f};
+    std::shared_ptr<const std::vector<TilePolygon>> solids;
+    // Another one when anything of it changes.
+    std::uint64_t key = 0;
+};
+
 struct BodyDescription
 {
     Entity owner;
     bool hasRigidBody = false;
     scene::RigidBody2D rigidBody;
     std::vector<ShapePart> parts;
+    std::vector<TilePart> tiles;
     math::Vec2 position{0.0f};
     float angle = 0.0f;
     std::uint64_t signature = 0;
@@ -210,7 +222,27 @@ struct BodyDescription
             signature.addPlacement(point.y);
         }
     }
+    // The tiles of a dynamic body make its mass; those of the others come and go without it.
+    if (description.hasRigidBody && body.type == BodyType::Dynamic)
+    {
+        for (const TilePart& part : description.tiles)
+        {
+            signature.add(part.key);
+        }
+    }
     return signature.value();
+}
+
+// A polygon of tiles placed in the frame of its body.
+[[nodiscard]] ShapePart placed(const TilePart& part, const TilePolygon& polygon)
+{
+    ShapePart shape{.kind = ShapeKind::Polygon, .trigger = part.trigger, .oneWay = polygon.oneWay && !part.trigger, .entity = part.entity};
+    shape.points.reserve(polygon.points.size());
+    for (const math::Vec2 point : polygon.points)
+    {
+        shape.points.push_back(math::Vec2(part.toBody * math::Vec4(point, 0.0f, 1.0f)));
+    }
+    return shape;
 }
 
 [[nodiscard]] float areaOf(const ShapePart& part) noexcept
@@ -252,6 +284,8 @@ struct BodyRecord
     // The pose of the previous step, for interpolation.
     math::Vec2 previousPosition{0.0f};
     float previousAngle = 0.0f;
+    // The shapes of each part of its tilemaps, by its key.
+    std::unordered_map<std::uint64_t, std::vector<b2ShapeId>> tiles;
     bool seen = false;
 };
 
@@ -322,12 +356,17 @@ struct JointDescription
     bool* broken = nullptr;
 };
 
-// The rectangles of a tilemap collider, kept while its cells and its tileset stay the same.
+// The shapes of a tilemap collider, part by part, each kept while its cells and the tileset stay the same.
 struct TileCache
 {
-    std::uint64_t key = 0;
-    std::vector<TileRectangle> rectangles;
-    std::vector<TilePolygon> polygons;
+    struct Part
+    {
+        std::uint64_t key = 0;
+        std::shared_ptr<const std::vector<TilePolygon>> solids;
+        bool seen = false;
+    };
+    // By their place, in parts.
+    std::map<std::pair<std::int32_t, std::int32_t>, Part> parts;
     // Keep the identity alive until the cache is refreshed, including across asset reloads.
     std::shared_ptr<const asset::TilesetData> tileset;
 };
@@ -538,18 +577,115 @@ std::vector<TilePolygon> tilePolygons(const scene::TileGrid& grid,
         for (const auto& piece : found->second)
         {
             TilePolygon polygon{.oneWay = tile->second->collisionOneWay};
-            for (auto point : piece)
+            // The outline is drawn in the box of the cell, whatever its shape.
+            const math::Vec2 middle = tileset.grid.middleOf(cell.cell);
+            for (const auto point : piece)
             {
-                if ((cell.value & scene::tileFlipX) != 0)
-                    point.x = 1.0f - point.x;
-                if ((cell.value & scene::tileFlipY) != 0)
-                    point.y = 1.0f - point.y;
-                polygon.points.push_back(math::Vec2(cell.cell) + point);
+                polygon.points.push_back(middle + scene::turnedPoint(cell.value, point - 0.5f));
             }
             polygons.push_back(std::move(polygon));
         }
     }
     return polygons;
+}
+
+std::vector<TilePolygon> tileSolids(const scene::TileGrid& grid, const asset::TilesetData& tileset, bool outlines)
+{
+    using asset::TileCollision;
+    const asset::TileGridShape& shape = tileset.grid;
+    const bool straight = shape.shape == asset::TileShape::Square || (shape.shape == asset::TileShape::HalfOffset && shape.axis == asset::TileAxis::Horizontal);
+    std::unordered_map<std::uint32_t, TileCollision> collisions;
+    for (const asset::TileData& tile : tileset.tiles)
+    {
+        // Ledges only where cells have a top side that goes on from one to the next.
+        collisions.emplace(tile.id, tile.collision == TileCollision::Top && !straight ? TileCollision::Full : tile.collision);
+    }
+    const auto collisionOf = [&collisions](std::uint32_t id) {
+        const auto found = collisions.find(id);
+        return found != collisions.end() ? found->second : TileCollision::None;
+    };
+    std::vector<TilePolygon> solids = outlines ? tilePolygons(grid, tileset) : std::vector<TilePolygon>{};
+    const auto addBox = [&solids](math::Vec2 low, math::Vec2 high, bool ledge) {
+        low.y = ledge ? high.y - ledgeThickness : low.y;
+        solids.push_back({.points = {low, {high.x, low.y}, high, {low.x, high.y}}, .oneWay = ledge});
+    };
+    switch (shape.shape)
+    {
+    case asset::TileShape::Square:
+        for (const TileRectangle& rectangle : tileRectangles(grid, collisionOf))
+        {
+            addBox(math::Vec2(rectangle.cell), math::Vec2(rectangle.cell + rectangle.size), rectangle.oneWay);
+        }
+        break;
+    case asset::TileShape::Isometric:
+    {
+        // Along the two sides of the diamonds, they are squares, which merge as squares do.
+        const bool staggered = shape.layout == asset::TileLayout::Staggered;
+        scene::TileGrid diamonds;
+        for (const scene::TileCell& cell : grid.cells())
+        {
+            const std::int32_t shifted = cell.cell.y & 1;
+            const std::int32_t half = (cell.cell.y - shifted) / 2;
+            diamonds.set(staggered ? math::IVec2{cell.cell.x + half + shifted, half - cell.cell.x} : cell.cell, cell.value);
+        }
+        const float aside = staggered ? 0.5f : 0.0f;
+        const auto corner = [aside](math::IVec2 at) {
+            return math::Vec2{static_cast<float>(at.x - at.y) * 0.5f + aside, static_cast<float>(at.x + at.y) * 0.5f};
+        };
+        for (const TileRectangle& block : tileRectangles(diamonds, collisionOf))
+        {
+            const math::IVec2 high = block.cell + block.size;
+            solids.push_back({.points = {corner(block.cell), corner({high.x, block.cell.y}), corner(high), corner({block.cell.x, high.y})}});
+        }
+        break;
+    }
+    case asset::TileShape::HalfOffset:
+    {
+        // Runs along the shifted lines.
+        const bool rows = shape.axis == asset::TileAxis::Horizontal;
+        std::map<std::pair<std::int32_t, std::int32_t>, TileCollision> cells;
+        for (const scene::TileCell& cell : grid.cells())
+        {
+            const TileCollision collision = collisionOf(scene::tileIdOf(cell.value));
+            if (collision == TileCollision::Full || collision == TileCollision::Top)
+            {
+                cells[rows ? std::pair(cell.cell.y, cell.cell.x) : std::pair(cell.cell.x, cell.cell.y)] = collision;
+            }
+        }
+        for (auto cell = cells.begin(); cell != cells.end();)
+        {
+            const auto [line, first] = cell->first;
+            const TileCollision collision = cell->second;
+            std::int32_t last = first;
+            for (++cell; cell != cells.end() && cell->first == std::pair(line, last + 1) && cell->second == collision; ++cell)
+            {
+                ++last;
+            }
+            const math::Vec2 low = shape.middleOf(rows ? math::IVec2{first, line} : math::IVec2{line, first}) - 0.5f;
+            const auto length = static_cast<float>(last - first + 1);
+            addBox(low, low + (rows ? math::Vec2{length, 1.0f} : math::Vec2{1.0f, length}), collision == TileCollision::Top);
+        }
+        break;
+    }
+    case asset::TileShape::Hexagon:
+    {
+        const std::vector<math::Vec2> outline = shape.outline();
+        for (const scene::TileCell& cell : grid.cells())
+        {
+            if (collisionOf(scene::tileIdOf(cell.value)) != TileCollision::Full)
+            {
+                continue;
+            }
+            TilePolygon& polygon = solids.emplace_back();
+            for (const math::Vec2 corner : outline)
+            {
+                polygon.points.push_back(shape.middleOf(cell.cell) + corner);
+            }
+        }
+        break;
+    }
+    }
+    return solids;
 }
 
 struct Physics2DWorld::Implementation
@@ -681,6 +817,13 @@ struct Physics2DWorld::Implementation
     {
         std::vector<b2ShapeId> shapes(static_cast<std::size_t>(b2Body_GetShapeCount(body)));
         shapes.resize(static_cast<std::size_t>(b2Body_GetShapes(body, shapes.data(), static_cast<int>(shapes.size()))));
+        retire(shapes);
+        b2DestroyBody(body);
+    }
+
+    // Forgets shapes about to be destroyed: what they touched stops touching them.
+    void retire(std::span<const b2ShapeId> shapes)
+    {
         std::unordered_set<std::uint64_t> retired;
         for (const b2ShapeId shape : shapes)
         {
@@ -699,19 +842,14 @@ struct Physics2DWorld::Implementation
                 ++touch;
             }
         }
-        b2DestroyBody(body);
     }
 
     // ---- Descriptions from the scene ----
 
-    // Adds a collider to the body of its owner, its points brought into the frame of that body.
-    void describeCollider(scene::Scene& scene, std::unordered_map<std::uint64_t, BodyDescription>& descriptions, Entity entity,
-                          ShapePart part)
+    // The body a collider belongs to, and what brings the points of the collider into its frame.
+    [[nodiscard]] std::pair<BodyDescription*, math::Mat4> describedBody(scene::Scene& scene,
+                                                                        std::unordered_map<std::uint64_t, BodyDescription>& descriptions, Entity entity)
     {
-        if (scene.has<scene::CharacterController2D>(entity))
-        {
-            return;
-        }
         const Entity owner = bodyOwner<scene::RigidBody2D>(scene, entity);
         BodyDescription& description = descriptions[scene::entityKey(owner)];
         if (!description.owner.isValid())
@@ -726,46 +864,76 @@ struct Physics2DWorld::Implementation
             description.position = math::Vec2(ownerWorld[3]);
             description.angle = angleOf(ownerWorld);
         }
-        const math::Mat4 toBody = math::inverse(frameOf(description.position, description.angle)) * worldMatrixOf(scene, entity);
-        const auto place = [&](math::Vec2 point) { return math::Vec2(toBody * math::Vec4(point, 0.0f, 1.0f)); };
+        return {&description, math::inverse(frameOf(description.position, description.angle)) * worldMatrixOf(scene, entity)};
+    }
+
+    // Adds a collider to the body of its owner, its points brought into the frame of that body.
+    void describeCollider(scene::Scene& scene, std::unordered_map<std::uint64_t, BodyDescription>& descriptions, Entity entity,
+                          ShapePart part)
+    {
+        if (scene.has<scene::CharacterController2D>(entity))
+        {
+            return;
+        }
+        const auto [description, toBody] = describedBody(scene, descriptions, entity);
         for (math::Vec2& point : part.points)
         {
-            point = place(point);
+            point = math::Vec2(toBody * math::Vec4(point, 0.0f, 1.0f));
         }
         // Circles and capsules stay round: their radius follows the larger scale of the plane.
         const float scale = std::max(math::length(math::Vec2(toBody[0])), math::length(math::Vec2(toBody[1])));
         part.radius *= scale;
         part.entity = entity;
-        description.parts.push_back(std::move(part));
+        description->parts.push_back(std::move(part));
     }
 
+    // Finds the shapes of the parts of a tilemap whose cells changed since the last step.
     [[nodiscard]] const TileCache& tileGeometryOf(Entity entity, const scene::Tilemap& tilemap)
     {
         const std::shared_ptr<const asset::TilesetData> tileset =
             config.tilesets && tilemap.tileset.isValid() ? config.tilesets(tilemap.tileset) : nullptr;
-        Signature key;
+        TileCache& cache = tileCaches[scene::entityKey(entity)];
+        if (cache.tileset != tileset)
+        {
+            cache.parts.clear();
+            cache.tileset = tileset;
+        }
+        constexpr std::int32_t blocks = tileColliderPart / scene::TileGrid::blockSize;
+        const auto partOf = [](std::int32_t block) { return block >= 0 ? block / blocks : -((-block + blocks - 1) / blocks); };
+        std::map<std::pair<std::int32_t, std::int32_t>, std::pair<Signature, std::vector<const std::string*>>> parts;
         for (const std::string& block : tilemap.blocks)
         {
-            key.add(core::hash64(block));
+            if (const std::optional<math::IVec2> at = scene::blockPlace(block); at && tileset != nullptr)
+            {
+                auto& [key, texts] = parts[{partOf(at->y), partOf(at->x)}];
+                key.add(core::hash64(block));
+                texts.push_back(&block);
+            }
         }
-        key.add(reinterpret_cast<std::uintptr_t>(tileset.get()));
-        TileCache& cache = tileCaches[scene::entityKey(entity)];
-        if (cache.key != key.value() || cache.key == 0)
+        for (auto& [place, part] : cache.parts)
         {
-            cache.key = key.value();
-            cache.tileset = tileset;
-            const auto grid = scene::TileGrid::read(tilemap);
-            cache.rectangles = tileset == nullptr
-                                   ? std::vector<TileRectangle>{}
-                                   : tileRectangles(grid,
-                                                    [&](std::uint32_t id)
-                                                    {
-                                                        const asset::TileData* const tile = tileset->find(id);
-                                                        return tile != nullptr ? tile->collision : asset::TileCollision::None;
-                                                    });
-            cache.polygons =
-                tileset == nullptr ? std::vector<TilePolygon>{} : tilePolygons(grid, *tileset);
+            part.seen = false;
         }
+        for (const auto& [place, made] : parts)
+        {
+            TileCache::Part& part = cache.parts[place];
+            part.seen = true;
+            if (part.solids != nullptr && part.key == made.first.value())
+            {
+                continue;
+            }
+            part.key = made.first.value();
+            scene::TileGrid grid;
+            for (const std::string* const block : made.second)
+            {
+                for (const scene::TileCell& cell : scene::blockCells(*block))
+                {
+                    grid.set(cell.cell, cell.value);
+                }
+            }
+            part.solids = std::make_shared<const std::vector<TilePolygon>>(tileSolids(grid, *tileset));
+        }
+        std::erase_if(cache.parts, [](const auto& part) { return !part.second.seen; });
         return cache;
     }
 
@@ -819,28 +987,35 @@ struct Physics2DWorld::Implementation
                 warnOnce(entity, "no tilemap", std::format("the tilemap collider of '{}' has no Tilemap", scene.name(entity)));
                 continue;
             }
-            const math::Vec2 cell = tilemap->cellSize;
             const TileCache& geometry = tileGeometryOf(entity, *tilemap);
-            for (const TileRectangle& rectangle : geometry.rectangles)
+            if (scene.has<scene::CharacterController2D>(entity) ||
+                std::ranges::all_of(geometry.parts, [](const auto& part) { return part.second.solids->empty(); }))
             {
-                const math::Vec2 low = math::Vec2(rectangle.cell) * cell;
-                math::Vec2 high = math::Vec2(rectangle.cell + rectangle.size) * cell;
-                describeCollider(scene, descriptions, entity,
-                                 {.kind = ShapeKind::Polygon,
-                                  .points = box(rectangle.oneWay ? math::Vec2{low.x, high.y - ledgeThickness * cell.y} : low, high),
-                                  .trigger = collider.trigger,
-                                  .oneWay = rectangle.oneWay && !collider.trigger});
+                continue;
             }
-            for (const TilePolygon& polygon : geometry.polygons)
+            const auto [description, toBody] = describedBody(scene, descriptions, entity);
+            const math::Mat4 cells = toBody * math::scale(math::Mat4{1.0f}, math::Vec3{tilemap->cellSize, 1.0f});
+            Signature placement;
+            placement.add(scene::entityKey(entity));
+            placement.add(collider.trigger);
+            placement.add(reinterpret_cast<std::uintptr_t>(geometry.tileset.get()));
+            for (const int column : {0, 1, 3})
             {
-                std::vector<math::Vec2> points;
-                for (const auto point : polygon.points)
-                    points.push_back(point * cell);
-                describeCollider(scene, descriptions, entity,
-                                 {.kind = ShapeKind::Polygon,
-                                  .points = std::move(points),
-                                  .trigger = collider.trigger,
-                                  .oneWay = polygon.oneWay && !collider.trigger});
+                placement.addPlacement(cells[column].x);
+                placement.addPlacement(cells[column].y);
+            }
+            for (const auto& [place, part] : geometry.parts)
+            {
+                if (part.solids->empty())
+                {
+                    continue;
+                }
+                Signature key = placement;
+                key.add(place.first);
+                key.add(place.second);
+                key.add(part.key);
+                description->tiles.push_back(
+                    {.entity = entity, .trigger = collider.trigger, .toBody = cells, .solids = part.solids, .key = key.value()});
             }
         }
         for ([[maybe_unused]] auto [entity, rigidBody] : scene.view<scene::RigidBody2D>())
@@ -886,52 +1061,17 @@ struct Physics2DWorld::Implementation
         {
             area += part.trigger ? 0.0f : areaOf(part);
         }
+        for (const TilePart& part : description.tiles)
+        {
+            for (const TilePolygon& polygon : *part.solids)
+            {
+                area += part.trigger ? 0.0f : areaOf(placed(part, polygon));
+            }
+        }
         const float density = type == BodyType::Dynamic && area > 0.0f ? std::max(rigidBody.mass, 0.001f) / area : 1.0f;
         for (const ShapePart& part : description.parts)
         {
-            b2ShapeDef shapeDefinition = b2DefaultShapeDef();
-            shapeDefinition.density = part.trigger ? 0.0f : density;
-            shapeDefinition.material.friction = rigidBody.friction;
-            shapeDefinition.material.restitution = rigidBody.restitution;
-            shapeDefinition.filter = filterOf(clampLayer(rigidBody.layer), part.trigger, part.oneWay);
-            shapeDefinition.isSensor = part.trigger;
-            shapeDefinition.enableSensorEvents = true;
-            shapeDefinition.enableContactEvents = true;
-            // Only the shapes of dynamic bodies ask whether a one-way ledge holds them.
-            shapeDefinition.enablePreSolveEvents = type == BodyType::Dynamic;
-            shapeDefinition.userData = userDataOf(clampLayer(rigidBody.layer), part.trigger, part.oneWay);
-            b2ShapeId shape = b2_nullShapeId;
-            switch (part.kind)
-            {
-            case ShapeKind::Polygon: {
-                std::vector<b2Vec2> points;
-                for (const math::Vec2 point : part.points)
-                {
-                    points.push_back(toBox(point));
-                }
-                const b2Hull hull = b2ComputeHull(points.data(), static_cast<int>(std::min<std::size_t>(points.size(), B2_MAX_POLYGON_VERTICES)));
-                if (hull.count == 0)
-                {
-                    warnOnce(part.entity, "degenerate",
-                             std::format("a 2D collider of '{}' is too small or flat to collide", scene.name(part.entity)));
-                    continue;
-                }
-                const b2Polygon polygon = b2MakePolygon(&hull, 0.0f);
-                shape = b2CreatePolygonShape(body, &shapeDefinition, &polygon);
-                break;
-            }
-            case ShapeKind::Circle: {
-                const b2Circle circle{toBox(part.points.front()), std::max(part.radius, 0.001f)};
-                shape = b2CreateCircleShape(body, &shapeDefinition, &circle);
-                break;
-            }
-            case ShapeKind::Capsule: {
-                const b2Capsule capsule{toBox(part.points[0]), toBox(part.points[1]), std::max(part.radius, 0.001f)};
-                shape = b2CreateCapsuleShape(body, &shapeDefinition, &capsule);
-                break;
-            }
-            }
-            shapeOwners[b2StoreShapeId(shape)] = description.owner;
+            static_cast<void>(createShape(scene, body, description, part, density));
         }
         bodies[key] = BodyRecord{
             .owner = description.owner,
@@ -947,6 +1087,100 @@ struct Physics2DWorld::Implementation
             .seen = true,
         };
         b2Body_SetUserData(body, &bodies[key].owner);
+        syncTiles(scene, bodies[key], description, density);
+    }
+
+    // Makes a shape of a body; null for one too small to collide.
+    b2ShapeId createShape(const scene::Scene& scene, b2BodyId body, const BodyDescription& description, const ShapePart& part, float density)
+    {
+        const scene::RigidBody2D& rigidBody = description.rigidBody;
+        b2ShapeDef shapeDefinition = b2DefaultShapeDef();
+        shapeDefinition.density = part.trigger ? 0.0f : density;
+        shapeDefinition.material.friction = rigidBody.friction;
+        shapeDefinition.material.restitution = rigidBody.restitution;
+        shapeDefinition.filter = filterOf(clampLayer(rigidBody.layer), part.trigger, part.oneWay);
+        shapeDefinition.isSensor = part.trigger;
+        shapeDefinition.enableSensorEvents = true;
+        shapeDefinition.enableContactEvents = true;
+        // Only the shapes of dynamic bodies ask whether a one-way ledge holds them.
+        shapeDefinition.enablePreSolveEvents = description.hasRigidBody && rigidBody.type == BodyType::Dynamic;
+        shapeDefinition.userData = userDataOf(clampLayer(rigidBody.layer), part.trigger, part.oneWay);
+        b2ShapeId shape = b2_nullShapeId;
+        switch (part.kind)
+        {
+        case ShapeKind::Polygon: {
+            std::vector<b2Vec2> points;
+            for (const math::Vec2 point : part.points)
+            {
+                points.push_back(toBox(point));
+            }
+            const b2Hull hull = b2ComputeHull(points.data(), static_cast<int>(std::min<std::size_t>(points.size(), B2_MAX_POLYGON_VERTICES)));
+            if (hull.count == 0)
+            {
+                warnOnce(part.entity, "degenerate",
+                         std::format("a 2D collider of '{}' is too small or flat to collide", scene.name(part.entity)));
+                return shape;
+            }
+            const b2Polygon polygon = b2MakePolygon(&hull, 0.0f);
+            shape = b2CreatePolygonShape(body, &shapeDefinition, &polygon);
+            break;
+        }
+        case ShapeKind::Circle: {
+            const b2Circle circle{toBox(part.points.front()), std::max(part.radius, 0.001f)};
+            shape = b2CreateCircleShape(body, &shapeDefinition, &circle);
+            break;
+        }
+        case ShapeKind::Capsule: {
+            const b2Capsule capsule{toBox(part.points[0]), toBox(part.points[1]), std::max(part.radius, 0.001f)};
+            shape = b2CreateCapsuleShape(body, &shapeDefinition, &capsule);
+            break;
+        }
+        }
+        shapeOwners[b2StoreShapeId(shape)] = description.owner;
+        return shape;
+    }
+
+    // Brings the shapes of the tilemaps of a body in line with their cells: the parts that changed leave, and come back as they are.
+    void syncTiles(const scene::Scene& scene, BodyRecord& record, const BodyDescription& description, float density)
+    {
+        if (record.tiles.empty() && description.tiles.empty())
+        {
+            return;
+        }
+        std::unordered_set<std::uint64_t> wanted;
+        for (const TilePart& part : description.tiles)
+        {
+            wanted.insert(part.key);
+        }
+        for (auto part = record.tiles.begin(); part != record.tiles.end();)
+        {
+            if (wanted.contains(part->first))
+            {
+                ++part;
+                continue;
+            }
+            retire(part->second);
+            for (const b2ShapeId shape : part->second)
+            {
+                b2DestroyShape(shape, false);
+            }
+            part = record.tiles.erase(part);
+        }
+        for (const TilePart& part : description.tiles)
+        {
+            const auto [made, added] = record.tiles.try_emplace(part.key);
+            if (!added)
+            {
+                continue;
+            }
+            for (const TilePolygon& polygon : *part.solids)
+            {
+                if (const b2ShapeId shape = createShape(scene, record.body, description, placed(part, polygon), density); B2_IS_NON_NULL(shape))
+                {
+                    made->second.push_back(shape);
+                }
+            }
+        }
     }
 
     void removeBody(std::unordered_map<std::uint64_t, BodyRecord>::iterator record)
@@ -976,6 +1210,7 @@ struct Physics2DWorld::Implementation
             }
             BodyRecord& body = record->second;
             body.seen = true;
+            syncTiles(scene, body, description, 1.0f);
             const bool moved = math::length(description.position - body.position) > positionTolerance ||
                                angleDifference(description.angle, body.angle) > angleTolerance;
             if (body.type == BodyType::Kinematic)

@@ -93,7 +93,7 @@ DEVEX_DECLARE_ENGINE_REFLECTION(Parallax2D);
 // Godot's Y Sort: in a game seen from above or at an angle, the hero goes behind a tree, then in front of it. Each child
 // counts as one thing, with everything under it, standing at the Y of the child; within it, the order of the sprites
 // decides, whatever their order outside. A child with a YSort of its own lends its children to this one, and a Tilemap
-// that sorts by Y its rows. Sorting layers still come first.
+// that sorts by Y its rows and its children, such as the prefabs of its tiles. Sorting layers still come first.
 struct DEVEX_API YSort
 {
     bool enabled = true;

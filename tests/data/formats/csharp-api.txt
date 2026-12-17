@@ -2574,15 +2574,22 @@ Devex.TilemapCollider2D: UInt64 LayoutHash
 Devex.TilemapCollider2D: public Boolean& get_Trigger()
 Devex.TilemapCollider2D: public static System.String get_TypeName()
 Devex.TilemapCollider2D: public static UInt64 get_LayoutHash()
+Devex.Tilemaps: Boolean PlaceStamp(Devex.Entity, System.String, Int32, Int32)
+Devex.Tilemaps: Devex.Entity GetPrefab(Devex.Entity, Int32, Int32)
 Devex.Tilemaps: Devex.TileCollision GetCollision(Devex.Entity, Int32, Int32)
 Devex.Tilemaps: Devex.Vec3 CellCenter(Devex.Entity, Int32, Int32)
 Devex.Tilemaps: Int32 FlipX
 Devex.Tilemaps: Int32 FlipY
+Devex.Tilemaps: Int32 GetCell(Devex.Entity, Int32, Int32)
 Devex.Tilemaps: Int32 GetTile(Devex.Entity, Int32, Int32)
+Devex.Tilemaps: Int32 Transposed
+Devex.Tilemaps: Int32 Turned(Int32, Int32)
 Devex.Tilemaps: System.String GetData(Devex.Entity, Int32, Int32)
 Devex.Tilemaps: System.ValueTuple`2[System.Int32,System.Int32] CellAt(Devex.Entity, Devex.Vec3)
 Devex.Tilemaps: System.ValueTuple`2[System.Int32,System.Int32] FindTerrain(Devex.Entity, System.String)
 Devex.Tilemaps: System.ValueTuple`2[System.Int32,System.Int32] GetTerrain(Devex.Entity, Int32, Int32)
+Devex.Tilemaps: System.ValueTuple`2[System.Int32,System.Int32][] GetNeighbors(Devex.Entity, Int32, Int32)
+Devex.Tilemaps: Void SetCell(Devex.Entity, Int32, Int32, Int32)
 Devex.Tilemaps: Void SetTerrain(Devex.Entity, Int32, Int32, Int32, Int32)
 Devex.Tilemaps: Void SetTerrain(Devex.Entity, System.ReadOnlySpan`1[System.ValueTuple`2[System.Int32,System.Int32]], Int32, Int32)
 Devex.Tilemaps: Void SetTerrainPath(Devex.Entity, System.ReadOnlySpan`1[System.ValueTuple`2[System.Int32,System.Int32]], Int32, Int32)

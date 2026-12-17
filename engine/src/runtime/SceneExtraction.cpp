@@ -1,4 +1,5 @@
 #include <devex/animation/SpriteAnimation.hpp>
+#include <devex/core/Hash.hpp>
 #include <devex/render/Photometry.hpp>
 #include <devex/render/Shapes2D.hpp>
 #include <devex/runtime/SceneExtraction.hpp>
@@ -201,18 +202,114 @@ void extractSprites(scene::Scene& scene, AssetManager& assets, const asset::Sort
     }
 }
 
-bool extractTilemaps(scene::Scene& scene, AssetManager& assets, const asset::SortingSettings& sorting, double seconds,
-                     render::RenderWorld& world)
+namespace {
+
+// Where the sprite of a tile lies on its texture, and how large it is in meters.
+struct ResolvedTile
 {
-    bool animated = false;
-    // Where the sprite of a tile lies on its texture, found once per tilemap.
-    struct ResolvedTile
-    {
-        math::Vec4 uvRect{0.0f};
-        render::TextureHandle texture;
-        render::TextureHandle normalTexture;
-    };
+    math::Vec4 uvRect{0.0f};
+    render::TextureHandle texture;
+    render::TextureHandle normalTexture;
+    math::Vec2 size{1.0f};
+
+    bool operator==(const ResolvedTile&) const = default;
+};
+
+// A block of cells, and what it draws.
+struct KeptBlock
+{
+    std::vector<scene::TileCell> cells;
+    // The tiles it holds, each once.
+    std::vector<std::uint32_t> tiles;
+    std::shared_ptr<const render::RenderTileBlock> drawn;
+    std::uint64_t seen = 0;
+};
+
+struct KeptTilemap
+{
+    std::shared_ptr<const asset::TilesetData> tileset;
+    math::Vec2 cellSize{0.0f};
+    float ySortOrigin = 0.0f;
+    bool playing = false;
+    // By the text of the block, which holds its place and its cells.
+    std::unordered_map<std::uint64_t, KeptBlock> blocks;
     std::unordered_map<std::uint32_t, std::optional<ResolvedTile>> resolved;
+    // The blocks of the map, in their order.
+    std::uint64_t list = 0;
+    std::shared_ptr<const render::RenderTiles> drawn;
+    std::uint64_t seen = 0;
+    // What its tiles hide of the 2D lights, for the blocks it was found from.
+    std::uint64_t occluderKey = 0;
+    std::vector<std::pair<math::Vec2, math::Vec2>> occluders;
+};
+
+[[nodiscard]] std::uint64_t mixed(std::uint64_t key, std::uint64_t value) noexcept
+{
+    key ^= value + 0x9E3779B97F4A7C15ull + (key << 6) + (key >> 2);
+    return key;
+}
+
+} // namespace
+
+struct TilemapCache::State
+{
+    std::unordered_map<std::uint64_t, KeptTilemap> tilemaps;
+    std::uint64_t frame = 0;
+    std::uint64_t made = 0;
+};
+
+TilemapCache::TilemapCache()
+    : m_state(std::make_unique<State>())
+{
+}
+
+TilemapCache::~TilemapCache() = default;
+TilemapCache::TilemapCache(TilemapCache&&) noexcept = default;
+TilemapCache& TilemapCache::operator=(TilemapCache&&) noexcept = default;
+
+std::uint64_t TilemapCache::blocksMade() const noexcept
+{
+    return m_state->made;
+}
+
+TilemapCache::State& TilemapCache::state() noexcept
+{
+    return *m_state;
+}
+
+TileBox tileBox(const asset::TilesetData& tileset, const asset::TileData& tile, math::Vec2 cellSize, const scene::TileCell& cell,
+                math::Vec2 natural) noexcept
+{
+    const math::Vec2 middle = tileset.grid.middleOf(cell.cell) + tile.offset;
+    if (tileset.fit == asset::TileFit::Cell)
+    {
+        return {.center = middle * cellSize, .size = cellSize};
+    }
+    const math::Vec2 size = (cell.value & scene::tileTransposed) != 0 ? math::Vec2{natural.y, natural.x} : natural;
+    return {.center = {middle.x * cellSize.x, (middle.y - 0.5f) * cellSize.y + size.y * 0.5f}, .size = size};
+}
+
+math::Vec4 tileCoordinates(math::Vec4 uvRect, std::uint32_t cell) noexcept
+{
+    // The mirrors of the cell come after the swap of its axes: before it, each mirrors the other axis.
+    const bool transposed = (cell & scene::tileTransposed) != 0;
+    if ((cell & (transposed ? scene::tileFlipY : scene::tileFlipX)) != 0)
+    {
+        std::swap(uvRect.x, uvRect.z);
+    }
+    if ((cell & (transposed ? scene::tileFlipX : scene::tileFlipY)) != 0)
+    {
+        std::swap(uvRect.y, uvRect.w);
+    }
+    return uvRect;
+}
+
+bool extractTilemaps(scene::Scene& scene, AssetManager& assets, const asset::SortingSettings& sorting, double seconds,
+                     render::RenderWorld& world, TilemapCache& cache, bool playing)
+{
+    TilemapCache::State& state = cache.state();
+    const std::uint64_t frame = ++state.frame;
+    bool animated = false;
     for ([[maybe_unused]] auto [entity, transform, tilemap] : scene.view<scene::WorldTransform, scene::Tilemap>())
     {
         const std::shared_ptr<const asset::TilesetData> tileset =
@@ -221,57 +318,142 @@ bool extractTilemaps(scene::Scene& scene, AssetManager& assets, const asset::Sor
         {
             continue;
         }
-        resolved.clear();
-        const auto resolve = [&](std::uint32_t id) -> const std::optional<ResolvedTile>& {
-            auto [found, added] = resolved.try_emplace(id);
-            if (!added)
-            {
-                return found->second;
-            }
-            const asset::TileData* const tile = tileset->find(id);
-            animated = animated || (tile != nullptr && tile->frames.size() > 1 && tile->fps > 0.0f);
-            const std::shared_ptr<const asset::SpriteData> sprite = tile != nullptr ? assets.sprite(tile->spriteAt(seconds)) : nullptr;
-            const render::TextureHandle texture = sprite != nullptr ? assets.texture(sprite->texture) : render::TextureHandle{};
-            if (texture.isValid())
-            {
-                found->second = ResolvedTile{
-                    .uvRect = sprite->uvRect(),
-                    .texture = texture,
-                    .normalTexture = sprite->normalTexture.isValid() ? assets.texture(sprite->normalTexture) : render::TextureHandle{},
-                };
-            }
-            return found->second;
-        };
-        const auto first = static_cast<std::uint32_t>(world.tiles.size());
-        for (const scene::TileCell& cell : scene::TileGrid::read(tilemap).cells())
+        KeptTilemap& kept = state.tilemaps[scene::entityKey(entity)];
+        if (kept.tileset != tileset || kept.cellSize != tilemap.cellSize || kept.ySortOrigin != tilemap.ySortOrigin || kept.playing != playing)
         {
-            const std::optional<ResolvedTile>& tile = resolve(scene::tileIdOf(cell.value));
-            if (!tile)
+            kept = KeptTilemap{};
+            kept.tileset = tileset;
+            kept.cellSize = tilemap.cellSize;
+            kept.ySortOrigin = tilemap.ySortOrigin;
+            kept.playing = playing;
+        }
+        kept.seen = frame;
+
+        // The blocks by their text: one that changed is another one.
+        std::uint64_t list = tilemap.blocks.size();
+        std::vector<KeptBlock*> blocks;
+        blocks.reserve(tilemap.blocks.size());
+        for (const std::string& text : tilemap.blocks)
+        {
+            const std::uint64_t hash = core::hash64(text);
+            list = mixed(list, hash);
+            const auto [found, added] = kept.blocks.try_emplace(hash);
+            KeptBlock& block = found->second;
+            if (added)
+            {
+                block.cells = scene::blockCells(text);
+                for (const scene::TileCell& cell : block.cells)
+                {
+                    block.tiles.push_back(scene::tileIdOf(cell.value));
+                }
+                std::ranges::sort(block.tiles);
+                block.tiles.erase(std::ranges::unique(block.tiles).begin(), block.tiles.end());
+            }
+            block.seen = frame;
+            blocks.push_back(&block);
+        }
+
+        // What each of their tiles shows now: a frame of its animation, or a sprite that was loading.
+        std::unordered_map<std::uint32_t, std::optional<ResolvedTile>> resolved;
+        for (const KeptBlock* const block : blocks)
+        {
+            for (const std::uint32_t id : block->tiles)
+            {
+                const auto [found, added] = resolved.try_emplace(id);
+                if (!added)
+                {
+                    continue;
+                }
+                const asset::TileData* const tile = tileset->find(id);
+                if (tile == nullptr || (playing && tile->prefab.isValid()))
+                {
+                    continue;
+                }
+                animated = animated || (tile->frames.size() > 1 && tile->fps > 0.0f);
+                const std::shared_ptr<const asset::SpriteData> sprite = assets.sprite(tile->spriteAt(seconds));
+                const render::TextureHandle texture = sprite != nullptr ? assets.texture(sprite->texture) : render::TextureHandle{};
+                if (texture.isValid())
+                {
+                    found->second = ResolvedTile{
+                        .uvRect = sprite->uvRect(),
+                        .texture = texture,
+                        .normalTexture = sprite->normalTexture.isValid() ? assets.texture(sprite->normalTexture) : render::TextureHandle{},
+                        .size = sprite->size(),
+                    };
+                }
+            }
+        }
+        std::set<std::uint32_t> changed;
+        for (const auto& [id, tile] : resolved)
+        {
+            const auto before = kept.resolved.find(id);
+            if (before == kept.resolved.end() || before->second != tile)
+            {
+                changed.insert(id);
+            }
+        }
+        kept.resolved = std::move(resolved);
+
+        bool same = kept.drawn != nullptr && kept.list == list;
+        for (KeptBlock* const block : blocks)
+        {
+            if (block->drawn != nullptr &&
+                (changed.empty() || std::ranges::none_of(block->tiles, [&changed](std::uint32_t id) { return changed.contains(id); })))
             {
                 continue;
             }
-            math::Vec4 uv = tile->uvRect;
-            if ((cell.value & scene::tileFlipX) != 0)
+            std::vector<render::RenderTile> tiles;
+            tiles.reserve(block->cells.size());
+            for (const scene::TileCell& cell : block->cells)
             {
-                std::swap(uv.x, uv.z);
+                const std::uint32_t id = scene::tileIdOf(cell.value);
+                const std::optional<ResolvedTile>& shown = kept.resolved.at(id);
+                if (!shown)
+                {
+                    continue;
+                }
+                const asset::TileData& tile = *tileset->find(id);
+                const TileBox box = tileBox(*tileset, tile, tilemap.cellSize, cell, shown->size);
+                // Square cells meet the ground at their bottom, where what stands in them does; the others are seen from above, and
+                // stand around their middle.
+                const float ground = tileset->grid.shape == asset::TileShape::Square ? static_cast<float>(cell.cell.y)
+                                                                                     : tileset->grid.middleOf(cell.cell).y;
+                tiles.push_back({
+                    .center = box.center,
+                    .size = box.size,
+                    .uvRect = tileCoordinates(shown->uvRect, cell.value),
+                    .texture = shown->texture,
+                    .normalTexture = shown->normalTexture,
+                    .ground = (ground + tile.ySortOrigin) * tilemap.cellSize.y + tilemap.ySortOrigin,
+                    .transposed = (cell.value & scene::tileTransposed) != 0,
+                });
             }
-            if ((cell.value & scene::tileFlipY) != 0)
-            {
-                std::swap(uv.y, uv.w);
-            }
-            world.tiles.push_back({.cell = cell.cell, .uvRect = uv, .texture = tile->texture, .normalTexture = tile->normalTexture});
+            block->drawn = render::makeTileBlock(std::move(tiles));
+            ++state.made;
+            same = false;
         }
-        const auto count = static_cast<std::uint32_t>(world.tiles.size()) - first;
-        if (count == 0)
+        if (!same)
+        {
+            std::vector<std::shared_ptr<const render::RenderTileBlock>> drawn;
+            drawn.reserve(blocks.size());
+            for (const KeptBlock* const block : blocks)
+            {
+                drawn.push_back(block->drawn);
+            }
+            const bool overlap = tileset->grid.shape != asset::TileShape::Square || tileset->fit != asset::TileFit::Cell ||
+                                 std::ranges::any_of(tileset->tiles, [](const asset::TileData& tile) { return tile.offset != math::Vec2{0.0f}; });
+            kept.drawn = render::makeTiles(std::move(drawn), overlap);
+            kept.list = list;
+            std::erase_if(kept.blocks, [frame](const auto& entry) { return entry.second.seen != frame; });
+        }
+        if (kept.drawn->blocks.empty())
         {
             continue;
         }
         world.tilemaps.push_back({
             .transform = transform.matrix,
-            .cellSize = tilemap.cellSize,
             .color = tilemap.color,
-            .firstTile = first,
-            .tileCount = count,
+            .tiles = kept.drawn,
             .blend = static_cast<render::SpriteBlend>(tilemap.blend),
             .lit = tilemap.lit,
             .unshaded = tilemap.unshaded,
@@ -280,13 +462,20 @@ bool extractTilemaps(scene::Scene& scene, AssetManager& assets, const asset::Sor
             .layer = sorting.rank(tilemap.sortingLayer),
             .order = tilemap.order,
             .sortRows = tilemap.ySort,
-            .rowOrigin = tilemap.ySortOrigin,
             .objectId = entity.index + 1,
             .instanceParameters = instanceValues(assets, tilemap.material, tilemap.instanceShaderParameters,
                                                  tilemap.instanceShaderValues, world),
         });
     }
+    std::erase_if(state.tilemaps, [frame](const auto& entry) { return entry.second.seen != frame; });
     return animated;
+}
+
+bool extractTilemaps(scene::Scene& scene, AssetManager& assets, const asset::SortingSettings& sorting, double seconds,
+                     render::RenderWorld& world)
+{
+    TilemapCache cache;
+    return extractTilemaps(scene, assets, sorting, seconds, world, cache);
 }
 
 void extractShapes(scene::Scene& scene, AssetManager& assets, const asset::SortingSettings& sorting, render::RenderWorld& world)
@@ -427,6 +616,11 @@ void sortByHeight(scene::Scene& scene, render::RenderWorld& world)
         const scene::YSort* const sorter = scene.tryGet<scene::YSort>(entity);
         return sorter != nullptr && sorter->enabled;
     };
+    // A tilemap whose rows sort lends what is under it as a YSort does: the prefabs of its tiles, each in its own place.
+    const auto lends = [&](scene::Entity entity) {
+        const scene::Tilemap* const tilemap = scene.tryGet<scene::Tilemap>(entity);
+        return sorts(entity) || (tilemap != nullptr && tilemap->ySort);
+    };
     const auto standing = [&scene](scene::Entity entity) {
         const scene::WorldTransform* const transform = scene.tryGet<scene::WorldTransform>(entity);
         return transform != nullptr ? math::Vec3(transform->matrix[3]) : math::Vec3{0.0f};
@@ -460,7 +654,7 @@ void sortByHeight(scene::Scene& scene, render::RenderWorld& world)
             return found->second;
         }
         const scene::Entity group = chain[at - 1];
-        while (at > 1 && sorts(chain[at - 1]))
+        while (at > 1 && lends(chain[at - 1]))
         {
             --at;
         }
@@ -544,7 +738,50 @@ std::vector<std::pair<math::IVec2, math::IVec2>> tileOccluderOutline(const scene
     return outline;
 }
 
+std::vector<std::pair<math::Vec2, math::Vec2>> tileOccluders(const scene::TileGrid& grid, const asset::TilesetData& tileset)
+{
+    std::vector<std::pair<math::Vec2, math::Vec2>> sides;
+    if (tileset.grid.shape == asset::TileShape::Square)
+    {
+        for (const auto& [from, to] : tileOccluderOutline(grid, tileset))
+        {
+            sides.emplace_back(math::Vec2(from), math::Vec2(to));
+        }
+        return sides;
+    }
+    const auto occludes = [&](math::IVec2 cell) {
+        const std::uint32_t value = grid.at(cell);
+        const asset::TileData* const tile = value != 0 ? tileset.find(scene::tileIdOf(value)) : nullptr;
+        return tile != nullptr && tile->occluder;
+    };
+    for (const scene::TileCell& cell : grid.cells())
+    {
+        if (!occludes(cell.cell))
+        {
+            continue;
+        }
+        for (std::size_t index = 0; index < asset::tileNeighborCount; ++index)
+        {
+            const auto way = static_cast<asset::TileNeighbor>(index);
+            const std::optional<math::IVec2> across = tileset.grid.isSide(way) ? tileset.grid.neighborOf(cell.cell, way) : std::nullopt;
+            if (across && !occludes(*across))
+            {
+                const auto [from, to] = tileset.grid.sideOf(way);
+                const math::Vec2 middle = tileset.grid.middleOf(cell.cell);
+                sides.emplace_back(middle + from, middle + to);
+            }
+        }
+    }
+    return sides;
+}
+
 void extractLights2D(scene::Scene& scene, AssetManager& assets, render::RenderWorld& world)
+{
+    TilemapCache cache;
+    extractLights2D(scene, assets, world, cache);
+}
+
+void extractLights2D(scene::Scene& scene, AssetManager& assets, render::RenderWorld& world, TilemapCache& cache)
 {
     bool tinted = false;
     for ([[maybe_unused]] auto [entity, modulate] : scene.view<scene::CanvasModulate>())
@@ -612,10 +849,22 @@ void extractLights2D(scene::Scene& scene, AssetManager& assets, render::RenderWo
         {
             continue;
         }
-        const auto at = [&](math::IVec2 corner) {
-            return math::Vec2(transform.matrix * math::Vec4(math::Vec2(corner) * tilemap.cellSize, 0.0f, 1.0f));
+        // Found again when a cell changes, and kept otherwise.
+        KeptTilemap& kept = cache.state().tilemaps[scene::entityKey(entity)];
+        std::uint64_t key = mixed(reinterpret_cast<std::uintptr_t>(tileset.get()), tilemap.blocks.size());
+        for (const std::string& block : tilemap.blocks)
+        {
+            key = mixed(key, core::hash64(block));
+        }
+        if (kept.occluderKey != key)
+        {
+            kept.occluderKey = key;
+            kept.occluders = tileOccluders(scene::TileGrid::read(tilemap), *tileset);
+        }
+        const auto at = [&](math::Vec2 corner) {
+            return math::Vec2(transform.matrix * math::Vec4(corner * tilemap.cellSize, 0.0f, 1.0f));
         };
-        for (const auto& [from, to] : tileOccluderOutline(scene::TileGrid::read(tilemap), *tileset))
+        for (const auto& [from, to] : kept.occluders)
         {
             world.occluders2D.push_back({.from = at(from), .to = at(to), .mask = tilemap.occluderMask});
         }

@@ -2700,22 +2700,21 @@ TEST_CASE("Tilemaps draw their tiles in one batch among the sprites, and are pic
                                      .objectId = 5});
             // Six by four green cells of half a meter around the middle, one mirrored, and one far
             // away that the camera does not see.
-            const auto first = static_cast<std::uint32_t>(world.tiles.size());
+            std::vector<devex::render::RenderTile> tiles;
             for (int y = -2; y < 2; ++y)
             {
                 for (int x = -3; x < 3; ++x)
                 {
-                    world.tiles.push_back({.cell = {x, y},
+                    tiles.push_back({.center = {(static_cast<float>(x) + 0.5f) * 0.5f, (static_cast<float>(y) + 0.5f) * 0.5f},
+                                           .size = {0.5f, 0.5f},
                                            .uvRect = x == 0 ? devex::math::Vec4{0.5f, 0.0f, 0.0f, 1.0f}
                                                             : devex::math::Vec4{0.0f, 0.0f, 0.5f, 1.0f},
                                            .texture = *texture});
                 }
             }
-            world.tiles.push_back({.cell = {400, 0}, .uvRect = {0.0f, 0.0f, 0.5f, 1.0f}, .texture = *texture});
+            tiles.push_back({.center = {200.25f, 0.25f}, .size = {0.5f, 0.5f}, .uvRect = {0.0f, 0.0f, 0.5f, 1.0f}, .texture = *texture});
             world.tilemaps.push_back({.transform = at(0.0f, 0.0f, 0.0f),
-                                      .cellSize = {0.5f, 0.5f},
-                                      .firstTile = first,
-                                      .tileCount = static_cast<std::uint32_t>(world.tiles.size()) - first,
+                                      .tiles = devex::render::makeTiles({devex::render::makeTileBlock(std::move(tiles))}, false),
                                       .layer = 1,
                                       .order = 1,
                                       .objectId = 9,
@@ -2808,6 +2807,7 @@ TEST_CASE("Scrolling tilemaps do not sample neighbouring atlas cells", "[render]
             world.camera.ambientOcclusion = 0.0f;
             world.camera.bloom = 0.0f;
             world.environment.color = {0.0f, 0.0f, 0.0f};
+            std::vector<devex::render::RenderTile> tiles;
             for (int y = -6; y < 6; ++y)
             {
                 for (int x = -8; x < 8; ++x)
@@ -2821,11 +2821,11 @@ TEST_CASE("Scrolling tilemaps do not sample neighbouring atlas cells", "[render]
                     {
                         std::swap(uv.y, uv.w);
                     }
-                    world.tiles.push_back({.cell = {x, y}, .uvRect = uv, .texture = *texture});
+                    tiles.push_back({.center = {static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f}, .uvRect = uv, .texture = *texture});
                 }
             }
-            world.tilemaps.push_back({.cellSize = {1.0f, 1.0f}, .tileCount = static_cast<std::uint32_t>(world.tiles.size()),
-                                      .objectId = 17});
+            world.tilemaps.push_back(
+                {.tiles = devex::render::makeTiles({devex::render::makeTileBlock(std::move(tiles))}, false), .objectId = 17});
             if (frame >= 4 && frame < capturedFrames + 4)
             {
                 static_cast<void>(renderer->requestCapture(320, 240));

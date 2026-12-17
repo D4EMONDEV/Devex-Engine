@@ -228,12 +228,11 @@ TEST_CASE("Under a Y sort, what stands lower draws later, and each block keeps t
     // The rows of a tilemap stand each on their own bottom edge, the hero between two of them.
     world.sprites = {standingAt(0.5f, 9, 2, 20)};
     render::RenderTilemap walls;
-    walls.tileCount = 3;
+    walls.tiles = render::makeTiles({render::makeTileBlock({{.center = {0.5f, 0.5f}, .ground = 0.0f}, {.center = {0.5f, 1.5f}, .ground = 1.0f}, {.center = {1.5f, 0.5f}, .ground = 0.0f}})}, false);
     walls.ySort = {.group = 9, .y = 0.0f, .block = 4};
     walls.sortRows = true;
     walls.objectId = 40;
     world.tilemaps.push_back(walls);
-    world.tiles = {{.cell = {0, 0}}, {.cell = {0, 1}}, {.cell = {1, 0}}};
     CHECK(drawnOrder(world) == std::vector<std::uint32_t>{40, 20, 40, 40});
     world.tilemaps[0].sortRows = false;
     CHECK(drawnOrder(world) == std::vector<std::uint32_t>{20, 40, 40, 40});

@@ -226,19 +226,18 @@ void addColliders2D(const ToolsState& state, scene::Scene& scene, const std::fun
         }
         const math::Vec4 color = colorOf(entity, collider.trigger);
         const auto grid = scene::TileGrid::read(tilemap);
-        const std::vector<physics2d::TileRectangle> rectangles = physics2d::tileRectangles(
-            grid,
-            [&](std::uint32_t id)
-            {
-                const asset::TileData* const tile = tileset->find(id);
-                return tile != nullptr ? tile->collision : asset::TileCollision::None;
-            });
-        for (const physics2d::TileRectangle& rectangle : rectangles)
+        for (const physics2d::TilePolygon& solid : physics2d::tileSolids(grid, *tileset, false))
         {
-            const math::Vec2 low = math::Vec2(rectangle.cell) * tilemap.cellSize;
-            const math::Vec2 high = math::Vec2(rectangle.cell + rectangle.size) * tilemap.cellSize;
-            addBox(world.matrix, rectangle.oneWay ? math::Vec2{low.x, high.y - 0.1f * tilemap.cellSize.y} : low, high,
-                   rectangle.oneWay && !collider.trigger, color);
+            std::vector<math::Vec3> outline;
+            for (const math::Vec2 point : solid.points)
+            {
+                outline.push_back(place(world.matrix, point * tilemap.cellSize));
+            }
+            addLoop(lines, outline, color);
+            if (solid.oneWay && !collider.trigger)
+            {
+                addOneWayArrow(lines, (outline[2] + outline[3]) * 0.5f, 0.2f * math::abs(tilemap.cellSize.y), color);
+            }
         }
         if (!std::ranges::any_of(tileset->tiles, [](const asset::TileData& tile)
                                  { return tile.collision == asset::TileCollision::Polygon; }))
@@ -251,12 +250,8 @@ void addColliders2D(const ToolsState& state, scene::Scene& scene, const std::fun
             std::vector<math::Vec3> outline;
             for (auto point : tile->collisionPoints)
             {
-                if ((cell.value & scene::tileFlipX) != 0)
-                    point.x = 1.0f - point.x;
-                if ((cell.value & scene::tileFlipY) != 0)
-                    point.y = 1.0f - point.y;
-                outline.push_back(
-                    place(world.matrix, (math::Vec2(cell.cell) + point) * tilemap.cellSize));
+                point = tileset->grid.middleOf(cell.cell) + scene::turnedPoint(cell.value, point - 0.5f);
+                outline.push_back(place(world.matrix, point * tilemap.cellSize));
             }
             if (outline.size() < 3)
                 continue;
@@ -1206,7 +1201,8 @@ void addEditorOverlay(ToolsState& state, scene::Scene& scene, render::RenderWorl
     }
     for (render::RenderTilemap& tilemap : world.tilemaps)
     {
-        tilemap.outlined = tilemap.objectId > 0 && selection.contains(tilemap.objectId - 1);
+        // Not while it is painted: the outline would follow each stroke.
+        tilemap.outlined = tilemap.objectId > 0 && state.tilePainter.tool == TileTool::None && selection.contains(tilemap.objectId - 1);
     }
     for (render::RenderShape& shape : world.shapes)
     {

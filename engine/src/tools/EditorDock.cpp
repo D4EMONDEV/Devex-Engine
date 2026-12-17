@@ -41,7 +41,7 @@ struct DockPanel
     DockSlot slot;
 };
 
-const std::array<DockPanel, 11> dockPanels{{
+const std::array<DockPanel, 12> dockPanels{{
     {hierarchyWindow, &ToolsState::showHierarchy, false, false, DockSlot::LeftTop},
     {assetsWindow, &ToolsState::showAssets, false, false, DockSlot::LeftBottom},
     {inspectorWindow, &ToolsState::showInspector, false, false, DockSlot::RightTop},
@@ -52,6 +52,7 @@ const std::array<DockPanel, 11> dockPanels{{
     {animatorWindow, &ToolsState::showAnimator, true, true, DockSlot::Bottom},
     {shaderGraphWindow, &ToolsState::showShaderGraph, true, true, DockSlot::Bottom},
     {spritesWindow, &ToolsState::showSprites, true, true, DockSlot::Bottom},
+    {tilesWindow, &ToolsState::showTiles, true, true, DockSlot::Bottom},
     {translationsWindow, &ToolsState::showTranslations, true, true, DockSlot::Bottom},
 }};
 

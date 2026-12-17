@@ -1,0 +1,100 @@
+[tileset format=4 shape="isometric" layout="diamond" fit="sprite"]
+
+[terrain_set mode="sides" mirror_x=false mirror_y=false]
+
+[terrain name="Land" color=vec4(0.2, 0.55, 0.12, 1)]
+
+[tile id=1 sprite=asset("05889c55-4ce6-5ab9-80ce-4f762318aa1a") collision="none" terrain_set=0 terrain=0]
+offset = vec2(0, -0.5)
+
+[tile id=2 sprite=asset("a25454a3-310f-57b0-af3f-79b61623ea01") collision="none" terrain_set=0 terrain=0]
+offset = vec2(0, -0.5)
+bits = list(-1, 0, -1, -1, -1, -1, -1, -1)
+
+[tile id=3 sprite=asset("d5225f8b-fdfd-5604-a0e4-9004f3f61489") collision="none" terrain_set=0 terrain=0]
+offset = vec2(0, -0.5)
+bits = list(-1, -1, -1, 0, -1, -1, -1, -1)
+
+[tile id=4 sprite=asset("c9ae2fcd-f56e-5e46-8587-e33f90079a6e") collision="none" terrain_set=0 terrain=0]
+offset = vec2(0, -0.5)
+bits = list(-1, 0, -1, 0, -1, -1, -1, -1)
+
+[tile id=5 sprite=asset("5060d568-7b8f-51af-bd5b-35ffd14fa579") collision="none" terrain_set=0 terrain=0]
+offset = vec2(0, -0.5)
+bits = list(-1, -1, -1, -1, -1, 0, -1, -1)
+
+[tile id=6 sprite=asset("0848ccc1-e4c6-590d-a95c-6e29dd4b11ec") collision="none" terrain_set=0 terrain=0]
+offset = vec2(0, -0.5)
+bits = list(-1, 0, -1, -1, -1, 0, -1, -1)
+
+[tile id=7 sprite=asset("d6fcbcdc-bb74-50e7-afc3-7437cffcc39f") collision="none" terrain_set=0 terrain=0]
+offset = vec2(0, -0.5)
+bits = list(-1, -1, -1, 0, -1, 0, -1, -1)
+
+[tile id=8 sprite=asset("d49321e6-2c4d-538b-a83b-8bd95a3d79c3") collision="none" terrain_set=0 terrain=0]
+offset = vec2(0, -0.5)
+bits = list(-1, 0, -1, 0, -1, 0, -1, -1)
+
+[tile id=9 sprite=asset("83f72376-e3d3-562b-8e60-ac9e9c1da589") collision="none" terrain_set=0 terrain=0]
+offset = vec2(0, -0.5)
+bits = list(-1, -1, -1, -1, -1, -1, -1, 0)
+
+[tile id=10 sprite=asset("92b9aef7-90e8-5d2a-b2fd-a7859d550df1") collision="none" terrain_set=0 terrain=0]
+offset = vec2(0, -0.5)
+bits = list(-1, 0, -1, -1, -1, -1, -1, 0)
+
+[tile id=11 sprite=asset("cb6e8141-9ff9-5807-9142-ef584bf7b080") collision="none" terrain_set=0 terrain=0]
+offset = vec2(0, -0.5)
+bits = list(-1, -1, -1, 0, -1, -1, -1, 0)
+
+[tile id=12 sprite=asset("4c51e5ee-004e-5901-ab94-6e191e2fd73c") collision="none" terrain_set=0 terrain=0]
+offset = vec2(0, -0.5)
+bits = list(-1, 0, -1, 0, -1, -1, -1, 0)
+
+[tile id=13 sprite=asset("91cf6f80-c7be-5768-b204-c0e5b69464ac") collision="none" terrain_set=0 terrain=0]
+offset = vec2(0, -0.5)
+bits = list(-1, -1, -1, -1, -1, 0, -1, 0)
+
+[tile id=14 sprite=asset("2f2be48f-e03c-5626-b175-45dd59e11af9") collision="none" terrain_set=0 terrain=0]
+offset = vec2(0, -0.5)
+bits = list(-1, 0, -1, -1, -1, 0, -1, 0)
+
+[tile id=15 sprite=asset("9f7d1bb8-0162-57a9-8f4b-d3f6ca5a2fb6") collision="none" terrain_set=0 terrain=0]
+offset = vec2(0, -0.5)
+bits = list(-1, -1, -1, 0, -1, 0, -1, 0)
+
+[tile id=16 sprite=asset("1078fece-c2e6-5c2e-851c-96679781c581") collision="none" terrain_set=0 terrain=0]
+offset = vec2(0, -0.5)
+bits = list(-1, 0, -1, 0, -1, 0, -1, 0)
+
+[tile id=17 sprite=asset("1fbde9b3-1a9e-5f54-8f85-ef6aeb2d48e3") collision="none"]
+offset = vec2(0, -0.5)
+
+[tile id=18 sprite=asset("1d091a28-8661-5e08-9a9e-195afbe639d4") collision="none"]
+offset = vec2(0, -0.5)
+
+[tile id=19 sprite=asset("7f8006dd-41c4-5108-a236-82cc7989e954") collision="full"]
+offset = vec2(0, -0.5)
+frames = list(asset("7f8006dd-41c4-5108-a236-82cc7989e954"), asset("a4de9af9-77de-5e94-ad84-09ecf6552840"), asset("81127f27-8523-5183-81f9-27004c619bc9"), asset("63054836-03a8-57ca-9e31-cf70c2e5729d"))
+fps = 4
+data = "water"
+
+[tile id=20 sprite=asset("80ccccc2-aac4-564d-af0e-adc3a7425a45") collision="full"]
+
+[tile id=21 sprite=asset("b451f7fd-ebb0-52f8-86e9-8b68cb4b2159") collision="full"]
+
+[tile id=22 sprite=asset("3732f24d-b762-547d-89a7-d6fcc5472ccd") collision="full"]
+
+[tile id=23 sprite=asset("49989061-f3af-5b45-babe-3b4a76726003") collision="full"]
+
+[tile id=24 sprite=asset("ff48e907-fd1c-5dc8-a377-f569d3bd87c4") collision="full"]
+
+[tile id=25 sprite=asset("1533d013-6789-5631-804d-f83e2b7be4b5") collision="none"]
+
+[tile id=26 sprite=asset("c557be82-22a6-5976-b27c-a1af309a8e50") collision="full" prefab=asset("39e8113e-127a-5061-b223-aebadbb742d6")]
+
+[stamp name="Ruin"]
+cells = list(0, 2, 20, 1, 2, 20, 2, 2, 20, 2, 1, 20, 0, 0, 26, 2, 0, 20)
+
+[stamp name="Grove"]
+cells = list(0, 0, 21, 1, 1, 22, -1, 1, 22, 0, 1, 25, 1, 0, 23)

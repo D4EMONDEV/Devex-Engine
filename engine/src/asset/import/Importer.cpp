@@ -708,7 +708,8 @@ std::span<const Importer> importers()
         },
         Importer{
             .name = "tileset",
-            .version = 2,
+            // 3: the shape of the cells, the size of the tiles, stamps, prefabs.
+            .version = 3,
             .mainType = AssetType::Tileset,
             .extensions = {tilesetExtension},
             .run = &importTilesetFile,

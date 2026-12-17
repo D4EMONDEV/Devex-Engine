@@ -122,6 +122,33 @@ TEST_CASE("Tile palettes separate images and retain missing or overlapping varia
     CHECK(makeTileAtlases({}, {}).empty());
 }
 
+TEST_CASE("Tiles taken together from an image keep their places, gaps left out", "[tools][tilepalette]")
+{
+    // Three columns and two rows of 16 pixels, 2 pixels apart, after a margin of 1; the fifth is left out of the tileset.
+    TileAtlasSource source{.texture = asset::AssetId::generate(), .pixels = {64, 64}};
+    for (std::uint32_t index = 0; index < 6; ++index)
+    {
+        const math::Vec2 low{1.0f + 18.0f * static_cast<float>(index % 3), 1.0f + 18.0f * static_cast<float>(index / 3)};
+        if (index != 4)
+            source.regions.push_back({.tile = index + 1, .min = low, .max = low + 16.0f});
+    }
+    const auto taken = source.tilesWithin({30, 30}, {3, 3});
+    CHECK(taken == std::vector<std::uint32_t>{1, 2, 4});
+    const auto stamp = stampFromAtlas(source, taken);
+    using Cell = std::pair<math::IVec2, std::uint32_t>;
+    CHECK(stamp.cells == std::vector<Cell>{{{0, 0}, 1}, {{1, 0}, 2}, {{0, -1}, 4}});
+    // Two that are apart stay apart.
+    CHECK(stampFromAtlas(source, std::array<std::uint32_t, 3>{1, 2, 6}).cells == std::vector<Cell>{{{0, 0}, 1}, {{1, 0}, 2}, {{2, -1}, 6}});
+    CHECK(stampFromAtlas(source, std::array<std::uint32_t, 1>{6}).cells == std::vector<Cell>{{{0, 0}, 6}});
+    CHECK(stampFromAtlas(source, {}).cells.empty());
+    // A variant at the same place comes after the first, and is left out of what is taken together.
+    source.regions.push_back({.tile = 9, .min = {1, 1}, .max = {17, 17}});
+    source.regions.push_back({.tile = 10, .min = {1, 1}, .max = {9, 9}});
+    CHECK(source.tilesAt({4, 4}) == std::vector<std::uint32_t>{10, 1, 9});
+    CHECK(source.tilesAt({17.5f, 4}).empty());
+    CHECK(stampFromAtlas(source, std::array<std::uint32_t, 2>{1, 9}).cells.size() == 1);
+}
+
 TEST_CASE("Atlas zoom and pan retain the pointer pixel and keep the image reachable",
           "[tools][tilepalette]")
 {
@@ -153,7 +180,7 @@ TEST_CASE("Atlas zoom and pan retain the pointer pixel and keep the image reacha
     CHECK(view.pixelAt(view.viewport * 0.5f) == view.pixels * 0.5f);
 }
 
-TEST_CASE("The inspector paints the tile clicked in a continuous atlas and preserves undo",
+TEST_CASE("The Tiles panel comes with a tilemap, and paints the tiles taken from its continuous atlas",
           "[tools][tilepalette][gpu]")
 {
     struct Directory
@@ -233,8 +260,8 @@ TEST_CASE("The inspector paints the tile clicked in a continuous atlas and prese
     const auto dock = placeDock(
         DockLayout::defaults(true), [](std::string_view) { return true; },
         {0, metrics.menuBarHeight}, {1600, 1400}, metrics.dockGap, metrics.tabHeight);
-    const auto inspector = dock.contents[static_cast<std::size_t>(DockSlot::RightTop)];
-    const auto origin = inspector.min + math::Vec2{metrics.panelPadding};
+    const auto bottom = dock.contents[static_cast<std::size_t>(DockSlot::Bottom)];
+    const auto origin = bottom.min + math::Vec2{metrics.panelPadding};
     const float pixelsPerPoint =
         static_cast<float>(window->pixelSize().width) / static_cast<float>(window->size().width);
     math::Vec2 imageMin{}, imageMax{};
@@ -253,7 +280,7 @@ TEST_CASE("The inspector paints the tile clicked in a continuous atlas and prese
         (*overlay)->prepareRender(scene, world, tools::PlayState::Editing);
         images = 0;
         for (const auto& surface : world.uiSurfaces)
-            if (surface.id == 6)
+            if (surface.id == 29)
                 for (const auto& draw : surface.draws)
                     if (draw.texture == *texture)
                         for (std::uint32_t offset = 0; offset + 6 <= draw.indexCount; offset += 6)
@@ -275,7 +302,7 @@ TEST_CASE("The inspector paints the tile clicked in a continuous atlas and prese
         paletteBackground.reset();
         float backgroundArea = 1.0e9f;
         for (const auto& surface : world.uiSurfaces)
-            if (surface.id == 6)
+            if (surface.id == 29)
                 for (const auto& draw : surface.draws)
                     if (!draw.texture.isValid() && (draw.kind == render::UiDrawKind::Quad ||
                                                     draw.kind == render::UiDrawKind::RoundedQuad))
@@ -303,7 +330,7 @@ TEST_CASE("The inspector paints the tile clicked in a continuous atlas and prese
                             }
                         }
         for (const auto& surface : world.uiSurfaces)
-            if (surface.id == 6)
+            if (surface.id == 29)
                 for (const auto& vertex : surface.vertices)
                 {
                     const auto position = origin + vertex.position / pixelsPerPoint;
@@ -317,7 +344,7 @@ TEST_CASE("The inspector paints the tile clicked in a continuous atlas and prese
     for (int i = 0; i < 4; ++i)
         frame();
     REQUIRE(images == 1); // One full sheet, rather than one image per tile.
-    CHECK(selectionVertices >= 8);
+    CHECK(selectionVertices == 0);
     CHECK((imageMax.x - imageMin.x) / (imageMax.y - imageMin.y) == Catch::Approx(2.0));
     const auto pick = imageMin + (imageMax - imageMin) * math::Vec2{40.0f / 64, 24.0f / 32};
     frame(pick);
@@ -331,18 +358,59 @@ TEST_CASE("The inspector paints the tile clicked in a continuous atlas and prese
     CHECK(paletteBackground == background);
     frame(pick);
     CHECK(paletteBackground == background);
+    // The tile chosen stands out.
+    CHECK(selectionVertices >= 8);
+    // In the view, the panel painted with the tile clicked.
     const auto viewport = (dock.center.min + dock.center.max) * 0.5f;
-    frame(viewport, true);
-    frame(viewport);
-    frame();
-    const auto cells = scene::TileGrid::read(scene.get<scene::Tilemap>(entity)).cells();
-    REQUIRE(cells.size() == 1);
-    CHECK(cells.front().value == 37);
+    const auto cells = [&] { return scene::TileGrid::read(scene.get<scene::Tilemap>(entity)).cells(); };
+    const auto click = [&](math::Vec2 at)
+    {
+        frame(at);
+        frame(at, true);
+        frame(at);
+        frame(at);
+    };
+    click(viewport);
+    REQUIRE(cells().size() == 1);
+    CHECK(cells().front().value == 37);
     REQUIRE((*overlay)->history().undo(scene));
-    CHECK(scene::TileGrid::read(scene.get<scene::Tilemap>(entity)).count() == 0);
+    CHECK(cells().empty());
     const auto before = imageMax - imageMin;
     frame((imageMin + imageMax) * 0.5f, false, 1);
     frame();
     CHECK(imageMax.x - imageMin.x > before.x);
     CHECK(imageMax.y - imageMin.y > before.y);
+
+    // A drag over both tiles takes them where the image has them: two columns and one row apart.
+    const auto at = [&](float x, float y) { return imageMin + (imageMax - imageMin) * math::Vec2{x / 64, y / 32}; };
+    frame(at(20, 12));
+    frame(at(20, 12), true);
+    frame(at(30, 15), true);
+    frame(at(44, 28), true);
+    frame(at(44, 28));
+    frame();
+    click(viewport);
+    REQUIRE(cells().size() == 1);
+    REQUIRE((*overlay)->history().undo(scene));
+    frame(at(10, 8));
+    frame(at(10, 8), true);
+    frame(at(20, 10), true);
+    frame(at(44, 28), true);
+    frame(at(44, 28));
+    frame();
+    click(viewport);
+    const auto both = cells();
+    REQUIRE(both.size() == 2);
+    const auto cellOf = [&](std::uint32_t tile) { return std::ranges::find(both, tile, &scene::TileCell::value)->cell; };
+    CHECK(cellOf(37) - cellOf(9) == math::IVec2{2, -1});
+
+    // The panel goes with the tilemap, since it came by itself.
+    const auto empty = scene.createEntity("Empty");
+    scene.add<scene::Transform>(empty);
+    const std::array other{scene.uuid(empty)};
+    (*overlay)->select(other);
+    images = 1;
+    for (int i = 0; i < 4; ++i)
+        frame();
+    CHECK(images == 0);
 }
