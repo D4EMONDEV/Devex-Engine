@@ -3,10 +3,84 @@
 module pbr;
 
 import common;
+import soft_shadow;
 import surface_details;
+
+// A cascade of the sun, and the tile of a local light, as soft_shadow.slang reads them.
+struct CascadeMap : IShadowMap
+{
+    uint cascade;
+    float size;
+
+    float depthAt(float2 uv)
+    {
+        if (any(uv < 0.0) || any(uv >= 1.0))
+        {
+            return 1.0;
+        }
+        return shadowMap.Load(int4(int2(uv * size), int(cascade), 0)).r;
+    }
+
+    float litAt(float2 uv, float depth)
+    {
+        if (any(uv < 0.0) || any(uv > 1.0))
+        {
+            return 1.0;
+        }
+        return shadowMap.SampleCmpLevelZero(shadowSampler, float3(uv, float(cascade)), depth);
+    }
+};
+
+struct AtlasMap : IShadowMap
+{
+    // Every tap stays inside the tile, so that a shadow never leaks into its neighbour.
+    float4 tile;
+    float2 size;
+
+    float2 inTile(float2 uv)
+    {
+        return tile.xy + clamp(uv, 0.001, 0.999) * tile.zw;
+    }
+
+    float depthAt(float2 uv)
+    {
+        return localShadowMap.Load(int3(int2(inTile(uv) * size), 0)).r;
+    }
+
+    float litAt(float2 uv, float depth)
+    {
+        return localShadowMap.SampleCmpLevelZero(shadowSampler, inTile(uv), depth);
+    }
+};
+
+// The same through a sun that has a size.
+float softCascadeShadow(SceneData* scene, Surface surface, uint cascade)
+{
+    const float texelSize = scene.cascadeTexelSizes[cascade];
+    const float3 position = surface.position + surface.normal * texelSize * 1.5;
+    const ShadowReceiver receiver = parallelReceiver(scene.cascadeViewProjections[cascade], position, surface.normal, 0.0005);
+    if (any(receiver.uv < 0.0) || any(receiver.uv > 1.0) || receiver.depth > 1.0)
+    {
+        return 1.0;
+    }
+    float width;
+    float height;
+    float layers;
+    shadowMap.GetDimensions(width, height, layers);
+    CascadeMap map;
+    map.cascade = cascade;
+    map.size = width;
+    const float wide = scene.sunSoftness / (texelSize * width);
+    return softShadow(map, receiver, wide * max(receiver.distanceAt(receiver.depth), 0.0), wide, 1.0 / width,
+                      tapTurn(surface.fragmentCoordinate, scene.mixedFrame));
+}
 
 float cascadeShadow(SceneData* scene, Surface surface, uint cascade)
 {
+    if (scene.sunSoftness > 0.0)
+    {
+        return softCascadeShadow(scene, surface, cascade);
+    }
     // Moving the point along its normal by a texel keeps surfaces from shadowing themselves.
     const float texelSize = scene.cascadeTexelSizes[cascade];
     const float3 offsetPosition = surface.position + surface.normal * texelSize * 1.5;
@@ -69,25 +143,30 @@ float localShadow(SceneData* scene, Surface surface, Light light, float3 toSurfa
                       (light.spotScale == 0.0 ? cubeFace(toSurface) : 0);
     const ShadowView shadow = scene.shadowViews[view];
 
-    // Moved along the normal, so that a surface does not shadow itself.
-    const float3 offsetPosition = surface.position + surface.normal * light.shadowFar * 0.004;
-    const float4 clip = mul(shadow.viewProjection, float4(offsetPosition, 1.0));
-    if (clip.w <= 0.0)
-    {
-        return 1.0;
-    }
-    const float3 projected = clip.xyz / clip.w;
-    const float2 uv = projected.xy * 0.5 + 0.5;
-    if (any(uv < 0.0) || any(uv > 1.0) || projected.z > 1.0)
-    {
-        return 1.0;
-    }
-
     float width;
     float height;
     localShadowMap.GetDimensions(width, height);
+    const LocalShadowPoint point = localShadowPoint(shadow.viewProjection, surface.position, surface.normal, shadow.tile.z * width);
+    const float4 clip = point.clip;
+    const float2 uv = clip.xy / max(abs(clip.w), 1e-6) * 0.5 + 0.5;
+    if (clip.w <= 0.0 || any(uv < 0.0) || any(uv > 1.0) || clip.z > clip.w)
+    {
+        return 1.0;
+    }
     const float2 atlasTexel = 1.0 / float2(width, height);
-    const float reference = projected.z - 0.0015;
+    if (light.size > 0.0)
+    {
+        const ShadowReceiver receiver =
+            perspectiveReceiver(shadow.viewProjection, clip, point.depth, point.position - light.position, surface.normal);
+        AtlasMap map;
+        map.tile = shadow.tile;
+        map.size = float2(width, height);
+        // Half the light, seen from the point at its distance.
+        const float wide = light.size * 0.25 * length(shadow.viewProjection[0].xyz) / clip.w;
+        return softShadow(map, receiver, wide * 3.0, wide, atlasTexel.x / max(shadow.tile.z, 1e-6),
+                          tapTurn(surface.fragmentCoordinate, scene.mixedFrame));
+    }
+    const float reference = point.depth;
     float lit = 0.0;
     for (int y = -1; y <= 1; ++y)
     {

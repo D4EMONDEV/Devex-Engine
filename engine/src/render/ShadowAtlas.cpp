@@ -34,7 +34,6 @@ ShadowAssignment assignShadowViews(std::span<const RenderLight> lights, const Fr
 {
     ShadowAssignment assigned;
     assigned.firstView.assign(lights.size(), -1);
-    assigned.far.assign(lights.size(), 0.0f);
     const std::uint32_t cells = atlas.cells();
     if (cells == 0)
     {
@@ -121,7 +120,6 @@ ShadowAssignment assignShadowViews(std::span<const RenderLight> lights, const Fr
         }
 
         assigned.firstView[index] = static_cast<std::int32_t>(assigned.views.size());
-        assigned.far[index] = std::max(light.range, 1e-3f);
         const float tileSize = static_cast<float>(span * atlas.cell);
         for (std::uint32_t view = 0; view < views; ++view)
         {

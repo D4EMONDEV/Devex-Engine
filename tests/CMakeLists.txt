@@ -278,6 +278,8 @@ devex_add_tests(render
         render/PostProcessTests.cpp
         render/FramePreparationTests.cpp
         render/ShadowAtlasTests.cpp
+        render/ShadowTests.cpp
+        render/LightScenes.hpp
         render/GpuCullingTests.cpp
         render/GpuSkinningTests.cpp
         render/MeshLodTests.cpp

@@ -3460,7 +3460,6 @@ void VulkanRenderer::assignShadowViews()
         light.firstShadowView = index < count ? assigned.firstView[index] : -1;
         if (light.firstShadowView >= 0)
         {
-            light.shadowFar = assigned.far[index];
         }
     }
     m_shadowViews.clear();
@@ -4032,6 +4031,7 @@ void VulkanRenderer::writeSceneData(FrameContext& frame,
     scene.previousViewProjection = m_previousViewProjection;
     scene.inverseViewProjection = matrices.inverseViewProjection;
     scene.projectionJitter = m_jitter;
+    scene.mixedFrame = camera.antialiasing == Antialiasing::Temporal ? static_cast<float>(1 + m_frameIndex % 64) : 0.0f;
     // What the camera keeps of the world, and what each cascade keeps of its casters.
     m_cameraFrustum = frustumOf(scene.unjitteredViewProjection);
     m_unjitteredViewProjection = scene.unjitteredViewProjection;
@@ -4063,6 +4063,7 @@ void VulkanRenderer::writeSceneData(FrameContext& frame,
             m_cascadeViewProjections[cascade] = cascades->viewProjections[cascade];
         }
         scene.shadowDistance = sun.shadowDistance;
+        scene.sunSoftness = shadowSoftness(sun);
     }
 
     const RenderEnvironment& environment = m_world.environment;

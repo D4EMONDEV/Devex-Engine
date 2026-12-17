@@ -790,7 +790,6 @@ void GlRenderer::prepareMeshes(const ViewMatrices& matrices, const Frustum& frus
         all[index].firstShadowView = assigned.firstView[index];
         if (assigned.firstView[index] >= 0)
         {
-            all[index].shadowFar = assigned.far[index];
         }
     }
 

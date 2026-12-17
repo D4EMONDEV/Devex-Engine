@@ -68,8 +68,8 @@ struct GpuLight
     // The first view of the shadow atlas this light owns, or -1 when it casts none. A point light
     // owns the six that follow, one per face of the cube around it.
     std::int32_t firstShadowView = -1;
-    // How far the light reaches, which its views project between the near plane and it.
-    float shadowFar = 0.0f;
+    // How large the light is, in meters; 0 for shadows that stay sharp.
+    float size = 0.0f;
     float padding0 = 0.0f;
     float padding1 = 0.0f;
 };

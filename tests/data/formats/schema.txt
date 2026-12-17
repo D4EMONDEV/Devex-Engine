@@ -308,12 +308,14 @@ DirectionalLight.temperature float
 DirectionalLight.illuminance float
 DirectionalLight.cast_shadows bool
 DirectionalLight.shadow_distance float
+DirectionalLight.angular_size float
 DirectionalLight.follow_atmosphere bool
 PointLight.color vec3
 PointLight.temperature float
 PointLight.intensity float
 PointLight.range float
 PointLight.cast_shadows bool
+PointLight.size float
 SpotLight.color vec3
 SpotLight.temperature float
 SpotLight.intensity float
@@ -321,6 +323,7 @@ SpotLight.range float
 SpotLight.inner_angle float
 SpotLight.outer_angle float
 SpotLight.cast_shadows bool
+SpotLight.size float
 Environment.sky asset
 Environment.sky_material asset
 Environment.color vec3

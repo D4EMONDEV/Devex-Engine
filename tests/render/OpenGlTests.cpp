@@ -2,6 +2,7 @@
 // sprites under the 2D lights and the lit meshes drawn as Vulkan draws them, with OpenGL 3.3 and with OpenGL ES 3.0 where the driver of the computer
 // offers it.
 #include "BlendShapeScene.hpp"
+#include "LightScenes.hpp"
 #include "RenderComparison.hpp"
 #include "ShapeScene.hpp"
 #include "SurfaceScene.hpp"
@@ -218,6 +219,11 @@ TEST_CASE("OpenGL ES 3.0 shows a mesh given other vertices as one made with them
         SKIP(*missing);
     }
     devex::test::checkBlendShapes(devex::render::RenderApi::OpenGl, true);
+}
+
+TEST_CASE("OpenGL starts the shadows of local lights at the foot of what casts them", "[render][gpu][opengl][shadow]")
+{
+    devex::test::checkContact(devex::render::RenderApi::OpenGl);
 }
 
 TEST_CASE("OpenGL draws lit meshes, their decals, their shadows, the fog and particles as Vulkan does", "[render][gpu][opengl]")

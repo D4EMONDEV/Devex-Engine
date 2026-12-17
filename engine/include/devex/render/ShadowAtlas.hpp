@@ -35,8 +35,6 @@ struct ShadowAssignment
     std::vector<ShadowView> views;
     // For each light, its first view, or -1 without a shadow; a point light owns the six that follow, one a face.
     std::vector<std::int32_t> firstView;
-    // For each light with a shadow, how far its views reach.
-    std::vector<float> far;
 };
 
 // The brightest and nearest lights first, among those that cast shadows and that the camera sees: a light that fills the

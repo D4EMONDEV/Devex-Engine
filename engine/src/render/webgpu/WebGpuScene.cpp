@@ -61,7 +61,7 @@ struct SceneData
     float shadowDistance = 0.0f;
     std::uint32_t sunCastsShadows = 0;
     float time = 0.0f;
-    float padding1 = 0.0f;
+    float sunSoftness = 0.0f;
     math::Mat4 skyInverseViewProjection{1.0f};
     math::Vec3 fogColor{0.0f};
     float fogDensity = 0.0f;
@@ -1464,7 +1464,6 @@ void WebGpuRenderer::prepareMeshes(const ViewMatrices& matrices, const Frustum& 
         m_lights[index].firstShadowView = assigned.firstView[index];
         if (assigned.firstView[index] >= 0)
         {
-            m_lights[index].shadowFar = assigned.far[index];
         }
     }
 
@@ -1498,6 +1497,7 @@ void WebGpuRenderer::prepareMeshes(const ViewMatrices& matrices, const Frustum& 
     {
         scene.sunCastsShadows = 1;
         scene.shadowDistance = sun.shadowDistance;
+        scene.sunSoftness = shadowSoftness(sun);
         for (std::size_t cascade = 0; cascade < 4; ++cascade)
         {
             scene.cascadeViewProjections[cascade] = cascades->viewProjections[cascade];

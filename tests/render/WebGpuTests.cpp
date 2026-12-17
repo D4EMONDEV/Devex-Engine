@@ -1,6 +1,7 @@
 // The WebGPU renderer, on a computer with Dawn: it draws a 2D scene as Vulkan does, and decodes the blocks of BC
 // textures for a device without them as basisu does.
 #include "BlendShapeScene.hpp"
+#include "LightScenes.hpp"
 #include "RenderComparison.hpp"
 #include "ShapeScene.hpp"
 #include "SurfaceScene.hpp"
@@ -90,6 +91,16 @@ TEST_CASE("WebGPU draws lit meshes, their shadows, the fog and particles as Vulk
         UNSCOPED_INFO(error);
     }
     CHECK(capture.errors().empty());
+}
+
+TEST_CASE("WebGPU softens the shadows of large lights as Vulkan does", "[render][gpu][webgpu][shadow]")
+{
+    devex::test::checkSoftness(devex::render::RenderApi::WebGpu);
+    devex::test::checkContact(devex::render::RenderApi::WebGpu);
+    const auto draw = [](devex::render::RenderApi api) { return devex::test::drawBoard(api, devex::test::Lamp::Sun, 0.1f, 1.5f); };
+    const Difference difference = compare(draw(devex::render::RenderApi::Vulkan), draw(devex::render::RenderApi::WebGpu), 12);
+    INFO(std::format("{} channels differ, {:.2f} on average", difference.channels, difference.mean));
+    CHECK(difference.channels < std::size_t{320} * 240 * 4 / 50);
 }
 
 TEST_CASE("A scene drawn with half the pixels is stretched over the window, by WebGPU as by Vulkan", "[render][gpu][webgpu]")

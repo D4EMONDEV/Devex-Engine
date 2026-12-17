@@ -722,6 +722,7 @@ void extractScene(scene::Scene& scene, AssetManager& assets, render::RenderWorld
             .illuminance = light.color * render::colorFromTemperature(light.temperature) * light.illuminance,
             .castShadows = light.castShadows,
             .shadowDistance = light.shadowDistance,
+            .angularSize = light.angularSize,
             .followAtmosphere = light.followAtmosphere,
         };
     }
@@ -736,6 +737,7 @@ void extractScene(scene::Scene& scene, AssetManager& assets, render::RenderWorld
                          render::luminousIntensityFromPower(light.intensity),
             .range = light.range,
             .castShadows = light.castShadows,
+            .size = light.size,
         });
     }
     for ([[maybe_unused]] auto [entity, transform, light] :
@@ -751,6 +753,7 @@ void extractScene(scene::Scene& scene, AssetManager& assets, render::RenderWorld
             .innerAngle = light.innerAngle,
             .outerAngle = light.outerAngle,
             .castShadows = light.castShadows,
+            .size = light.size,
         });
     }
     for ([[maybe_unused]] auto [entity, transform, decal] : scene.view<scene::WorldTransform, scene::Decal>())

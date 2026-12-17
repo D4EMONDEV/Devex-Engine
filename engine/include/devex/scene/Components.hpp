@@ -173,6 +173,9 @@ struct DEVEX_API DirectionalLight
     bool castShadows = true;
     // Distance from the camera, in meters, beyond which nothing is shadowed.
     float shadowDistance = 80.0f;
+    // The angle its disk takes in the sky, in radians, as Godot's light_angular_distance: above 0, its shadows are sharp at the
+    // foot of what casts them and soften as they leave it. The real sun takes half a degree.
+    float angularSize = 0.0f;
     // With an Atmosphere in the scene, the light takes the colour and the strength the air lets
     // through towards the camera: white at noon, orange and faint at sunset, gone at night. Its
     // illuminance is then the one above the air.
@@ -192,6 +195,8 @@ struct DEVEX_API PointLight
     // Casts a shadow all around it, which costs six views of the shadow atlas. Lights that do not
     // fit in the atlas keep their light and lose their shadow.
     bool castShadows = false;
+    // Its diameter in meters, as Godot's light_size: above 0, its shadows soften as they leave what casts them.
+    float size = 0.0f;
 };
 DEVEX_DECLARE_ENGINE_REFLECTION(PointLight);
 
@@ -208,6 +213,8 @@ struct DEVEX_API SpotLight
     float outerAngle = math::radians(30.0f);
     // Casts a shadow inside its cone, which costs one view of the shadow atlas.
     bool castShadows = false;
+    // Its diameter in meters, as the one of a PointLight.
+    float size = 0.0f;
 };
 DEVEX_DECLARE_ENGINE_REFLECTION(SpotLight);
 

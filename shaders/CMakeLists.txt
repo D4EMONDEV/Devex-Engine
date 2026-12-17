@@ -37,6 +37,7 @@ devex_add_shaders(devex_shaders
         particles.slang
         particle_shape.slang
         pbr.slang
+        soft_shadow.slang
         sprite_shape.slang
         surface_details.slang
         surface_shading.slang
@@ -77,6 +78,7 @@ devex_ship_shader_modules(devex_shader_modules
         particles.slang
         particle_shape.slang
         pbr.slang
+        soft_shadow.slang
         sprite_shape.slang
         surface_details.slang
         surface_shading.slang

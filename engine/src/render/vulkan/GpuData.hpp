@@ -96,7 +96,10 @@ struct GpuSceneData
     std::uint32_t padding = 0;
     // Add to raster NDC before unprojecting depth with inverseViewProjection.
     math::Vec2 projectionJitter{0.0f};
-    math::Vec2 depthPadding{0.0f};
+    // The tangent of half the angle the sun takes in the sky, 0 for shadows that stay sharp; and the number of the frame where
+    // the temporal antialiasing mixes the frames.
+    float sunSoftness = 0.0f;
+    float mixedFrame = 0.0f;
     // The decals of the frame, and for every cluster the range of `clusterDecals` that indexes those
     // touching it, laid out as the clusters of the lights.
     VkDeviceAddress decals = 0;

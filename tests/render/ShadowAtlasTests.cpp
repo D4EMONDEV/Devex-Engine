@@ -51,7 +51,6 @@ TEST_CASE("The brightest lights the camera sees get the largest tiles of the sha
     CHECK(assigned.firstView[1] == 0);
     CHECK(assigned.firstView[0] == 6);
     CHECK(assigned.views.size() == 7);
-    CHECK(assigned.far[1] == 10.0f);
     // Out of sight, or without a shadow asked for, a light gets none.
     CHECK(assigned.firstView[2] == -1);
     CHECK(assigned.firstView[3] == -1);

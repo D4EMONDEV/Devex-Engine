@@ -6730,6 +6730,26 @@ dans un panneau du bas** (plutôt qu'une fenêtre), **les calques fusionnés, s�
 - **Laissé pour plus tard** : les tilesets d'Aseprite importés comme tilesets de Devex (avec les tuiles avancées, projet 6), les
   planches de plusieurs fichiers regroupées à l'import, les profils de couleur du fichier, pris pour du sRVB.
 
+### La lumière en temps réel (2026-12-17)
+
+Choix de l'utilisateur : **tout renvoie la lumière sauf les personnages animés** (plutôt que les seuls objets fixes, comme Godot),
+**les ombres des surfaces transparentes sont colorées**, et **les ombres douces sont éteintes par défaut**, comme dans Godot.
+
+**Les ombres douces** s'élargissent en s'éloignant de ce qui les porte, comme celles d'une lumière qui a une taille.
+
+- **Une taille par lumière**, zéro par défaut : `DirectionalLight.angular_size` en degrés (`light_angular_distance` de Godot, le vrai
+  soleil fait 0,5°), `PointLight.size` et `SpotLight.size` en mètres (`light_size`). Une scène qui n'y touche pas ne change pas.
+- **PCSS** : seize lectures de la carte d'ombre disent à quelle distance se tient ce qui cache la lumière, donc la largeur du bord,
+  puis vingt-huit comparaisons mesurent la lumière sur cette largeur. Les lectures tournent à chaque pixel, et à chaque image
+  quand l'anticrénelage temporel les mélange. Les tests mesurent la largeur en pixels et la comparent à la géométrie.
+- **La pente de la surface est suivie** dans le filtre : une surface reste un plan dans toute projection, et sans cela un filtre
+  large trouve la surface elle-même devant le point.
+- **Vulkan et WebGPU** partagent `soft_shadow.slang`. **OpenGL les garde nettes** : lire la profondeur d'une carte déjà lue par
+  comparaison demande une texture de plus, et OpenGL ES 3.0 n'en a que seize, toutes prises.
+- **Corrigé en passant** : l'ombre d'une lampe ne commençait qu'à distance du pied des objets, plus de 60 cm à cinq mètres de la
+  lampe. Le décalage qui évite qu'une surface s'ombre elle-même était fixe en profondeur, or la profondeur se tasse au loin. Il
+  vaut désormais un texel de la carte, dans les trois moteurs de rendu.
+
 ## Le web et Android comme Godot les exporte — décidé le 2026-11-29
 
 Trouvé en essayant la 0.13.1 installée, et décidé avec l'utilisateur :

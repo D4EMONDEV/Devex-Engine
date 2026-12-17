@@ -133,6 +133,32 @@ public float handedness(float4x4 world)
     return sign(dot(columns[0], cross(columns[1], columns[2])) + 1e-12);
 }
 
+// Where a surface is looked for in a view of a local light, so that it never shadows itself: moved along its normal, and a
+// little nearer to the light, each by about the texel it falls on. Depths crowd far from a light, where a fixed margin would
+// take the shadow off the foot of what casts it.
+public struct LocalShadowPoint
+{
+    public float3 position;
+    public float4 clip;
+    public float depth;
+};
+
+public LocalShadowPoint localShadowPoint(float4x4 viewProjection, float3 position, float3 normal, float tilePixels)
+{
+    // The last row measures the distance along the view; the row of the depth is a times that, and b more.
+    const float4 away = viewProjection[3];
+    const float distance = max(dot(away, float4(position, 1.0)), 1e-3);
+    const float texel = 2.0 * distance / (length(viewProjection[0].xyz) * max(tilePixels, 1.0));
+    LocalShadowPoint point;
+    point.position = position + normal * texel * 1.5;
+    point.clip = mul(viewProjection, float4(point.position, 1.0));
+    const float b = viewProjection[2].w - dot(viewProjection[2].xyz, away.xyz) * away.w;
+    const float reached = max(point.clip.w, 1e-4);
+    const float nearer = max(reached - texel - 0.01, reached * 0.5);
+    point.depth = point.clip.z / reached + b * (1.0 / nearer - 1.0 / reached);
+    return point;
+}
+
 // The face of the cube around a point light that a direction falls in, in the order the renderer
 // writes them: +X, -X, +Y, -Y, +Z, -Z.
 public uint cubeFace(float3 direction)

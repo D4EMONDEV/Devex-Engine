@@ -155,6 +155,7 @@ Light from far away in one direction, as the sun gives, with its shadows.
 | **Shadows** | | |
 | Cast shadows | bool | `true` |
 | Shadow distance | float | `80` |
+| Angular size | float, angle | `0` |
 | **Atmosphere** | | |
 | Follow atmosphere | bool | `true` |
 
@@ -171,6 +172,7 @@ Light from a point in every direction, as a bulb gives.
 | Range | float | `10` |
 | **Shadows** | | |
 | Cast shadows | bool | `false` |
+| Size | float | `0` |
 
 ### Spot light (`SpotLight`)
 
@@ -188,6 +190,7 @@ Light from a point within a cone, as a torch gives.
 | Outer angle | float, angle | `0.5235988` |
 | **Shadows** | | |
 | Cast shadows | bool | `false` |
+| Size | float | `0` |
 
 ### Environment (`Environment`)
 

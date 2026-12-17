@@ -153,7 +153,8 @@ public struct Light
     // The first view of the shadow atlas this light owns, or -1 when it casts none. A point light
     // owns the six that follow, one per face of the cube around it.
     public int firstShadowView;
-    public float shadowFar;
+    // How large the light is, in meters; 0 for shadows that stay sharp.
+    public float size;
     public float padding0;
     public float padding1;
 };
@@ -308,7 +309,10 @@ public struct SceneData
     public uint atmospherePadding;
     // Add to raster NDC before unprojecting depth with the stable inverse matrix.
     public float2 projectionJitter;
-    public float2 depthPadding;
+    // The tangent of half the angle the sun takes in the sky, 0 for shadows that stay sharp; and the number of the frame where the
+    // frames are mixed, 0 where they are not.
+    public float sunSoftness;
+    public float mixedFrame;
     // The decals, and for every cluster the range of clusterDecals listing those touching it.
     public Decal* decals;
     public Cluster* decalClusters;

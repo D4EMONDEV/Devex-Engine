@@ -70,7 +70,8 @@ public struct Light
     public float3 intensity;
     public float spotOffset;
     public int firstShadowView;
-    public float shadowFar;
+    // How large the light is, in meters, whose shadows stay sharp here.
+    public float size;
     public float padding0;
     public float padding1;
 };
@@ -163,20 +164,18 @@ public float localShadow(Surface surface, Light light, float3 toSurface)
         return 1.0;
     }
     const ShadowView shadow = shadowViewData.views[view];
-    // Moved along the normal, so that a surface does not shadow itself.
-    const float3 offsetPosition = surface.position + surface.normal * light.shadowFar * 0.004;
-    const float4 clip = mul(shadow.viewProjection, float4(offsetPosition, 1.0));
-    const float3 projected = clip.xyz / max(abs(clip.w), 1e-6);
-    const float2 uv = projected.xy * 0.5 + 0.5;
-    if (clip.w <= 0.0 || any(uv < 0.0) || any(uv > 1.0) || projected.z > 1.0)
-    {
-        return 1.0;
-    }
     uint width;
     uint height;
     atlasMap.GetDimensions(width, height);
+    const LocalShadowPoint point = localShadowPoint(shadow.viewProjection, surface.position, surface.normal, shadow.tile.z * float(width));
+    const float4 clip = point.clip;
+    const float2 uv = clip.xy / max(abs(clip.w), 1e-6) * 0.5 + 0.5;
+    if (clip.w <= 0.0 || any(uv < 0.0) || any(uv > 1.0) || clip.z > clip.w)
+    {
+        return 1.0;
+    }
     const float2 atlasTexel = 1.0 / float2(float(width), float(height));
-    const float reference = projected.z - 0.0015;
+    const float reference = point.depth;
     float lit = 0.0;
     for (int y = -1; y <= 1; ++y)
     {

@@ -82,6 +82,9 @@ struct PackedAtmosphere
 };
 [[nodiscard]] DEVEX_API PackedAtmosphere packAtmosphere(const RenderWorld& world, float cameraHeight);
 
+// What the shaders read of the size of the sun: the tangent of half the angle it takes in the sky; 0 for sharp shadows.
+[[nodiscard]] DEVEX_API float shadowSoftness(const RenderSun& sun) noexcept;
+
 // The local lights of the world as the shaders read them, in its order, without their shadows: the backend gives them
 // their views.
 DEVEX_API void packLights(const RenderWorld& world, std::vector<GpuLight>& lights);

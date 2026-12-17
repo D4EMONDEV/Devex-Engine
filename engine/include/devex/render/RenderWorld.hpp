@@ -172,6 +172,8 @@ struct DEVEX_API RenderSun
     math::Vec3 illuminance{0.0f};
     bool castShadows = true;
     float shadowDistance = 80.0f;
+    // The angle its disk takes in the sky, in radians: its shadows soften as they leave what casts them. 0 for sharp ones.
+    float angularSize = 0.0f;
     // With an atmosphere, the illuminance is the one above the air, and the light that reaches the
     // scene takes the colour and the strength the air lets through.
     bool followAtmosphere = true;
@@ -198,6 +200,8 @@ struct DEVEX_API RenderLight
     // Whether the light darkens what stands behind what it lights. A spot takes one view of the
     // shadow atlas, a point light six; lights that do not fit keep their light without a shadow.
     bool castShadows = false;
+    // Its diameter in meters: its shadows soften as they leave what casts them. 0 for sharp ones.
+    float size = 0.0f;
 };
 
 // A box that projects its textures onto the surfaces it holds, along its -Y, before they are lit.

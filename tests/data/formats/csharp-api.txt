@@ -748,6 +748,7 @@ Devex.DirectionalLight: Boolean& CastShadows
 Devex.DirectionalLight: Boolean& FollowAtmosphere
 Devex.DirectionalLight: Devex.DirectionalLight At(Void*)
 Devex.DirectionalLight: Devex.Vec3& Color
+Devex.DirectionalLight: Single& AngularSize
 Devex.DirectionalLight: Single& Illuminance
 Devex.DirectionalLight: Single& ShadowDistance
 Devex.DirectionalLight: Single& Temperature
@@ -756,6 +757,7 @@ Devex.DirectionalLight: UInt64 LayoutHash
 Devex.DirectionalLight: public Boolean& get_CastShadows()
 Devex.DirectionalLight: public Boolean& get_FollowAtmosphere()
 Devex.DirectionalLight: public Devex.Vec3& get_Color()
+Devex.DirectionalLight: public Single& get_AngularSize()
 Devex.DirectionalLight: public Single& get_Illuminance()
 Devex.DirectionalLight: public Single& get_ShadowDistance()
 Devex.DirectionalLight: public Single& get_Temperature()
@@ -1878,6 +1880,7 @@ Devex.PointLight: Devex.PointLight At(Void*)
 Devex.PointLight: Devex.Vec3& Color
 Devex.PointLight: Single& Intensity
 Devex.PointLight: Single& Range
+Devex.PointLight: Single& Size
 Devex.PointLight: Single& Temperature
 Devex.PointLight: System.String TypeName
 Devex.PointLight: UInt64 LayoutHash
@@ -1885,6 +1888,7 @@ Devex.PointLight: public Boolean& get_CastShadows()
 Devex.PointLight: public Devex.Vec3& get_Color()
 Devex.PointLight: public Single& get_Intensity()
 Devex.PointLight: public Single& get_Range()
+Devex.PointLight: public Single& get_Size()
 Devex.PointLight: public Single& get_Temperature()
 Devex.PointLight: public static System.String get_TypeName()
 Devex.PointLight: public static UInt64 get_LayoutHash()
@@ -2348,6 +2352,7 @@ Devex.SpotLight: Single& InnerAngle
 Devex.SpotLight: Single& Intensity
 Devex.SpotLight: Single& OuterAngle
 Devex.SpotLight: Single& Range
+Devex.SpotLight: Single& Size
 Devex.SpotLight: Single& Temperature
 Devex.SpotLight: System.String TypeName
 Devex.SpotLight: UInt64 LayoutHash
@@ -2357,6 +2362,7 @@ Devex.SpotLight: public Single& get_InnerAngle()
 Devex.SpotLight: public Single& get_Intensity()
 Devex.SpotLight: public Single& get_OuterAngle()
 Devex.SpotLight: public Single& get_Range()
+Devex.SpotLight: public Single& get_Size()
 Devex.SpotLight: public Single& get_Temperature()
 Devex.SpotLight: public static System.String get_TypeName()
 Devex.SpotLight: public static UInt64 get_LayoutHash()

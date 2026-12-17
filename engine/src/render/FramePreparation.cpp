@@ -326,6 +326,11 @@ PackedAtmosphere packAtmosphere(const RenderWorld& world, float cameraHeight)
     return packed;
 }
 
+float shadowSoftness(const RenderSun& sun) noexcept
+{
+    return std::tan(std::clamp(sun.angularSize, 0.0f, math::radians(60.0f)) * 0.5f);
+}
+
 void packLights(const RenderWorld& world, std::vector<GpuLight>& lights)
 {
     lights.clear();
@@ -336,6 +341,7 @@ void packLights(const RenderWorld& world, std::vector<GpuLight>& lights)
             .range = std::max(light.range, 1e-3f),
             .direction = math::length(light.direction) > 0.0f ? math::normalize(light.direction) : math::Vec3{0.0f, 0.0f, -1.0f},
             .intensity = light.intensity,
+            .size = std::max(light.size, 0.0f),
         };
         if (light.type == LightType::Spot)
         {

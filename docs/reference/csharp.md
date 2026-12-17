@@ -835,6 +835,7 @@ The DirectionalLight component of an entity, read and written in place: `entity.
 
 | Member | Description |
 | --- | --- |
+| `ref float AngularSize { get; }` | The angular_size field. |
 | `ref bool CastShadows { get; }` | The cast_shadows field. |
 | `ref Vec3 Color { get; }` | The color field. |
 | `ref bool FollowAtmosphere { get; }` | The follow_atmosphere field. |
@@ -2199,6 +2200,7 @@ The PointLight component of an entity, read and written in place: `entity.Get<Po
 | `ref Vec3 Color { get; }` | The color field. |
 | `ref float Intensity { get; }` | The intensity field. |
 | `ref float Range { get; }` | The range field. |
+| `ref float Size { get; }` | The size field. |
 | `ref float Temperature { get; }` | The temperature field. |
 
 ## PointLight2D
@@ -2700,6 +2702,7 @@ The SpotLight component of an entity, read and written in place: `entity.Get<Spo
 | `ref float Intensity { get; }` | The intensity field. |
 | `ref float OuterAngle { get; }` | The outer_angle field. |
 | `ref float Range { get; }` | The range field. |
+| `ref float Size { get; }` | The size field. |
 | `ref float Temperature { get; }` | The temperature field. |
 
 ## SpriteAnimations

@@ -73,6 +73,7 @@ DEVEX_REFLECT(DirectionalLight)
         .field("illuminance", &DirectionalLight::illuminance)
         .field("cast_shadows", &DirectionalLight::castShadows, {.group = "Shadows"})
         .field("shadow_distance", &DirectionalLight::shadowDistance)
+        .field("angular_size", &DirectionalLight::angularSize, {.angle = true})
         .field("follow_atmosphere", &DirectionalLight::followAtmosphere, {.group = "Atmosphere"});
 }
 
@@ -82,7 +83,8 @@ DEVEX_REFLECT(PointLight)
         .field("temperature", &PointLight::temperature)
         .field("intensity", &PointLight::intensity)
         .field("range", &PointLight::range)
-        .field("cast_shadows", &PointLight::castShadows, {.group = "Shadows"});
+        .field("cast_shadows", &PointLight::castShadows, {.group = "Shadows"})
+        .field("size", &PointLight::size);
 }
 
 DEVEX_REFLECT(SpotLight)
@@ -93,7 +95,8 @@ DEVEX_REFLECT(SpotLight)
         .field("range", &SpotLight::range)
         .field("inner_angle", &SpotLight::innerAngle, {.angle = true, .group = "Spot"})
         .field("outer_angle", &SpotLight::outerAngle, {.angle = true})
-        .field("cast_shadows", &SpotLight::castShadows, {.group = "Shadows"});
+        .field("cast_shadows", &SpotLight::castShadows, {.group = "Shadows"})
+        .field("size", &SpotLight::size);
 }
 
 DEVEX_REFLECT(Environment)

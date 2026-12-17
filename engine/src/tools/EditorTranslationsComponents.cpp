@@ -354,6 +354,7 @@ constexpr auto french = std::to_array<EditorText>({
     {"Shake frequency", "Fréquence de la secousse"},
     {"Shake decay", "Amortissement de la secousse"},
     {"Shadow distance", "Distance des ombres"},
+    {"Angular size", "Taille angulaire"},
     {"Points", "Points"},
     {"Closed", "Fermé"},
     {"Mask", "Masque"},
