@@ -438,6 +438,7 @@ void updateEditor(ToolsState& state, scene::Scene& scene, PlayState playState)
     {
         logFailure(state.history.execute(scene, std::exchange(state.pendingCommand, nullptr)));
     }
+    detail::updateAutosave(state, scene);
     detail::updateWindowTitle(state, scene);
     finishFrame(state);
     // The camera moves while its buttons and keys are held, the click of a pick is answered a few
@@ -688,7 +689,6 @@ void ToolsOverlay::update(scene::Scene& scene, core::Duration frameDelta, PlaySt
     {
         logFailure(state.history.execute(scene, std::exchange(state.pendingCommand, nullptr)));
     }
-    detail::updateAutosave(state, scene);
 
     finishFrame(state);
     state.capturesKeyboard = !state.hosts.focusedId().empty();

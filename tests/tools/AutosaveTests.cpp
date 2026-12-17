@@ -10,12 +10,15 @@
 #include <devex/render/Renderer.hpp>
 #include <devex/scene/Components.hpp>
 #include <devex/scene/SceneSerializer.hpp>
+#include <devex/tools/SceneCommands.hpp>
+#include <devex/tools/ToolsOverlay.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <filesystem>
 #include <format>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -145,6 +148,49 @@ TEST_CASE("Unsaved work is copied away from its files, and comes back after a cr
         updateAutosave(state, session.scene);
         CHECK(findAutosaveCopies(*project).empty());
     }
+}
+
+TEST_CASE("The editor copies unsaved work by itself, before the game runs", "[tools][autosave][gpu]")
+{
+    Directory directory;
+    auto project = asset::createProject(directory.path, "Autosave test");
+    REQUIRE(project);
+    auto platform = platform::Platform::create();
+    REQUIRE(platform);
+    auto window = platform->createWindow({.width = 800, .height = 600, .vulkan = true, .hidden = true});
+    REQUIRE(window);
+    auto renderer = render::Renderer::create(*platform, *window, {.validation = false});
+    REQUIRE(renderer);
+    auto editor = tools::ToolsOverlay::create(*platform, *window, *renderer, tools::ToolsMode::Editor, directory.path / "user.dvx");
+    REQUIRE(editor);
+    core::JobSystem jobs{1};
+    auto database = asset::AssetDatabase::open(*project, jobs, {.watchFiles = false});
+    REQUIRE(database);
+    (*editor)->setAssetDatabase(database->get());
+    scene::Scene scene;
+    // Through the whole frame of the editor, as the application runs it.
+    const auto frame = [&](std::optional<platform::Key> key = std::nullopt) {
+        platform->pollEvents([](const platform::Event&) {});
+        if (key)
+        {
+            const_cast<platform::Input&>(platform->toolsInput()).setKeyDown(*key, true);
+        }
+        (*editor)->update(scene, core::Duration(0.016), tools::PlayState::Editing);
+        if (key)
+        {
+            const_cast<platform::Input&>(platform->toolsInput()).setKeyDown(*key, false);
+        }
+    };
+    frame();
+    frame();
+    // A scene that was never saved, which Play does not save either.
+    REQUIRE((*editor)->history().execute(scene, tools::makeCreateEntityCommand(core::Uuid::generate(), "Added", {})));
+    frame();
+    CHECK(findAutosaveCopies(*project).empty());
+    frame(platform::Key::F5);
+    CHECK((*editor)->takeRequests().play);
+    CHECK(findAutosaveCopies(*project).size() == 1);
+    (*editor)->setAssetDatabase(nullptr);
 }
 
 TEST_CASE("Copies that say what a file already says are not offered", "[tools][autosave]")
